@@ -146,7 +146,7 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1162, and it is the measured count rather than headroom: a test that
+          # The floor is 1168, and it is the measured count rather than headroom: a test that
           # stops being collected fails here. The path to it: run 45267725552 (2026-11-23, SHA
           # ff28a0a) reported 1156; 2026-11-24 added three unit guards for the D10 kind-leak, so
           # 1159; 2026-10-29 added four guards -- two PDFium-free D11 write-discipline guards in
@@ -154,7 +154,8 @@ jobs:
           # (ignored everywhere PDFium is absent, but this job has it), so 1163; retiring the
           # edit-copy collector under the
           # 2026-11-25 P2-D12 ruling removed one unit test (its filename predicate had no other
-          # caller), so 1162.
+          # caller), so 1162; D14's six `library.rs` unit tests brought it to 1168, measured on
+          # dispatch 46097010978 at c23f47d.
           #
           # It is three below the Linux --include-ignored count (1171) because three tests are
           # compiled out off Linux: two `cfg(not(windows))` certificate-store refusals and the
