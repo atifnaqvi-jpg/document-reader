@@ -539,6 +539,16 @@ jobs:
         timeout-minutes: 20
         env:
           PDFIUM_LIBRARY_PATH: ${{ github.workspace }}/src-tauri/resources/pdfium.dll
+          # Row 9 drives the real qpdf, so it needs both halves of the split bundle (§3.4). This is
+          # what turns row 9 from "compiles" into "measured": before these were set, the three rows
+          # failed on a missing `target/debug/deps/qpdf.exe` even though the fetch had succeeded,
+          # because a test binary runs from `target/` and the payload is in `resources/`.
+          #
+          # `QPDF_EXE` is the plain name, not the triple-suffixed build input: the suffixed copy
+          # exists only because `tauri-build` rewrites `externalBin` entries, and what an installed
+          # build ships beside the application is `qpdf.exe`.
+          QPDF_EXE: ${{ github.workspace }}/src-tauri/resources/qpdf/qpdf.exe
+          QPDF_DLL_DIR: ${{ github.workspace }}/src-tauri/resources/qpdf
         shell: pwsh
         run: |
           $output = cargo test -- --include-ignored 2>&1 | Out-String
