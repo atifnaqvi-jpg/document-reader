@@ -314,7 +314,6 @@ fn problems(steps: &[Step], gate: &str, exemptions: &[Exemption]) -> Vec<String>
 /// Asserted as set equality of the `env:` keys on every test-running step in both files. A
 /// variable that only one needs would have to be declared, which is the same "make it a decision"
 /// property the exemption list has.
-#[test]
 fn both_windows_workflows_run_the_tests_with_the_same_environment() {
     /// Splits a workflow into step blocks and returns the `env:` key names of every step that
     /// also has a `run:`. Steps that only `uses:` an action are not checks and are dropped, which
@@ -412,6 +411,7 @@ fn both_windows_workflows_run_the_tests_with_the_same_environment() {
     }
 }
 
+#[test]
 fn the_gate_runs_the_checks_ci_requires() {
     let steps = ci_steps(&read(".github/workflows/ci.yml"));
     let gate_text = read("scripts/ralph/gate.sh");
