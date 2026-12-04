@@ -36,7 +36,11 @@ use document_reader_lib::editor::signature::sign::sign_save;
 #[cfg(windows)]
 use document_reader_lib::editor::signature::verify::inspect;
 use lopdf::{dictionary, Document, Object};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+// Only the POSIX-stub helpers take a bare `&Path`; the Windows rows build `Sidecar`s instead, so
+// an ungated import is unused there and a Windows `cargo check` warns on it.
+#[cfg(unix)]
+use std::path::Path;
 
 const PFX_PASSWORD: &str = "correct-horse";
 
@@ -649,25 +653,50 @@ fn row_12_the_surface_does_not_claim_a_crop_deletes_content() {
 /// "compress does nothing", which is the failure mode §3.4 exists to prevent. On Linux these tests
 /// are not compiled at all, so `--include-ignored` stays green here without pretending row 9 was
 /// measured — which is the honest state, because row 9 requires a Windows x64 run.
+/// The bundled engine as the launcher resolves it: the program from `externalBin`, the DLLs from
+/// `resources/qpdf/` (§3.4, D-O12).
+///
+/// The two are genuinely different directories in an installed build -- Tauri puts the sidecar
+/// beside the application and the resources under `<resource_dir>` -- so this returns a `Sidecar`
+/// rather than one path. Handing these rows a bare `PathBuf` was the bug that a Windows-only
+/// compile caught: the rows were written before the split and Linux never compiles them.
 #[cfg(windows)]
-fn bundled_sidecar() -> PathBuf {
-    if let Ok(configured) = std::env::var("QPDF_EXE") {
-        return PathBuf::from(configured);
+fn bundled_sidecar() -> Sidecar {
+    let executable = match std::env::var("QPDF_EXE") {
+        Ok(configured) => PathBuf::from(configured),
+        Err(_) => std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("qpdf.exe")))
+            .expect("the test binary has a parent directory"),
+    };
+    let beside = executable.parent().expect("the sidecar has a parent");
+    // `QPDF_DLL_DIR` for an explicitly staged run; otherwise try the two layouts that exist:
+    // the DLLs beside the exe (a development copy) and `resources/qpdf` (an installed build).
+    let dll_directory = match std::env::var("QPDF_DLL_DIR") {
+        Ok(configured) => PathBuf::from(configured),
+        Err(_) => {
+            let bundled = beside.join("qpdf30.dll").is_file();
+            if bundled {
+                beside.to_path_buf()
+            } else {
+                beside.join("resources").join("qpdf")
+            }
+        }
+    };
+    Sidecar {
+        executable,
+        dll_directory,
     }
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("qpdf.exe")))
-        .expect("the test binary has a parent directory")
 }
 
 #[cfg(windows)]
 #[test]
 fn row_9_the_real_engine_leaves_the_signature_damaged() {
-    let executable = bundled_sidecar();
+    let sidecar = bundled_sidecar();
     assert!(
-        executable.is_file(),
+        sidecar.executable.is_file(),
         "the bundled sidecar is missing from {}; a Windows build without it cannot compress at all",
-        executable.display()
+        sidecar.executable.display()
     );
 
     let (_dir, source) = signed_on_disk("row9-signed.pdf");
@@ -679,7 +708,7 @@ fn row_9_the_real_engine_leaves_the_signature_damaged() {
         "the fixture carries its certificate"
     );
 
-    let (temp, _) = compress_into_temp(&executable, &source, Options::default(), DEFAULT_DEADLINE)
+    let (temp, _) = compress_into_temp(&sidecar, &source, Options::default(), DEFAULT_DEADLINE)
         .expect("the real engine compresses");
     let compressed = std::fs::read(temp.path()).expect("read the output");
 
@@ -703,36 +732,32 @@ fn row_9_the_real_engine_leaves_the_signature_damaged() {
 #[cfg(windows)]
 #[test]
 fn row_9_the_real_engine_reports_the_documented_exit_codes() {
-    let executable = bundled_sidecar();
+    let sidecar = bundled_sidecar();
     assert!(
-        executable.is_file(),
+        sidecar.executable.is_file(),
         "the bundled sidecar is missing from {}",
-        executable.display()
+        sidecar.executable.display()
     );
     let dir = tempfile::tempdir().expect("temp dir");
 
     // A well-formed file must exit 0.
     let (_source_dir, good) = source_on_disk("row9-good.pdf", "fine");
-    let (temp, note) = compress_into_temp(&executable, &good, Options::default(), DEFAULT_DEADLINE)
+    let (temp, note) = compress_into_temp(&sidecar, &good, Options::default(), DEFAULT_DEADLINE)
         .expect("a valid document compresses");
     assert!(note.is_none(), "a clean document produces no repair note");
     assert!(std::fs::metadata(temp.path()).expect("output").len() > 0);
 
     // Compressing an already-compressed file is the documented exit-3 case: nothing to do.
-    let (second, _) = compress_into_temp(
-        &executable,
-        temp.path(),
-        Options::default(),
-        DEFAULT_DEADLINE,
-    )
-    .expect("exit 3 is success, not failure");
+    let (second, _) =
+        compress_into_temp(&sidecar, temp.path(), Options::default(), DEFAULT_DEADLINE)
+            .expect("exit 3 is success, not failure");
     assert!(std::fs::metadata(second.path()).expect("output").len() > 0);
 
     // A file that is not a PDF at all must fail, and must not be reported as success.
     let garbage = dir.path().join("not-a-pdf.pdf");
     std::fs::write(&garbage, b"this is not a PDF").expect("write garbage");
     assert!(
-        compress_into_temp(&executable, &garbage, Options::default(), DEFAULT_DEADLINE).is_err(),
+        compress_into_temp(&sidecar, &garbage, Options::default(), DEFAULT_DEADLINE).is_err(),
         "a non-PDF must fail rather than produce output"
     );
 }
@@ -740,27 +765,32 @@ fn row_9_the_real_engine_reports_the_documented_exit_codes() {
 #[cfg(windows)]
 #[test]
 fn row_9_the_bundled_closure_is_five_files() {
-    let executable = bundled_sidecar();
+    let sidecar = bundled_sidecar();
     assert!(
-        executable.is_file(),
+        sidecar.executable.is_file(),
         "the bundled sidecar is missing from {}",
-        executable.display()
+        sidecar.executable.display()
     );
-    let directory = executable.parent().expect("the sidecar has a parent");
+
     // §1.5: qpdf.exe plus qpdf30.dll plus the three MSVC runtime DLLs. A bundle missing one of
     // these launches and then fails to load, which presents as "compress does nothing".
-    for name in [
-        "qpdf.exe",
+    //
+    // **Checked per half, not in one directory.** §3.4 splits the bundle: the program goes in
+    // `externalBin`, the DLLs in `resources`. So the exe is beside the application and the four
+    // DLLs are in `<resource_dir>/qpdf`, and a test that looked for all five in one place would
+    // fail on a correct installer -- or, worse, pass on one that had them all in the wrong place.
+    for dll in [
         "qpdf30.dll",
         "msvcp140.dll",
         "vcruntime140.dll",
         "vcruntime140_1.dll",
     ] {
-        let candidate = directory.join(name);
+        let candidate = sidecar.dll_directory.join(dll);
         assert!(
             candidate.is_file(),
-            "the bundle is incomplete: {} is missing",
-            candidate.display()
+            "the bundle is incomplete: {} is missing from the DLL directory {}",
+            dll,
+            sidecar.dll_directory.display()
         );
     }
 }
