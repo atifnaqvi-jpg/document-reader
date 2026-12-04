@@ -339,9 +339,23 @@ fi
 # floor states the number that floor enforces. Both read files, so neither needs PDFium and the
 # ignored count does not move. Measured, not computed: `cargo test` reported 1042/117 and
 # `-- --include-ignored` 1159/0.
-PIN_PLAIN_PASSED=1046
+# 2026-12-04 (D14 library remove): 1046/119 -> 1052/119 and 1165/0 -> 1171/0. Six unit tests
+# arrived in `library.rs` for forgetting a document: the file stays byte-identical with an
+# untouched mtime, a missing file can still be forgotten, the page and annotation index rows go,
+# the index state goes for this document and nobody else's, the cascade reaches annotations,
+# bookmarks and redactions, and an unknown document reports rather than fails. All six read a
+# tempdir database and need no PDFium, so the ignored count does not move and the Windows floor
+# moves 1166 -> 1172 by the same six. Measured, not computed: `cargo test` reported 1052/119 and
+# `-- --include-ignored` 1171/0.
+#
+# This pin was stale for four days before that measurement. D14 landed the six tests and moved
+# no pin, so `scripts/ralph/gate.sh` reported red at the very commit the user hand-tested and
+# tagged -- the floor was correct for the tree before D14 and nothing compared it to the tree
+# after. A count change is the one failure the gate cannot distinguish from a vanished test, so
+# it failed loudly and was read as "the tree is broken" rather than "the pin is behind".
+PIN_PLAIN_PASSED=1052
 PIN_PLAIN_IGNORED=119
-PIN_IGNORED_PASSED=1165
+PIN_IGNORED_PASSED=1171
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

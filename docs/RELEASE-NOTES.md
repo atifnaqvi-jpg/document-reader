@@ -67,10 +67,18 @@ a separate, deliberate action.
 
 ### An overlay never improves a badge
 
-Placing a mark on an already-signed document cannot make its signature look better than it is. The
-badge stays at `Modified` or `Intact` and never becomes `Valid`. This holds by construction — the
-assessment starts from a `/ByteRange`, and an annotation has none — and it is also a test, because
-"holds by construction" is a reading, not a measurement.
+Placing a mark on an already-signed document cannot make its signature look better than it is.
+Adding one marks the earlier signature `Modified`, which is what an edit does in any PDF reader;
+it never becomes or stays `Valid` on the strength of the overlay, and it never comes back as
+`unsigned`.
+
+That wording is narrower than "the badge is unchanged", and the difference is deliberate. An
+overlay cannot leave a `Valid` badge alone: this writer rebuilds the whole file rather than
+appending a revision, so the signed bytes change, and a re-save with no annotations at all does
+the same. The state the user meets is `Modified` — the honest description of a document that had
+a mark added to it. The invariant is tested as a *relation* rather than as a literal badge:
+whatever the document assesses as before the overlay, it must not assess *better* afterwards and
+must never assess as `unsigned`. That is checkable, where "unchanged" was not.
 
 ### The engine gap this release records rather than hides
 
@@ -87,6 +95,67 @@ Everything 1.3.0 shipped is unchanged: fill a form, and the value survives the s
 The Windows PDFium test suite has shown an intermittent `STATUS_ACCESS_VIOLATION` where re-running
 the same commit passes. It is undiagnosed. It has not been observed in the shipped application, only
 in the test suite, but it is recorded rather than ignored.
+
+### Verifying it
+
+- **Hand-tested artifact:** `DocuPro_1.4.0_x64-setup.exe`, **11,105,188 bytes**, sha-256
+  `fe6ecca0368c86212a9051c715b9cea15ad7066a6cedeb1accaff7c5d93bbedd`. Check it with
+  `Get-FileHash -Algorithm SHA256` before installing; a mismatch means the wrong file.
+- **Built by** `release-windows.yml` **build-only dispatch** `46097010978`, from `c23f47d`. A
+  dispatch rather than a tag run, deliberately: the standing rule is that a phase closes on a
+  human verdict, and a tag run would have published before anyone had run the installer.
+- **Hand-test verdict:** passed 2026-12-04, covering the full P3.3a acceptance list in one
+  sitting — install and About 1.4.0; the flat LEA form refused by name; a fillable form taking a
+  checkbox tick and text, saved, reopened, and visible in a separate viewer; drawn and typed
+  signatures on the LEA page with the permanent label; the protect prompt and a protected reopen;
+  redaction removing text with the vector warning; and the badge states, where a Fill and Sign
+  overlay produced no badge and no cryptographic verdict. The same sitting covered the D11–D16
+  defect set below and the D8/D9 zero-write regression.
+
+**The published asset and the hand-tested build differ by no source byte.** This is worth stating
+plainly because the previous two rounds could not say it: `v1.0.1` differed from its own
+hand-tested artifact by 221 bytes and `v1.0.0` by 3,748, and the 1.3.0 round had to disclose a
+docs-and-pins delta between the tested commit and the tag. Here the version carriers were already
+`1.4.0` at `c23f47d` — the bump landed as `ae3dd37` on 2026-11-24, an ancestor of the commit the
+user ran — so `v1.4.0` tags the exact tree that was tested. The installer is still not
+*bit-reproducible*: a tag run compiles again and will not reproduce the dispatch's bytes, and that
+remains true for the same reason it was true before. What is exact is the commit.
+
+### Fixed in this release
+
+Six defects were found by using the 1.4.0 build and fixed before it shipped:
+
+- **D13 — the app could not open any document.** Clicking a library row blanked the window.
+  The panel reported it as React error 310, which reads as "maximum update depth exceeded", a
+  setState cascade. It was not: the message was *"Rendered more hooks than during the previous
+  render"*, and the cause was hook order. A banner-reset effect added by D11 sat below
+  `if (!entry) return null;`, so the empty state rendered ten hooks and the document state
+  eleven. React refuses a component whose hook list grows, the throw reached the boundary, and
+  the boundary replaced the tree. Every suite was green because they all mounted with an empty
+  library and never crossed null → document.
+- **D11 — a stale save banner survived a document switch.** "Saved to … (edited 1).pdf" stayed on
+  screen after moving to another document, reading as though *that* document had been written.
+  It had not: placement is a database row and a pure render, and the writer was never called.
+  Guards now prove the zero-write on placement as well as the banner's per-document lifetime.
+- **D12 — a text box drew a frame it was not asked for.** `is_bordered` was
+  `!matches!(mode, Typewriter)`, so a text box stroked a rectangle into its saved appearance
+  stream and the preview drew a matching border. It is now `matches!(mode, Callout)`: a callout
+  keeps its frame because its leader line has to point at something. The old unit test asserted
+  the defect, and every pixel test used the typewriter precisely because it was the only frameless
+  mode, so the shipping bordered path had never been measured.
+- **D14 — you can now remove a document from the library.** That removes the library entry and
+  its search rows; it does not touch the file, which keeps its bytes and its mtime. It works when
+  the file is already gone, and removing the open document lands you on an empty view rather than
+  leaving a window pointed at something that no longer exists.
+- **D15 — black is a first-class colour.** The palette's near-black default and the first entry
+  now agree, and the label shown matches the value actually applied, so choosing the first entry
+  no longer produces a colour other than the one named.
+- **D16 — the opacity slider only appears where opacity is stored.** It was offered for all
+  thirteen annotation tools and effective for four. The sweep tools (highlight, underline,
+  strikeout, squiggly) store an opacity and write it as `/CA` in the file; every other tool builds
+  a blob with no opacity at all, so the slider moved and changed nothing. The control is now
+  hidden where the value would go nowhere, and real per-tool support is recorded as its own unit
+  rather than half-shipped here.
 
 The minimum supported version, from `rust-version` in `src-tauri/Cargo.toml`, is **rust 1.90**.
 Verified on **rust 1.91.0**, the version pinned in `rust-toolchain.toml` and the one every gate ran

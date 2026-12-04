@@ -156,15 +156,16 @@ jobs:
           # 2026-11-25 P2-D12 ruling removed one unit test (its filename predicate had no other
           # caller), so 1162.
           #
-          # It is three below the Linux --include-ignored count (1165) because three tests are
+          # It is three below the Linux --include-ignored count (1171) because three tests are
           # compiled out off Linux: two `cfg(not(windows))` certificate-store refusals and the
-          # `cfg(unix)` poppler render. 1165 - 3 = 1162. Held identical to
+          # `cfg(unix)` poppler render. 1171 - 3 = 1168, and dispatch 46097010978 at c23f47d
+          # measured exactly that. Held identical to
           # `tests/test_count_pins.rs` (CI_WINDOWS_PASSED_FLOOR), which fails on disagreement.
           #
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1162) {
+          if ($passed -lt 1168) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

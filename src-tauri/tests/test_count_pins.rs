@@ -69,11 +69,11 @@ fn read(relative: &str) -> String {
 /// `an_unknown_wire_name_is_refused`). They are unit tests, so they run in both shapes and on
 /// both platforms, which is why every carrier below moved by the same three rather than by
 /// a platform-specific amount.
-pub const PLAIN_PASSED: usize = 1046;
+pub const PLAIN_PASSED: usize = 1052;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 pub const PLAIN_IGNORED: usize = 119;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
-pub const INCLUDED_PASSED: usize = 1165;
+pub const INCLUDED_PASSED: usize = 1171;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -84,23 +84,23 @@ pub const CI_LINUX_IGNORED: usize = 119;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1046;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1052;
 
 /// The shipping target's floor, measured on Windows (run 45267725552, 2026-11-23, SHA `ff28a0a`:
 /// `PDFium tests ran: 1156 passed, 0 ignored`).
 ///
-/// It is now three below [`INCLUDED_PASSED`] (1165 - 3 = 1162) and the difference is accounted
-/// for, not absorbed: three tests are compiled out off Linux. The D10 leak guards are plain unit
-/// tests, so they exist on Windows too and the 2026-11-24 delta moved this floor from 1156 to
-/// 1159; the 2026-10-29 D11 guards moved it again, to 1163, and retiring the edit-copy collector
-/// (P2-D12 ruling) removed one unit test, landing it at 1162. The Windows figure is asserted on
-/// the next dispatch, not assumed.
+/// It is three below [`INCLUDED_PASSED`] (1171 - 3 = 1168) and the difference is accounted
+/// for, not absorbed: three tests are compiled out off Linux. **Measured, not derived:** the
+/// hand-tested dispatch `46097010978` at `c23f47d` printed `PDFium tests ran: 1168 passed, 0
+/// ignored`, and 1171 - 3 = 1168 agrees with it. The D10 leak guards are plain unit tests, so
+/// they exist on Windows too; D11's guards, D12's pixel guards and D14's six `library.rs` unit
+/// tests are all counted here, the last of which moved it 1162 -> 1168 on its own.
 /// `tests/signing_store.rs`'s `listing_refuses_off_windows_rather_than_reporting_an_empty_store` and
 /// `tests/signing_certificates.rs`'s `a_non_windows_build_refuses_the_certificate_store_instead_of_reporting_none`
 /// are `#[cfg(not(windows))]`, and `tests/embed_acceptance.rs`'s
-/// `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]`. 1165 - 3 = 1162. A floor
+/// `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]`. 1171 - 3 = 1168. A floor
 /// that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1162;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1168;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
