@@ -591,10 +591,14 @@ jobs:
           #   ---------------------------------------------------
           #   expected on Windows ............................ 1217
           #
-          # **Derived, not measured.** The first Windows run of this branch must confirm it; if it
-          # reports a different number, this floor and `CI_WINDOWS_PASSED_FLOOR` in
-          # `tests/test_count_pins.rs` both move to the measured value. The two are held identical
-          # by that guard, so they cannot drift apart quietly.
+          # **Measured.** The derivation above was confirmed by the first Windows run in which all
+          # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
+          # Before that this was a prediction, and it was worth checking -- row 9 had never run
+          # anywhere, and finding out that it did not even compile, then that compress was broken on
+          # Windows, took three runs. The arithmetic held; the code underneath it did not.
+          #
+          # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
+          # identical by that guard, so they cannot drift apart quietly.
           if ($passed -lt 1217) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1

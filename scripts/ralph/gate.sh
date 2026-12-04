@@ -354,9 +354,16 @@ fi
 # tagged -- the floor was correct for the tree before D14 and nothing compared it to the tree
 # after. A count change is the one failure the gate cannot distinguish from a vanished test, so
 # it failed loudly and was read as "the tree is broken" rather than "the pin is behind".
-# 2026-12-04 (P3.4): plain 1052 -> 1102, included 1171 -> 1221. +50 in both shapes, measured; see
-# `src-tauri/tests/test_count_pins.rs`'s `PLAIN_PASSED` for the 53-minus-3 `cfg(windows)` breakdown.
+# 2026-12-04 (P3.4): plain 1052 -> 1117, included 1171 -> 1236. +65 in both shapes, measured; see
+# `src-tauri/tests/test_count_pins.rs`'s `PLAIN_PASSED` for the 68-minus-3 `cfg(windows)` breakdown.
 # The ignored count is unchanged because none of the new tests is `#[ignore]`d.
+#
+# That pin moved three more times after the line above was first written, and each move is worth
+# naming because none of them was a feature: a guard for the `externalBin` triple suffix (+1), a
+# guard that the compress temp holds no open handle (+1), and a fixture correction that added no
+# test at all. The first two landed only because CI could finally execute row 9, which had never
+# run anywhere. **Windows measured 1217** on run 47368926498 -- the first run where row 9 was
+# actually measured rather than derived -- so the shipping floor is no longer a prediction.
 PIN_PLAIN_PASSED=1117
 PIN_PLAIN_IGNORED=119
 PIN_IGNORED_PASSED=1236

@@ -106,20 +106,32 @@ pub const CI_LINUX_IGNORED: usize = 119;
 /// floor is for -- headroom is a floor that cannot fail.
 pub const CI_LINUX_PASSED_FLOOR: usize = 1117;
 
-/// The shipping target's floor, measured on Windows (run 45267725552, 2026-11-23, SHA `ff28a0a`:
-/// `PDFium tests ran: 1156 passed, 0 ignored`).
+/// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
+/// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is three below [`INCLUDED_PASSED`] (1171 - 3 = 1168) and the difference is accounted
-/// for, not absorbed: three tests are compiled out off Linux. **Measured, not derived:** the
-/// hand-tested dispatch `46097010978` at `c23f47d` printed `PDFium tests ran: 1168 passed, 0
-/// ignored`, and 1171 - 3 = 1168 agrees with it. The D10 leak guards are plain unit tests, so
-/// they exist on Windows too; D11's guards, D12's pixel guards and D14's six `library.rs` unit
-/// tests are all counted here, the last of which moved it 1162 -> 1168 on its own.
-/// `tests/signing_store.rs`'s `listing_refuses_off_windows_rather_than_reporting_an_empty_store` and
-/// `tests/signing_certificates.rs`'s `a_non_windows_build_refuses_the_certificate_store_instead_of_reporting_none`
-/// are `#[cfg(not(windows))]`, and `tests/embed_acceptance.rs`'s
-/// `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]`. 1171 - 3 = 1168. A floor
-/// that does not name that arithmetic is a floor nobody can check.
+/// It is [`INCLUDED_PASSED`] minus three, plus three: `1236 - 19 - 3 + 3 = 1217`. The difference
+/// from the Linux count is accounted for rather than absorbed, and both directions are named:
+///
+/// * **-19** `cfg(unix)` compress tests that cannot exist on Windows: 13 in `editor::compress`'s
+///   `with_a_stub_engine` module plus 6 acceptance rows (row_2 x3, row_3 x2, row_4 x1). They all
+///   stand a POSIX shell in for qpdf, and Windows has none.
+/// * **-3** pre-existing non-Windows tests: `tests/signing_store.rs`'s
+///   `listing_refuses_off_windows_rather_than_reporting_an_empty_store` and
+///   `tests/signing_certificates.rs`'s
+///   `a_non_windows_build_refuses_the_certificate_store_instead_of_reporting_none`
+///   (`#[cfg(not(windows))]`), and `tests/embed_acceptance.rs`'s
+///   `row1_the_embedded_subset_renders_through_poppler` (`#[cfg(unix)]`).
+/// * **+3** `cfg(windows)` row_9 tests, which need the real bundled sidecar and so cannot run on
+///   Linux at all.
+///
+/// **This was derived before it was measured**, and the derivation was right while the code it
+/// described was broken: row 9 had never executed on any platform. Making it execute took three
+/// runs and found two genuine defects (a `cargo check` failure from the `externalBin` name, and
+/// compress holding an open handle on its own output, which made the feature unusable on Windows).
+/// The number held; that is not the same as the feature working, which is why the measurement is
+/// recorded here with its run id rather than the arithmetic alone.
+///
+/// A floor that does not name that arithmetic is a floor nobody can check.
 pub const CI_WINDOWS_PASSED_FLOOR: usize = 1217;
 
 // ---------------------------------------------------------------------------------------------
