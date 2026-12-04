@@ -14,7 +14,7 @@
 //! test's precedent in `editor/forms.rs`: the Linux gate has no PDFium, so a plain `cargo test`
 //! must stay green without one, and `--include-ignored` runs them.
 //!
-//! The fixture lives outside the repo (`/home/ubuntu/work/`, the user's own path) and is not
+//! The fixture lives outside the repo (the user's own workspace path, `LEA_FIXTURE`) and is not
 //! committed: it is a real identity document and does not belong in a git history. Tests locate
 //! it through `LEA_FIXTURE` so a checkout without it skips rather than fails, and the skip prints
 //! itself -- rule 5 forbids a silent skip.

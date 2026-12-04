@@ -178,6 +178,34 @@ on for this tree.
 
 ---
 
+## 1.4.1 — development version, **not a release** — spent by P3.4 at 1.5.0
+
+**There is no 1.4.1 installer and no 1.4.1 tag, and this section describes no shipped build.** It
+exists because of a guard, not because of a decision to ship.
+
+`the_tree_version_is_ahead_of_every_published_tag` refuses any untagged commit whose carriers
+name a published tag. The moment `v1.4.0` was pushed, `806e49e`'s tree became that shape: it says
+`1.4.0` and the highest tag is also `1.4.0`, so an installer built from the post-release tree would
+claim a version whose published artifact does not contain those commits. Measured, not inferred —
+run on `5e7422f` it fails with "HEAD is untagged but the carriers say 1.4.0, which is not ahead of
+the highest published tag v1.4.0". **The tree was red from the tag push until this commit.**
+
+The six carriers move here so P3.4 can land its design freeze and implementation. **The number is
+spent when P3.4 ships its own 1.5.0 section** (P3-PLAN row: one minor bump per phase, 1.4.0 P3.3a
+→ 1.5.0 P3.4). Do not tag it, and do not build an installer that reports it.
+
+The minimum supported version, from `rust-version` in `src-tauri/Cargo.toml`, is still **rust 1.90**.
+Verified on **rust 1.91.0**, the pinned toolchain in `rust-toolchain.toml`; the version carriers moved
+and no source did, so the toolchain verification carries over from 1.4.0 rather than being re-run
+against a newly compiled binary.
+
+This is the third instance of the same reservation (`1.2.1` at `dfd5f57`, `1.3.1` at `0776f92`) and
+it is worth naming the pattern rather than rediscovering it each phase: **publishing a tag makes
+the next commit on that branch red until the carriers move.** The tag push and the carrier bump
+want to be one motion.
+
+---
+
 ## 1.3.1 — development version, **not a release** — **superseded by 1.4.0**
 
 **There is no 1.3.1 installer, no 1.3.1 tag, and this section describes no shipped build.** The
