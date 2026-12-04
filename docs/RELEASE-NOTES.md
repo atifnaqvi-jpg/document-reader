@@ -129,10 +129,12 @@ build differed by *no source byte at all*. They do differ, by exactly the seven 
 the claim would have been false. The honest statement is narrower and still strong: the delta
 cannot reach the binary, because a test-count floor and a plan row are not compiled into it.
 
-The installer is not *bit-reproducible*, and this release does not pretend otherwise: a tag run
-compiles again and will not reproduce the dispatch's bytes. `v1.0.1` differed from its own
-hand-tested artifact by 221 bytes and `v1.0.0` by 3,748, from identical commits. What is exact is
-the commit the user's verdict applies to.
+The installer is not *bit-reproducible*, and this release does not pretend otherwise: the tag run
+compiled again and produced **11,110,876 bytes** against the hand-tested **11,105,188** — **5,688
+bytes apart**, measured after publication rather than predicted. `v1.0.1` differed from its own
+hand-tested artifact by 221 bytes and `v1.0.0` by 3,748, from identical commits, so this is the
+same non-reproducibility and not a new problem. What is exact is the commit the verdict applies
+to, and the hash published here identifies the file you download, not the file that was tested.
 
 ### Fixed in this release
 
