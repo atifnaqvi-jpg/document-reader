@@ -104,6 +104,9 @@ in the test suite, but it is recorded rather than ignored.
 - **Built by** `release-windows.yml` **build-only dispatch** `46097010978`, from `c23f47d`. A
   dispatch rather than a tag run, deliberately: the standing rule is that a phase closes on a
   human verdict, and a tag run would have published before anyone had run the installer.
+  **The tag `v1.4.0` is two commits later** — `fec3730` (this phase's record) and `5d25197` (the
+  stale test-count floors) — so it names a commit the installer was not built from. Neither
+  commit touches `src/` or `src-tauri/src/`; see the delta note below.
 - **Hand-test verdict:** passed 2026-12-04, covering the full P3.3a acceptance list in one
   sitting — install and About 1.4.0; the flat LEA form refused by name; a fillable form taking a
   checkbox tick and text, saved, reopened, and visible in a separate viewer; drawn and typed
@@ -112,14 +115,24 @@ in the test suite, but it is recorded rather than ignored.
   overlay produced no badge and no cryptographic verdict. The same sitting covered the D11–D16
   defect set below and the D8/D9 zero-write regression.
 
-**The published asset and the hand-tested build differ by no source byte.** This is worth stating
-plainly because the previous two rounds could not say it: `v1.0.1` differed from its own
-hand-tested artifact by 221 bytes and `v1.0.0` by 3,748, and the 1.3.0 round had to disclose a
-docs-and-pins delta between the tested commit and the tag. Here the version carriers were already
-`1.4.0` at `c23f47d` — the bump landed as `ae3dd37` on 2026-11-24, an ancestor of the commit the
-user ran — so `v1.4.0` tags the exact tree that was tested. The installer is still not
-*bit-reproducible*: a tag run compiles again and will not reproduce the dispatch's bytes, and that
-remains true for the same reason it was true before. What is exact is the commit.
+**The tag is two commits past the hand-tested build, and neither commit can change a binary.**
+The version carriers were already `1.4.0` at `c23f47d` — the bump landed as `ae3dd37` on
+2026-11-24, an ancestor of the commit the user ran — so no version-string delta had to be
+invented, which is a problem neither of the previous two rounds could avoid. What the tag adds
+instead is the phase's own record: the plan row, these notes, and the test-count floors that D14
+left stale. Checked with a file list rather than assumed — `git diff c23f47d..v1.4.0 -- src/
+src-tauri/src/` is empty. The delta is two workflow files, three test files, one script and two
+documents; no file the installer is built from is among them.
+
+That correction matters because the first draft of this section claimed the asset and the tested
+build differed by *no source byte at all*. They do differ, by exactly the seven files above, and
+the claim would have been false. The honest statement is narrower and still strong: the delta
+cannot reach the binary, because a test-count floor and a plan row are not compiled into it.
+
+The installer is not *bit-reproducible*, and this release does not pretend otherwise: a tag run
+compiles again and will not reproduce the dispatch's bytes. `v1.0.1` differed from its own
+hand-tested artifact by 221 bytes and `v1.0.0` by 3,748, from identical commits. What is exact is
+the commit the user's verdict applies to.
 
 ### Fixed in this release
 
