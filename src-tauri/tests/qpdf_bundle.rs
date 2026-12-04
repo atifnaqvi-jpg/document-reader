@@ -197,6 +197,50 @@ fn windows_overlay() -> Value {
     serde_json::from_str(&text).expect("tauri.windows.conf.json is valid JSON")
 }
 
+/// **`externalBin` is not a path, it is a path *prefix*.**
+///
+/// `tauri-build` calls `external_binaries()`, which appends `-{target_triple}.exe` to every entry
+/// before looking for the file. So `resources/qpdf/qpdf.exe` is resolved as
+/// `resources/qpdf/qpdf.exe-x86_64-pc-windows-msvc.exe`, and declaring the plain name without that
+/// second file fails the build with "resource path ... doesn't exist".
+///
+/// This guard exists because that happened: the fetch script wrote only the plain name, the Windows
+/// compile job failed on it (run 47347629988), and nothing on Linux could have noticed. The check is
+/// written against the *rule* rather than the literal filename, so it keeps holding if the triple or
+/// the entry changes.
+#[test]
+fn the_fetch_script_produces_the_name_external_bin_actually_resolves() {
+    let script = std::fs::read_to_string(
+        src_tauri()
+            .parent()
+            .expect("src-tauri has a parent")
+            .join("scripts/fetch-qpdf.ps1"),
+    )
+    .expect("read scripts/fetch-qpdf.ps1");
+    let overlay = windows_overlay();
+
+    for entry in overlay["bundle"]["externalBin"]
+        .as_array()
+        .expect("bundle.externalBin is declared")
+    {
+        let entry = entry.as_str().expect("each externalBin entry is a string");
+        let file = entry
+            .rsplit('/')
+            .next()
+            .expect("an externalBin entry has a file name");
+        assert!(
+            script.contains(file),
+            "the fetch script never writes {file}, which externalBin names. The build would fail \
+             after a successful fetch, on Windows only"
+        );
+        assert!(
+            script.contains("$Triple = \"x86_64-pc-windows-msvc\""),
+            "the fetch script no longer states the target triple it suffixes with; without it the \
+             suffixed copy it writes cannot be checked against the entry above"
+        );
+    }
+}
+
 /// §3.4: the split between `externalBin` and `resources` must be the declared one.
 ///
 /// Guarded unconditionally -- this reads committed configuration, not fetched bytes -- because a

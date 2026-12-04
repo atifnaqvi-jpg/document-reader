@@ -38,6 +38,7 @@ set -uo pipefail
 # ci-exempt: npm test ;; covers: npx vitest run ;; `npm test` is `vitest run`; the gate calls it directly
 # ci-exempt: npm run build ;; covers: npx tsc --noEmit ;; `build` is `tsc --noEmit && vite build`; the typecheck is the check, the bundle is not
 # ci-exempt: ./scripts/fetch-pdfium.ps1 ;; covers: none ;; pwsh fetches the Windows DLL; this machine loads resources/libpdfium.so
+# ci-exempt: ./scripts/fetch-qpdf.ps1 ;; covers: none ;; pwsh fetches the Windows qpdf sidecar; this machine already has the payload, and tests/qpdf_bundle.rs hashes it when present
 # ci-exempt: cargo check --target x86_64-pc-windows-msvc ;; covers: none ;; Windows-only target; no toolchain for it here
 # ci-exempt: cargo test --test memory -- --include-ignored --nocapture ;; covers: cargo test "$@" ;; the gate's ignored shape runs the same target with the local library
 # ci-exempt: $output = cargo test --test embed_acceptance ;; covers: cargo test "$@" ;; same, one test, same library
@@ -356,9 +357,9 @@ fi
 # 2026-12-04 (P3.4): plain 1052 -> 1102, included 1171 -> 1221. +50 in both shapes, measured; see
 # `src-tauri/tests/test_count_pins.rs`'s `PLAIN_PASSED` for the 53-minus-3 `cfg(windows)` breakdown.
 # The ignored count is unchanged because none of the new tests is `#[ignore]`d.
-PIN_PLAIN_PASSED=1115
+PIN_PLAIN_PASSED=1116
 PIN_PLAIN_IGNORED=119
-PIN_IGNORED_PASSED=1234
+PIN_IGNORED_PASSED=1235
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

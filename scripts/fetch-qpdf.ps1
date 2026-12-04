@@ -26,6 +26,12 @@
     vcruntime140.dll  imported by both, and by msvcp140.dll.
     vcruntime140_1.dll imported by both, and by msvcp140.dll.
 
+  **`qpdf.exe` is written twice.** `externalBin` does not copy the path as written: `tauri-build`
+  calls `external_binaries()`, which appends `-{target_triple}` and `.exe` to every entry, so
+  `resources/qpdf/qpdf.exe` is looked up as `resources/qpdf/qpdf.exe-x86_64-pc-windows-msvc.exe`.
+  Writing only the plain name fails the build with "resource path ... doesn't exist". The suffixed
+  copy is the build input; the plain one is what the record hashes.
+
   `msvcp140_1/_2/_atomic_wait/_codecvt_ids` and `concrt140` are deliberately NOT here: including all
   eight MSVC DLLs costs 2,512,624 B compressed for no benefit, because nothing in the closure imports
   them.
@@ -142,6 +148,18 @@ if ($failures.Count -gt 0) {
     throw "the qpdf payload failed verification: $($failures -join '; ')"
 }
 
+# `tauri-build` appends `-{target_triple}.exe` to each `externalBin` entry before looking for it,
+# so the build input is a second copy under the triple-suffixed name. Written *after* verification,
+# so the suffixed copy cannot exist without its bytes having been checked.
+$Triple = "x86_64-pc-windows-msvc"
+$suffixed = Join-Path $Destination "qpdf.exe-$Triple.exe"
+Copy-Item (Join-Path $Destination "qpdf.exe") $suffixed -Force
+$suffixedHash = (Get-FileHash -Path $suffixed -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($suffixedHash -ne $ExpectedSha256["qpdf.exe"].ToLowerInvariant()) {
+    throw "the triple-suffixed sidecar copy does not match the verified qpdf.exe"
+}
+
 $total = ($ExpectedSize.Values | Measure-Object -Sum).Sum
 Write-Host "qpdf $QpdfVersion installed to $Destination ($total bytes in 5 files, SHA-256 verified)."
+Write-Host "Sidecar build input: $suffixed"
 Write-Host "Note: the three msvcp140/vcruntime140 files are Microsoft redistributables. See resources/qpdf/PROVENANCE.md."
