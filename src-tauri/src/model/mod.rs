@@ -613,6 +613,37 @@ pub enum AppError {
          there is nothing this app can fill in it"
     )]
     NoFillableFormFields,
+    /// P3.4 D-O1 (ruled Q1): the compress was understood and deliberately not performed, because
+    /// the document's signature reads as `Intact` and compressing it would destroy that signature.
+    ///
+    /// A **refusal**, not a failure, and it carries the finished user-facing sentence rather than a
+    /// detail string: the design's acceptance row 11 asserts the words the user reads -- the signer's
+    /// name and both honest choices -- so the sentence is built once, in
+    /// [`crate::editor::compress::intact_refusal`], and carried verbatim to the UI. A refactor that
+    /// replaced this with a generic message would pass a "does it refuse?" test and fail the user.
+    #[error("{0}")]
+    CompressRefusedSignature(String),
+    /// P3.4 D-O3: the bundled compress engine could not be started, or is not there.
+    ///
+    /// Separate from [`Self::CompressFailed`] because the two call for different UI: this one means
+    /// "this build cannot compress anything on this machine" -- an installation defect the user can
+    /// act on by reinstalling -- while a failure means qpdf ran and refused this particular file.
+    /// Collapsing them would tell a user with a broken install to try a different document.
+    #[error("the compress engine is unavailable: {0}")]
+    CompressUnavailable(String),
+    /// P3.4 D-O4: the compress engine ran and failed, or produced something unusable.
+    ///
+    /// The detail is qpdf's own stderr, quoted. It is included because "compression failed" without
+    /// it leaves the user with nothing to act on, and because the measured `/Pages`-loop failure
+    /// produces a specific message that a support report is worth having verbatim.
+    #[error("compression failed: {0}")]
+    CompressFailed(String),
+    /// P3.4 D-O3: the compress engine exceeded the editor's deadline and was killed.
+    ///
+    /// A distinct code because the file was not at fault: retrying the same document may succeed on
+    /// a less loaded machine, whereas a `CompressFailed` on the same input will fail again.
+    #[error("{0}")]
+    CompressTimedOut(String),
     #[error("{0}")]
     Other(String),
 }
@@ -652,6 +683,10 @@ impl AppError {
             AppError::FormFillDidNotPersist { .. } => "FORM_FILL_DID_NOT_PERSIST",
             AppError::FdfUnsupported => "FDF_UNSUPPORTED",
             AppError::NoFillableFormFields => "NO_FILLABLE_FORM_FIELDS",
+            AppError::CompressRefusedSignature(_) => "COMPRESS_REFUSED_SIGNATURE",
+            AppError::CompressUnavailable(_) => "COMPRESS_UNAVAILABLE",
+            AppError::CompressFailed(_) => "COMPRESS_FAILED",
+            AppError::CompressTimedOut(_) => "COMPRESS_TIMED_OUT",
             AppError::Other(_) => "OTHER",
         }
     }

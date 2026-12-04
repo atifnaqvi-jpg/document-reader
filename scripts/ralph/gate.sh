@@ -353,9 +353,12 @@ fi
 # tagged -- the floor was correct for the tree before D14 and nothing compared it to the tree
 # after. A count change is the one failure the gate cannot distinguish from a vanished test, so
 # it failed loudly and was read as "the tree is broken" rather than "the pin is behind".
-PIN_PLAIN_PASSED=1052
+# 2026-12-04 (P3.4): plain 1052 -> 1102, included 1171 -> 1221. +50 in both shapes, measured; see
+# `src-tauri/tests/test_count_pins.rs`'s `PLAIN_PASSED` for the 53-minus-3 `cfg(windows)` breakdown.
+# The ignored count is unchanged because none of the new tests is `#[ignore]`d.
+PIN_PLAIN_PASSED=1115
 PIN_PLAIN_IGNORED=119
-PIN_IGNORED_PASSED=1171
+PIN_IGNORED_PASSED=1234
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

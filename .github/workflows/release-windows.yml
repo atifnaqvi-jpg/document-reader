@@ -146,27 +146,30 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1168, and it is the measured count rather than headroom: a test that
-          # stops being collected fails here. The path to it: run 45267725552 (2026-11-23, SHA
-          # ff28a0a) reported 1156; 2026-11-24 added three unit guards for the D10 kind-leak, so
-          # 1159; 2026-10-29 added four guards -- two PDFium-free D11 write-discipline guards in
-          # `tests/fillsign_save.rs` and the two D12 pixel guards in `tests/free_text_appearance.rs`
-          # (ignored everywhere PDFium is absent, but this job has it), so 1163; retiring the
-          # edit-copy collector under the
-          # 2026-11-25 P2-D12 ruling removed one unit test (its filename predicate had no other
-          # caller), so 1162; D14's six `library.rs` unit tests brought it to 1168, measured on
-          # dispatch 46097010978 at c23f47d.
+          # The floor is 1215. It is not headroom: a test that stops being collected fails here.
           #
-          # It is three below the Linux --include-ignored count (1171) because three tests are
-          # compiled out off Linux: two `cfg(not(windows))` certificate-store refusals and the
-          # `cfg(unix)` poppler render. 1171 - 3 = 1168, and dispatch 46097010978 at c23f47d
-          # measured exactly that. Held identical to
-          # `tests/test_count_pins.rs` (CI_WINDOWS_PASSED_FLOOR), which fails on disagreement.
+          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raises it to 1215, and the
+          # number is **derived rather than measured**, because Windows cannot be built on this
+          # host. The derivation, from the measured Linux count:
+          #
+          #   1234  Linux `--include-ignored`, measured on the P3.4 tree
+          #     -3  compiled out off Linux already: two `cfg(not(windows))` certificate-store
+          #         refusals and the `cfg(unix)` poppler render
+          #    -19  P3.4's `cfg(unix)` compress tests: 13 in `editor::compress`'s
+          #         `with_a_stub_engine` module plus 6 acceptance rows (`row_2` x3, `row_3` x2,
+          #         `row_4` x1). They need a POSIX shell to stand a stub in for qpdf.
+          #     +3  P3.4's `cfg(windows)` `row_9_*` rows, which need the real bundled sidecar.
+          #   ----
+          #   1215
+          #
+          # The first Windows run of this branch must confirm it. If it reports anything else, this
+          # floor and `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR` both move to the measured
+          # value -- that guard holds the two identical and fails on disagreement.
           #
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1168) {
+          if ($passed -lt 1215) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
@@ -213,33 +216,44 @@ jobs:
           # v1.0.0, v1.0.1 and v1.1.0 all linked to a page that never mentioned their release.
           # A tag ref cannot rot the same way: the notes at the tag are the notes for it.
           #
-          # 1.4.1 is a development reservation: it was never tagged and no installer reports it.
-          # The Fill & Sign release this body sits under is 1.4.0, and its description is kept
-          # below verbatim so a dispatch of this workflow still publishes the right words.
+          # 1.5.0 is P3.4's own version: organize completion plus the qpdf-backed compress. The
+          # 1.4.1 body this replaces was a development reservation, and its section is kept in the
+          # notes marked not-a-release rather than deleted -- it is the record that the number was
+          # spent without being tagged, which stops a later reader concluding a build shipped
+          # under it.
           #
           # `the_release_body_names_the_version_being_published` holds this headline to the version
-          # in Cargo.toml, which is why the body moves with the carrier even when the number is a
-          # reservation -- a body still claiming 1.4.0 under a 1.4.1 tree is exactly the
-          # stale-headline defect v1.0.1 shipped, and the guard caught it here rather than letting
-          # it reach a tag. Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`. Each
-          # reservation's section is KEPT in the notes and marked not-a-release rather than
-          # deleted: it is the record that the number was a reservation and was never tagged,
-          # which is what stops a later reader concluding a build once shipped under it.
+          # in Cargo.toml, which is why the body moves with the carrier -- a body still claiming an
+          # older number under a newer tree is exactly the stale-headline defect v1.0.1 shipped,
+          # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
+          # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
-            **DocuPro 1.4.1** — development version, **not a release**.
+            **DocuPro 1.5.0** — Organize completion, and Compress.
 
-            Nothing here is published: there is no 1.4.1 installer and no 1.4.1 tag. This number
-            exists so that work after the 1.4.0 release can land at all — a tree that still says
-            1.4.0 while carrying commits `v1.4.0` does not contain is indistinguishable from the
-            release itself, and then an installer built from it would report a version whose
-            published artifact omits these commits.
+            Finish the page surface, and make files smaller. Two halves: insert pages from another
+            document, combine documents, crop and number pages — all in-process — and then the
+            first feature in this product that runs another program, a bundled copy of qpdf.
 
-            **What actually shipped is 1.4.0 — Fill & Sign**, and that is the section to read:
-            [the release notes](https://github.com/atifnaqvi-jpg/document-reader/blob/${{ github.ref_name }}/docs/RELEASE-NOTES.md)
-            §1.4.0.
+            **A compress destroys a digital signature, so a signed document is refused** and the
+            signer is named. Measured, not assumed: qpdf copies `/ByteRange` verbatim while the
+            file it writes is larger, so the signed range stops reaching end-of-file. An
+            already-damaged signature does not refuse — it cannot be made worse — and the result
+            says so instead of staying silent.
 
-            This tree adds no behaviour over 1.4.0. What follows is 1.4.0's own description,
-            unchanged, so that a dispatch of this workflow still says the right thing.
+            **The visible size win is a lossy image transcode, and it is off by default.** It
+            re-encodes page images as JPEG at their existing pixel dimensions — resolution is not
+            reduced — and it cannot be undone. Linearization and object-stream cleanup are the
+            other half: lossless, usually invisible, and most of the "opens faster".
+
+            **The original file is never modified.** A compress writes a sibling copy and renames it
+            into place only after the output exists and the engine's exit status says it succeeded.
+
+            This release costs about **+2.30 MB, +20.7 %** on the installer: five sidecar files,
+            2,297,060 B compressed. Three of them are Microsoft redistributable DLLs — the reason
+            is in the notes.
+
+            [The release notes](https://github.com/atifnaqvi-jpg/document-reader/blob/${{ github.ref_name }}/docs/RELEASE-NOTES.md)
+            §1.5.0 has the measurements and the licence attribution.
 
             ---
 

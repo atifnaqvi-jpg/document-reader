@@ -4,7 +4,15 @@
       "resources/pdfium.dll": "pdfium.dll",
       "resources/fonts/*.ttf": "fonts/",
       "resources/fonts/LICENSE-Liberation.txt": "fonts/LICENSE-Liberation.txt",
-      "resources/fonts/FONT-RECORD.md": "fonts/FONT-RECORD.md"
-    }
+      "resources/fonts/FONT-RECORD.md": "fonts/FONT-RECORD.md",
+      "resources/qpdf/qpdf30.dll": "qpdf/qpdf30.dll",
+      "resources/qpdf/msvcp140.dll": "qpdf/msvcp140.dll",
+      "resources/qpdf/vcruntime140.dll": "qpdf/vcruntime140.dll",
+      "resources/qpdf/vcruntime140_1.dll": "qpdf/vcruntime140_1.dll",
+      "resources/qpdf/PROVENANCE.md": "qpdf/PROVENANCE.md"
+    },
+    "externalBin": [
+      "resources/qpdf/qpdf.exe"
+    ]
   }
 }

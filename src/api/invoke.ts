@@ -354,6 +354,88 @@ export const extractPages = (documentId: string, pages: number[]) =>
 export const splitDocument = (documentId: string, at: number) =>
   invoke<string[]>("split_document", { documentId, at });
 
+// --- P3.4: organize completion + compress -------------------------------------
+
+/**
+ * Inserts another document's pages before a 1-based page number (P3.4).
+ *
+ * `before` may be the current page count + 1, which appends: that is how "insert at the end" is
+ * expressed, and the Rust side accepts it for exactly that reason.
+ */
+export const insertPages = (documentId: string, donorPath: string, before: number) =>
+  invoke<string>("insert_pages", { documentId, donorPath, before });
+
+/** Appends several documents to this one and writes a single new file (P3.4). */
+export const combineDocuments = (documentId: string, donorPaths: string[]) =>
+  invoke<string>("combine_documents", { documentId, donorPaths });
+
+/**
+ * Sets the crop box on the given pages (P3.4).
+ *
+ * A crop is a view property: it hides what lies outside the box and does not delete it. The UI must
+ * say so — "I cropped the confidential column out" is a false belief with real consequences.
+ */
+export const cropPages = (
+  documentId: string,
+  pages: number[],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) => invoke<CropResult>("crop_pages", { documentId, pages, x0, y0, x1, y1 });
+
+export interface CropResult {
+  /** Where the cropped copy was written; never the original. */
+  path: string;
+  /** How many pages the crop actually changed. */
+  pages: number;
+}
+
+/**
+ * Stamps page numbers into the margin of the selected pages (P3.4).
+ *
+ * `first` is the number the first selected page receives, which is what makes an exhibit numbered
+ * from 1000 possible.
+ */
+export const numberPages = (
+  documentId: string,
+  pages: number[],
+  first: number,
+  top: boolean,
+) => invoke<string>("number_pages", { documentId, pages, first, top });
+
+/**
+ * Compresses the document through the bundled qpdf sidecar (P3.4).
+ *
+ * Refuses (`COMPRESS_REFUSED_SIGNATURE`) when the document's signature reads as intact, because a
+ * compress would destroy it. An *already damaged* signature does not refuse: the result carries
+ * `preExistingDamageNotice`, which the UI must show.
+ *
+ * `optimizeImages` is off by default on purpose: it re-encodes page images as JPEG, which is lossy
+ * and irreversible, and it is where the visible size win comes from.
+ */
+export const compressDocument = (
+  documentId: string,
+  optimizeImages: boolean,
+) => invoke<CompressedResult>("compress_document", { documentId, optimizeImages });
+
+export interface CompressedResult {
+  /** The compressed copy; never the original. */
+  path: string;
+  before: number;
+  after: number;
+  optimizeImages: boolean;
+  /** "Images re-encoded as JPEG (lossy)" or "Images left untouched (lossless only)". */
+  imageTreatment: string;
+  /**
+   * Present only when the input's signature was already damaged. Rendering "compressed" without
+   * this when it is non-null drops the one fact that says the app did not break it.
+   */
+  preExistingDamageNotice: string | null;
+  /** qpdf's own note when it repaired something to produce the output; null on a clean run. */
+  repairNote: string | null;
+}
+
 /**
  * Flattens annotations into a new file, optionally watermarking it (P2-F2/F5).
  *

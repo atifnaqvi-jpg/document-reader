@@ -300,3 +300,53 @@ Requirements source for the parity target: the Adobe feature/capability survey a
    for principle, so if a real need appears (a counterparty's system that emits only FDF) it
    returns as its own planned capability with its own design — the same shape P3.3a took when
    Fill & Sign was split out. Ledgered as an optional-later row in `docs/P3-PLAN.md` §2.
+
+---
+
+## 11. Amendments (2026-12-04, user rulings — P3.4 organize + compress)
+
+> Same precedent as §9 and §10: these extend the frozen decisions and settle what a phase design
+> left open. They bind from P3.4 onward, and each names the ruling it implements so the design
+> document and this one cannot drift apart.
+
+8. **R8 — R4's parenthetical is corrected: the bundle is qpdf (Apache-2.0) *plus* three Microsoft
+   redistributable DLLs.** R4 as frozen says "a bundled qpdf sidecar (Apache-2.0)". That is correct
+   about qpdf and **incomplete about what actually ships**. D-O6's measured file closure is five
+   files: `qpdf.exe`, `qpdf30.dll`, `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`. The
+   last three are Microsoft's, are not Apache-2.0, and are new payload — the shipped installer is
+   UCRT-only and already contains none of them, which is why "require the system redistributable"
+   was refused rather than assumed.
+
+   **R4's substance is untouched**: a bundled out-of-process worker instead of a lopdf
+   re-implementation. This amends the licence parenthetical, not the ruling. The attribution is one
+   file carrying **both** licences, per `docs/P3.4-ORGANIZE-COMPRESS-DESIGN.md` D-O6, because a
+   reader who finds the Apache notice and stops has been told something false by omission.
+
+9. **R9 — compress never produces a file that looks signed and is not.** A compress on a document
+   whose signature our verifier reads as `Intact` is **refused**, not warned: qpdf copies
+   `/ByteRange` verbatim while the file it writes is larger, so the signed range stops reaching EOF
+   and the signature verifies nowhere — measured, `Intact` with a signer in, `Damaged` with no
+   signer out. An **already-`Damaged`** signature does not refuse, because the signature cannot be
+   made worse, and refusing would leave the user unable to repair the file; that case **succeeds and
+   reports the pre-existing damage**.
+
+   The refusal is a **product decision and is explained in the refusal text**, naming the signer and
+   both honest choices — keep it signed, or remove the signature deliberately and then compress.
+   A refusal enforced in code and unexplained in the UI is the same failure as a silent skip with
+   better manners.
+
+   **This settles `docs/P3.4-ORGANIZE-COMPRESS-DESIGN.md` §7 Q1** and extends D-O1 to D-O10.
+
+10. **R10 — "downsampling" is not a capability this phase has, and the word is retired.** qpdf has
+    no resampling option at all; what `--optimize-images` does is a **lossy Flate→JPEG transcode at
+    unchanged pixel dimensions** (measured 443,162 B → 71,377 B, 600×600 before and after). The
+    P3.4 plan row promised "image downsampling" and no longer does. The word is removed from the
+    plan row and is not to appear in the 1.5.0 release notes either.
+
+    The user's ruling: ship the option **off by default**, labelled **lossy image compression
+    (JPEG)**. Off-by-default is part of the decision, not a preference: it is irreversible, and an
+    unasked-for lossy transcode is the one thing a compress must not do quietly. The compress
+    surface must say that this is where the visible size win comes from and that linearization and
+    object-stream cleanup are the invisible (lossless) gains.
+
+    **This settles §7 Q2** and extends D-O8 to D-O11.

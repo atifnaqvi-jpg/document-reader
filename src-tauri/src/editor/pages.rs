@@ -1,4 +1,5 @@
-//! Page-structure operations: rotate, delete, extract, split, merge, reorder.
+//! Page-structure operations: rotate, delete, extract, split, merge, reorder,
+//! insert, combine, crop and page numbering.
 //!
 //! These use `lopdf`'s page tree directly rather than PDFium's `PdfPages` helper
 //! methods. PDFium can do all of it (verified: `copy_page_from_document`,
@@ -315,6 +316,346 @@ fn copy_value(
     })
 }
 
+/// Inserts `donor`'s pages into `document` at `before`, a 1-based page number.
+///
+/// `before` is the page that will end up *after* the inserted block, so `before == 1` puts the
+/// donated pages at the front, and `before == count + 1` appends. The two boundary values are
+/// inclusive on purpose: there is no way to express "insert after the last page" with a page
+/// number otherwise, and `merge` would be the only option -- which is the same operation with a
+/// fixed position.
+///
+/// Unlike [`merge`], the donor's pages are inserted rather than appended, so this is what the UI
+/// calls **insert** and what **combine files** builds on when several donors are inserted in turn.
+/// Returns the new total page count.
+pub fn insert_pages(
+    document: &mut Document,
+    donor: &Document,
+    before: u32,
+) -> Result<usize, AppError> {
+    let existing = document.get_pages();
+    let total = existing.len() as u32;
+    // `total + 1` is the append position and is legal; anything larger is not.
+    if before == 0 || before > total + 1 {
+        return Err(AppError::Other(format!(
+            "cannot insert before page {before}: this document has {total} pages, so the \
+             insertion point is 1..={}",
+            total + 1
+        )));
+    }
+    if donor.get_pages().is_empty() {
+        return Err(AppError::Other(
+            "the document being inserted has no pages".to_string(),
+        ));
+    }
+
+    let root_pages_id = root_pages_id(document)?;
+    let mut kids: Vec<Object> = document
+        .get_object(root_pages_id)
+        .and_then(|object| object.as_dict())
+        .and_then(|pages| pages.get(b"Kids"))
+        .and_then(Object::as_array)
+        .cloned()
+        .map_err(|error| AppError::Other(format!("page tree unreadable: {error}")))?;
+
+    // The insertion index is the 0-based position of page `before`. Existing entries are only
+    // reordered, never re-copied: they already point at this tree's `/Pages` node and their
+    // objects are already in this document. Only donor pages go through `copy_page_into`, which
+    // is what gives them a valid `/Parent` here.
+    let insertion_index = (before - 1) as usize;
+    let mut after: Vec<Object> = kids.split_off(insertion_index.min(kids.len()));
+
+    let mut inserted = 0usize;
+    for number in donor.get_pages().keys() {
+        let copied = copy_page_into(donor, document, *number, root_pages_id)?;
+        kids.push(Object::Reference(copied));
+        inserted += 1;
+    }
+    kids.append(&mut after);
+
+    let count = kids.len() as i64;
+    let pages = document
+        .get_object_mut(root_pages_id)
+        .map_err(|error| AppError::Other(format!("page tree unreadable: {error}")))?
+        .as_dict_mut()
+        .map_err(|error| AppError::Other(format!("page tree is not a dictionary: {error}")))?;
+    pages.set(b"Kids", Object::Array(kids));
+    pages.set(b"Count", Object::Integer(count));
+
+    document.renumber_objects();
+    debug_assert!(inserted > 0, "a non-empty donor inserts at least one page");
+    Ok(count as usize)
+}
+
+/// Sets each page's `/CropBox` to the given rectangle, in points.
+///
+/// `/CropBox` is a **view** property, like `/Rotate`: it changes what a viewer displays and prints
+/// without touching the page's content stream, which is why this is a page-tree operation and not a
+/// content rewrite. A crop does not delete anything -- the content outside the box is still in the
+/// file and still extractable -- and that is stated in the UI rather than left to be discovered,
+/// because "I cropped the confidential column out" is a false belief with real consequences.
+///
+/// The rectangle is normalised (corners may be given in any order) and clamped to each page's
+/// effective media box: a crop box larger than the media box is not illegal in the specification,
+/// but it renders as no crop at all in every viewer, so silently accepting it would produce a
+/// "cropped" file that looks uncropped.
+pub fn crop_pages(
+    document: &mut Document,
+    pages: &[u32],
+    rect: (f32, f32, f32, f32),
+) -> Result<usize, AppError> {
+    if pages.is_empty() {
+        return Err(AppError::Other(
+            "no pages selected for cropping".to_string(),
+        ));
+    }
+    let (x0, y0, x1, y1) = (
+        rect.0.min(rect.2),
+        rect.1.min(rect.3),
+        rect.0.max(rect.2),
+        rect.1.max(rect.3),
+    );
+    if (x1 - x0) <= 0.0 || (y1 - y0) <= 0.0 {
+        return Err(AppError::Other(
+            "the crop rectangle has no area".to_string(),
+        ));
+    }
+
+    let page_ids = document.get_pages();
+    let total = page_ids.len() as u32;
+    for number in pages {
+        if *number == 0 || *number > total {
+            return Err(AppError::Other(format!(
+                "page {number} is out of range (document has {total} pages)"
+            )));
+        }
+    }
+
+    let mut cropped = 0;
+    let mut seen: Vec<u32> = Vec::with_capacity(pages.len());
+    for number in pages {
+        if seen.contains(number) {
+            continue;
+        }
+        seen.push(*number);
+        let page_id = *page_ids.get(number).expect("bounds checked above");
+        let (mx0, my0, mx1, my1) = effective_media_box(document, page_id);
+        // Clamp to the media box; a crop that escaped it would render as no crop at all.
+        let box_ = [
+            x0.max(mx0).min(mx1),
+            y0.max(my0).min(my1),
+            x1.max(mx0).min(mx1),
+            y1.max(my0).min(my1),
+        ];
+        if box_[2] <= box_[0] || box_[3] <= box_[1] {
+            return Err(AppError::Other(format!(
+                "the crop rectangle does not overlap page {number}"
+            )));
+        }
+        let page = document
+            .get_object_mut(page_id)
+            .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+            .as_dict_mut()
+            .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?;
+        page.set(
+            b"CropBox",
+            Object::Array(vec![
+                box_[0].into(),
+                box_[1].into(),
+                box_[2].into(),
+                box_[3].into(),
+            ]),
+        );
+        cropped += 1;
+    }
+
+    Ok(cropped)
+}
+
+/// The page's effective `/MediaBox`, following inheritance from ancestors.
+///
+/// Inheritance matters: `/MediaBox` is inheritable, so a page in a tree whose root carries it has
+/// no `/MediaBox` of its own, and reading only the page would report the US Letter fallback for a
+/// document that is actually A4. Falls back to US Letter only when no ancestor declares one, which
+/// is what the format requires a viewer to assume.
+fn effective_media_box(document: &Document, page_id: ObjectId) -> (f32, f32, f32, f32) {
+    const LETTER: (f32, f32, f32, f32) = (0.0, 0.0, 612.0, 792.0);
+    let mut current = Some(page_id);
+    let mut depth = 0;
+    while let Some(id) = current {
+        // A malformed /Parent cycle must not hang the app on a UI action.
+        depth += 1;
+        if depth > 64 {
+            return LETTER;
+        }
+        let Ok(dict) = document.get_object(id).and_then(|o| o.as_dict()) else {
+            return LETTER;
+        };
+        if let Some(rect) = box_from(dict.get(b"MediaBox").ok()) {
+            return rect;
+        }
+        current = dict.get(b"Parent").ok().and_then(|o| o.as_reference().ok());
+    }
+    LETTER
+}
+
+/// Reads a four-number array into a normalised rectangle.
+fn box_from(object: Option<&Object>) -> Option<(f32, f32, f32, f32)> {
+    let array = object?.as_array().ok()?;
+    if array.len() != 4 {
+        return None;
+    }
+    let value = |index: usize| -> Option<f32> {
+        array[index]
+            .as_float()
+            .ok()
+            .or_else(|| array[index].as_i64().ok().map(|v| v as f32))
+    };
+    let (x0, y0, x1, y1) = (value(0)?, value(1)?, value(2)?, value(3)?);
+    Some((x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)))
+}
+
+/// Where a page number is stamped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberPosition {
+    /// Centred in the bottom margin.
+    BottomCentre,
+    /// Centred in the top margin.
+    TopCentre,
+}
+
+/// Stamps `first`..`first + n - 1` into the margin of each of `pages`, in one pass.
+///
+/// This is **not** a re-layout: the number is appended to the page's content stream as its own
+/// text object, so the page's existing content is untouched and the stamp survives any viewer.
+/// It is the same mechanism the watermark uses, deliberately -- a number that only exists in a
+/// viewer's chrome is not a page number.
+///
+/// `first` allows a document to number from a value other than 1 (the "Bates-lite" part): a
+/// deposition exhibit started at 1000 reads 1000, 1001, ...
+///
+/// The stamp is inset from the media box rather than the crop box, because a crop is a view
+/// property and a number placed outside the crop would be invisible in the very mode the user is
+/// about to print.
+pub fn number_pages(
+    document: &mut Document,
+    pages: &[u32],
+    first: u32,
+    position: NumberPosition,
+) -> Result<usize, AppError> {
+    if pages.is_empty() {
+        return Err(AppError::Other(
+            "no pages selected for numbering".to_string(),
+        ));
+    }
+    let page_ids = document.get_pages();
+    let total = page_ids.len() as u32;
+    for number in pages {
+        if *number == 0 || *number > total {
+            return Err(AppError::Other(format!(
+                "page {number} is out of range (document has {total} pages)"
+            )));
+        }
+    }
+
+    let font_id = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+
+    let mut stamped = 0u32;
+    for number in pages {
+        let label = first + stamped;
+        stamped += 1;
+        let page_id = *page_ids.get(number).expect("bounds checked above");
+        let (x0, y0, x1, y1) = effective_media_box(document, page_id);
+        let width = x1 - x0;
+
+        let text = label.to_string();
+        let font_size = 10.0_f32;
+        // Helvetica's mean advance, the same estimate the watermark uses. Exact widths would
+        // mean parsing the font for a 10pt page number.
+        let text_width = text.chars().count() as f32 * font_size * 0.5;
+        let baseline = match position {
+            NumberPosition::BottomCentre => y0 + 24.0,
+            NumberPosition::TopCentre => y1 - 36.0,
+        };
+        let start_x = x0 + (width - text_width) / 2.0;
+
+        let content = lopdf::content::Content {
+            operations: vec![
+                lopdf::content::Operation::new("q", vec![]),
+                lopdf::content::Operation::new("BT", vec![]),
+                lopdf::content::Operation::new(
+                    "Tf",
+                    vec![Object::Name(PAGE_NUMBER_FONT.to_vec()), font_size.into()],
+                ),
+                lopdf::content::Operation::new("Td", vec![start_x.into(), baseline.into()]),
+                lopdf::content::Operation::new("Tj", vec![Object::string_literal(text)]),
+                lopdf::content::Operation::new("ET", vec![]),
+                lopdf::content::Operation::new("Q", vec![]),
+            ],
+        };
+        let encoded = content
+            .encode()
+            .map_err(|error| AppError::Other(format!("could not encode content: {error}")))?;
+        let stream_id = document.add_object(lopdf::Stream::new(dictionary! {}, encoded));
+
+        append_content_stream(document, page_id, stream_id)?;
+
+        let resources = crate::editor::textlocate::writable_resources_mut(document, page_id)?;
+        let mut fonts = resources
+            .get(b"Font")
+            .ok()
+            .and_then(|object| object.as_dict().ok())
+            .cloned()
+            .unwrap_or_default();
+        fonts.set(PAGE_NUMBER_FONT, Object::Reference(font_id));
+        resources.set(b"Font", Object::Dictionary(fonts));
+    }
+
+    Ok(stamped as usize)
+}
+
+/// The resource name a page number is installed under.
+///
+/// Not `F1`: a page's content almost always draws with `F1`, and taking that name over would
+/// redraw the whole page in Helvetica. Same reasoning as the watermark's own font name.
+const PAGE_NUMBER_FONT: &[u8] = b"PgNumF";
+
+/// Appends `stream_id` to a page's `/Contents`, keeping an existing array intact.
+fn append_content_stream(
+    document: &mut Document,
+    page_id: ObjectId,
+    stream_id: ObjectId,
+) -> Result<(), AppError> {
+    let contents = document
+        .get_object(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .as_dict()
+        .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?
+        .get(b"Contents")
+        .ok()
+        .cloned();
+
+    let mut array = match contents {
+        Some(Object::Array(items)) => items,
+        Some(Object::Reference(id)) => vec![Object::Reference(id)],
+        // A page with no content is legal and gets its first stream here.
+        _ => Vec::new(),
+    };
+    array.push(Object::Reference(stream_id));
+
+    let page = document
+        .get_object_mut(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .as_dict_mut()
+        .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?;
+    page.set(b"Contents", Object::Array(array));
+    Ok(())
+}
+
 /// Finds the root `/Pages` node via the catalog.
 ///
 /// Walking the tree is not needed: the catalog's `/Pages` entry *is* the root,
@@ -399,6 +740,65 @@ mod tests {
 
     fn page_count(document: &Document) -> usize {
         document.get_pages().len()
+    }
+
+    /// Builds a document whose pages carry the given labels, for donor/insert tests.
+    fn labelled_pdf(labels: &[&str]) -> Document {
+        let mut document = Document::with_version("1.4");
+        let pages_id = document.new_object_id();
+        let font_id = document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Courier",
+        });
+        let resources_id = document.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+        let mut kids = Vec::new();
+        for label in labels {
+            let content = Content {
+                operations: vec![
+                    Operation::new("BT", vec![]),
+                    Operation::new("Tf", vec!["F1".into(), 24.into()]),
+                    Operation::new("Td", vec![72.into(), 720.into()]),
+                    Operation::new("Tj", vec![Object::string_literal(*label)]),
+                    Operation::new("ET", vec![]),
+                ],
+            };
+            let content_id =
+                document.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+            let page_id = document.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+                "Contents" => content_id,
+                "Resources" => resources_id,
+            });
+            kids.push(Object::Reference(page_id));
+        }
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => Object::Array(kids),
+                "Count" => labels.len() as i64,
+            }),
+        );
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        document.trailer.set("Root", catalog_id);
+        document
+    }
+
+    /// Every page's decoded content, in page order.
+    fn page_texts(document: &Document) -> Vec<String> {
+        document
+            .get_pages()
+            .values()
+            .map(|id| String::from_utf8_lossy(&document.get_page_content(*id)).to_string())
+            .collect()
     }
 
     /// Reads a page's first text-showing operator, i.e. its identity label.
@@ -593,6 +993,202 @@ mod tests {
     fn root_pages_id_reports_a_catalog_less_document() {
         let document = Document::with_version("1.4");
         assert!(root_pages_id(&document).is_err());
+    }
+
+    /// The text drawn on one page, as the raw decoded content stream.
+    fn text_at(document: &Document, page_number: u32) -> String {
+        let page_id = *document
+            .get_pages()
+            .get(&page_number)
+            .unwrap_or_else(|| panic!("no page {page_number}"));
+        String::from_utf8_lossy(&document.get_page_content(page_id)).to_string()
+    }
+
+    #[test]
+    fn insert_places_the_donor_before_the_named_page() {
+        let mut document = multi_page_pdf(3);
+        let donor = labelled_pdf(&["donor A", "donor B"]);
+        let total = insert_pages(&mut document, &donor, 2).unwrap();
+
+        assert_eq!(total, 5);
+        assert!(text_at(&document, 1).contains("page 1"));
+        assert!(text_at(&document, 2).contains("donor A"));
+        assert!(text_at(&document, 3).contains("donor B"));
+        assert!(text_at(&document, 4).contains("page 2"));
+        assert!(text_at(&document, 5).contains("page 3"));
+    }
+
+    #[test]
+    fn insert_at_one_prepends_and_at_count_plus_one_appends() {
+        let donor = labelled_pdf(&["INSERTED"]);
+        let mut front = multi_page_pdf(2);
+        insert_pages(&mut front, &donor, 1).unwrap();
+        assert!(text_at(&front, 1).contains("INSERTED"));
+        assert!(text_at(&front, 2).contains("page 1"));
+
+        let mut back = multi_page_pdf(2);
+        insert_pages(&mut back, &donor, 3).unwrap();
+        assert!(text_at(&back, 2).contains("page 2"));
+        assert!(text_at(&back, 3).contains("INSERTED"));
+    }
+
+    #[test]
+    fn insert_rejects_a_point_past_the_end() {
+        let mut document = multi_page_pdf(2);
+        let donor = labelled_pdf(&["donor"]);
+        // 3 is legal (append); 4 is not.
+        let error = insert_pages(&mut document, &donor, 4).unwrap_err();
+        assert!(error.to_string().contains("insertion point"));
+        assert_eq!(page_count(&document), 2);
+    }
+
+    #[test]
+    fn inserted_pages_keep_their_content_after_a_save() {
+        // A shallow copy would leave the donor page's /Contents pointing at an object that is
+        // not in this document, so the page would survive in memory and break here.
+        let mut document = multi_page_pdf(1);
+        let donor = labelled_pdf(&["from the donor"]);
+        insert_pages(&mut document, &donor, 1).unwrap();
+
+        let mut buffer = Vec::new();
+        document.save_to(&mut buffer).unwrap();
+        let reloaded = Document::load_mem(&buffer).unwrap();
+        assert!(text_at(&reloaded, 1).contains("from the donor"));
+        assert!(text_at(&reloaded, 2).contains("page 1"));
+    }
+
+    #[test]
+    fn crop_sets_a_view_box_without_touching_content() {
+        let mut document = multi_page_pdf(1);
+        let before = {
+            let page_id = *document.get_pages().get(&1).unwrap();
+            document.get_page_content(page_id)
+        };
+
+        let cropped = crop_pages(&mut document, &[1], (10.0, 20.0, 300.0, 400.0)).unwrap();
+        assert_eq!(cropped, 1);
+
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let box_ = page.get(b"CropBox").unwrap().as_array().unwrap();
+        let value = |i: usize| box_[i].as_float().unwrap();
+        assert_eq!(
+            (value(0), value(1), value(2), value(3)),
+            (10.0, 20.0, 300.0, 400.0)
+        );
+        // The claim the UI makes: a crop hides, it does not delete.
+        assert_eq!(document.get_page_content(page_id), before);
+    }
+
+    #[test]
+    fn crop_normalises_a_reversed_rectangle() {
+        let mut document = multi_page_pdf(1);
+        crop_pages(&mut document, &[1], (300.0, 400.0, 10.0, 20.0)).unwrap();
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let box_ = page.get(b"CropBox").unwrap().as_array().unwrap();
+        // Corners given swapped still produce a positive-area box.
+        assert!(box_[2].as_float().unwrap() > box_[0].as_float().unwrap());
+        assert!(box_[3].as_float().unwrap() > box_[1].as_float().unwrap());
+    }
+
+    #[test]
+    fn crop_clamps_to_the_media_box() {
+        // The fixture is 595 x 842. A box that ran past it would render as no crop at all.
+        let mut document = multi_page_pdf(1);
+        crop_pages(&mut document, &[1], (0.0, 0.0, 5000.0, 5000.0)).unwrap();
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let box_ = page.get(b"CropBox").unwrap().as_array().unwrap();
+        assert_eq!(box_[2].as_float().unwrap(), 595.0);
+        assert_eq!(box_[3].as_float().unwrap(), 842.0);
+    }
+
+    #[test]
+    fn crop_rejects_an_empty_rectangle() {
+        let mut document = multi_page_pdf(1);
+        assert!(crop_pages(&mut document, &[1], (10.0, 10.0, 10.0, 40.0)).is_err());
+        assert!(crop_pages(&mut document, &[], (0.0, 0.0, 10.0, 10.0)).is_err());
+    }
+
+    #[test]
+    fn numbering_stamps_sequential_labels_from_the_first_value() {
+        let mut document = multi_page_pdf(3);
+        let stamped = number_pages(
+            &mut document,
+            &[1, 2, 3],
+            1000,
+            NumberPosition::BottomCentre,
+        )
+        .unwrap();
+        assert_eq!(stamped, 3);
+
+        let texts = page_texts(&document);
+        assert!(texts[0].contains("page 1") && texts[0].contains("(1000)"));
+        assert!(texts[1].contains("(1001)"));
+        assert!(texts[2].contains("(1002)"));
+    }
+
+    #[test]
+    fn numbering_only_stamps_the_selected_pages() {
+        let mut document = multi_page_pdf(3);
+        number_pages(&mut document, &[2], 7, NumberPosition::TopCentre).unwrap();
+
+        let texts = page_texts(&document);
+        assert!(!texts[0].contains("(7)"));
+        assert!(texts[1].contains("(7)"));
+        assert!(!texts[2].contains("(7)"));
+        // A number stamped onto one page must not renumber the rest.
+        assert!(texts[2].contains("page 3"));
+    }
+
+    #[test]
+    fn numbering_does_not_take_over_the_pages_own_font_name() {
+        // The fixture draws with /F1. Installing the number's font under that name would
+        // redraw the page in Helvetica -- the defect WATERMARK_FONT's comment warns about.
+        let mut document = multi_page_pdf(1);
+        number_pages(&mut document, &[1], 1, NumberPosition::BottomCentre).unwrap();
+
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let resources = page
+            .get(b"Resources")
+            .unwrap()
+            .as_dict()
+            .or_else(|_| {
+                // The write path may leave /Resources an indirect object; resolve it either way.
+                let id = page.get(b"Resources").unwrap().as_reference().unwrap();
+                document.get_object(id).unwrap().as_dict()
+            })
+            .unwrap();
+        let fonts = resources.get(b"Font").unwrap().as_dict().unwrap();
+        assert!(fonts.has(b"F1"), "the page's own F1 must survive");
+        assert!(fonts.has(PAGE_NUMBER_FONT));
+        let original = fonts.get(b"F1").unwrap().as_reference().unwrap();
+        let ours = fonts.get(PAGE_NUMBER_FONT).unwrap().as_reference().unwrap();
+        assert_ne!(original, ours, "F1 must not be repointed at our font");
+    }
+
+    #[test]
+    fn numbering_survives_a_save() {
+        let mut document = multi_page_pdf(1);
+        number_pages(&mut document, &[1], 42, NumberPosition::BottomCentre).unwrap();
+
+        let mut buffer = Vec::new();
+        document.save_to(&mut buffer).unwrap();
+        let reloaded = Document::load_mem(&buffer).unwrap();
+        let page_id = *reloaded.get_pages().get(&1).unwrap();
+        let content = String::from_utf8_lossy(&reloaded.get_page_content(page_id)).to_string();
+        assert!(content.contains("(42)"));
+        // The page's own text is still there: numbering appends, it does not replace.
+        assert!(content.contains("page 1"));
+    }
+
+    #[test]
+    fn numbering_rejects_out_of_range_and_empty_selections() {
+        let mut document = multi_page_pdf(1);
+        assert!(number_pages(&mut document, &[2], 1, NumberPosition::BottomCentre).is_err());
+        assert!(number_pages(&mut document, &[], 1, NumberPosition::BottomCentre).is_err());
     }
 
     #[test]

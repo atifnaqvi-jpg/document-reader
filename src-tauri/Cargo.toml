@@ -1,6 +1,6 @@
 [package]
 name = "document-reader"
-version = "1.4.1"
+version = "1.5.0"
 description = "DocuPro - a local-first PDF reader and editor for Windows"
 license = "MIT OR Apache-2.0"
 edition = "2021"
@@ -58,6 +58,11 @@ lru = "0.12"
 quick-xml = "0.42"
 base64 = "0.22"
 lopdf = { version = "0.45", default-features = false, features = ["serde"] }
+# P3.4 D-O5, ruled Q4: promoted from a dev-dependency to a real one. The compress path needs a
+# temp file that is removed on every exit path *including a panic*, and the five existing
+# hand-rolled `std::process::id()` paths beside this crate are not panic-safe. Already in the lock
+# through dev-dependencies, so this adds a direct edge and no new crate to the installed graph.
+tempfile = "3"
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 # PFX/PKCS#12 import (P3.2 D-SG1, amended 2026-11-08). `pkcs12` itself cannot decrypt a PFX at
 # either published version -- it carries a literal decryption TODO -- so the keystore reader is
@@ -83,7 +88,8 @@ spki-cms = { package = "spki", version = "0.7" }
 der-cms = { package = "der", version = "0.7", features = ["alloc"] }
 
 [dev-dependencies]
-tempfile = "3"
+# `tempfile` moved to `[dependencies]` for P3.4 (D-O5/Q4): tests still use it, and a normal
+# dependency is available to them, so repeating it here would be two pins to keep in step.
 
 # The Windows certificate store (D-SG5). Already in the lock transitively via Tauri/tao at the same
 # version (K21), so this is a *direct* dependency with the certificate features switched on, not a

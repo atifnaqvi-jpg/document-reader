@@ -1081,6 +1081,306 @@ pub fn split_document(
     Ok(vec![first_path, second_path])
 }
 
+/// Inserts another document's pages at a 1-based position (P3.4, D-O9).
+///
+/// The donor is opened from a path rather than passed as bytes because the dialog hands us a path
+/// and the file may be large; reading it here keeps the IPC payload to two strings.
+#[tauri::command]
+pub fn insert_pages(
+    db: State<'_, Db>,
+    document_id: String,
+    donor_path: String,
+    before: u32,
+) -> Result<String, AppError> {
+    // I-SG5: inserting pages changes the document's content, which no certification level permits.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+    let donor = load_document_at(std::path::Path::new(&donor_path))?;
+
+    crate::editor::pages::insert_pages(&mut document, &donor, before)?;
+    write_derived(&db, &document_id, "inserted", &serialize(&document)?)
+}
+
+/// Combines several documents into one new file (P3.4).
+///
+/// One command rather than N `insert_pages` calls: each call would write its own derived copy, so
+/// combining five files would leave five intermediates beside the user's document that nobody
+/// asked for and nothing cleans up. The result is a single new file and the original is untouched.
+///
+/// The donors are inserted in the order given, each appended at the end, so the resulting page
+/// order is "original, then donor 1, then donor 2, ..." -- the order a file picker's selection
+/// reads in.
+#[tauri::command]
+pub fn combine_documents(
+    db: State<'_, Db>,
+    document_id: String,
+    donor_paths: Vec<String>,
+) -> Result<String, AppError> {
+    if donor_paths.is_empty() {
+        return Err(AppError::Other(
+            "no documents were selected to combine".to_string(),
+        ));
+    }
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+
+    for donor_path in &donor_paths {
+        let donor = load_document_at(std::path::Path::new(donor_path))?;
+        // `insert_pages` at "one past the end" is the append position, which is why it accepts
+        // `count + 1` rather than only real page numbers.
+        let end = document.get_pages().len() as u32 + 1;
+        crate::editor::pages::insert_pages(&mut document, &donor, end)?;
+    }
+
+    write_derived(&db, &document_id, "combined", &serialize(&document)?)
+}
+
+/// Sets the crop box on the given pages (P3.4).
+///
+/// Returns the number of pages changed. A crop is a view property, so this writes a derived copy
+/// like the other page operations and never touches the original file.
+#[tauri::command]
+pub fn crop_pages(
+    db: State<'_, Db>,
+    document_id: String,
+    pages: Vec<u32>,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+) -> Result<CropResult, AppError> {
+    // I-SG5: a crop changes what the document displays, which no certification level permits.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+
+    let cropped = crate::editor::pages::crop_pages(&mut document, &pages, (x0, y0, x1, y1))?;
+    let written = write_derived(&db, &document_id, "cropped", &serialize(&document)?)?;
+    Ok(CropResult {
+        path: written,
+        pages: cropped,
+    })
+}
+
+/// A crop's outcome: where it was written and how many pages changed.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropResult {
+    pub path: String,
+    pub pages: usize,
+}
+
+/// Stamps page numbers into the margin of the selected pages (P3.4).
+///
+/// `first` is the number the first selected page receives, which is what makes this useful for an
+/// exhibit numbered from 1000 rather than from 1.
+#[tauri::command]
+pub fn number_pages(
+    db: State<'_, Db>,
+    document_id: String,
+    pages: Vec<u32>,
+    first: u32,
+    top: bool,
+) -> Result<String, AppError> {
+    // I-SG5: numbering writes into the page's content stream, which is a content change.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+
+    let position = if top {
+        crate::editor::pages::NumberPosition::TopCentre
+    } else {
+        crate::editor::pages::NumberPosition::BottomCentre
+    };
+    crate::editor::pages::number_pages(&mut document, &pages, first, position)?;
+    write_derived(&db, &document_id, "numbered", &serialize(&document)?)
+}
+
+/// Compresses the document through the bundled qpdf sidecar (P3.4).
+///
+/// Refuses an `Intact` signature (D-O1). An already-`Damaged` signature does not refuse; the result
+/// carries the disclosure instead (D-O10). The original file is never modified: the compressed
+/// output is a derived copy, so even a compress the user regrets leaves the signed original intact.
+#[tauri::command]
+pub fn compress_document(
+    app: tauri::AppHandle,
+    db: State<'_, Db>,
+    document_id: String,
+    optimize_images: bool,
+) -> Result<CompressedResult, AppError> {
+    // I-SG5: a compress rewrites the file's structure, which no certification level permits.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+
+    let target = next_derived_path(Path::new(&path), "compressed")?;
+    let original = std::fs::read(&path)
+        .map_err(|error| AppError::Other(format!("could not read the document: {error}")))?;
+    let before = original.len() as u64;
+
+    // The gate runs on the bytes we are about to hand to qpdf, not on a re-read of the file: a
+    // second read could see a different file if something else wrote it in between, and the gate
+    // would then have judged a document that is not the one compressed.
+    let verdict = crate::editor::compress::signature_verdict(&original)?;
+    if let Some(refusal) = crate::editor::compress::intact_refusal(&verdict) {
+        return Err(AppError::CompressRefusedSignature(refusal));
+    }
+
+    let sidecar = resolve_compress_sidecar(&app)?;
+    let (temp, repair_note) = crate::editor::compress::compress_into_temp(
+        &sidecar,
+        Path::new(&path),
+        crate::editor::compress::Options { optimize_images },
+        crate::editor::compress::DEFAULT_DEADLINE,
+    )?;
+
+    // Renaming over a *new* path, never the original: `next_derived_path` guarantees the name is
+    // free, so this cannot clobber an existing file even if the user has one by that name.
+    temp.as_file().sync_all().ok();
+    temp.persist(&target).map_err(|error| {
+        AppError::Other(format!(
+            "the compressed file could not be put in place: {}",
+            error.error
+        ))
+    })?;
+
+    let after = std::fs::metadata(&target)
+        .map(|metadata| metadata.len())
+        .unwrap_or_default();
+
+    let result = crate::editor::compress::Compressed {
+        before,
+        after,
+        optimize_images,
+        signature_subject: match &verdict {
+            crate::editor::compress::Verdict::Intact { subject, .. }
+            | crate::editor::compress::Verdict::AlreadyDamaged { subject }
+            | crate::editor::compress::Verdict::NotChecked { subject } => subject.clone(),
+            crate::editor::compress::Verdict::Unsigned => None,
+        },
+        input_integrity: match &verdict {
+            crate::editor::compress::Verdict::Unsigned => None,
+            crate::editor::compress::Verdict::Intact { .. } => {
+                Some(crate::editor::signature::badge::Integrity::Intact)
+            }
+            crate::editor::compress::Verdict::AlreadyDamaged { .. } => {
+                Some(crate::editor::signature::badge::Integrity::Damaged)
+            }
+            crate::editor::compress::Verdict::NotChecked { .. } => {
+                Some(crate::editor::signature::badge::Integrity::NotChecked)
+            }
+        },
+        repair_note,
+    };
+
+    Ok(CompressedResult {
+        path: target.to_string_lossy().to_string(),
+        before: result.before,
+        after: result.after,
+        optimize_images: result.optimize_images,
+        image_treatment: result.image_treatment().to_string(),
+        pre_existing_damage_notice: result.pre_existing_damage_notice(),
+        repair_note: result.repair_note.clone(),
+    })
+}
+
+/// What the compress produced, flattened for the wire.
+///
+/// Two fields deserve their presence explained, because they are the ones a refactor would drop:
+/// `imageTreatment` is the honest label required by §8.2, and `preExistingDamageNotice` is the
+/// D-O10 disclosure. The UI must have both or it cannot report the operation truthfully.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressedResult {
+    pub path: String,
+    pub before: u64,
+    pub after: u64,
+    pub optimize_images: bool,
+    /// "Images re-encoded as JPEG (lossy)" or "Images left untouched (lossless only)".
+    pub image_treatment: String,
+    /// `None` unless the input signature was already damaged. See D-O10.
+    pub pre_existing_damage_notice: Option<String>,
+    /// qpdf's own note when it exited 3, meaning it repaired something to make the output.
+    pub repair_note: Option<String>,
+}
+
+/// Where the bundled compress engine is: the program from `externalBin`, the DLLs from
+/// `resources/qpdf/` (§3.4, D-O12).
+///
+/// The two directories are genuinely different in the installed layout, which is exactly why
+/// [`crate::editor::compress::Sidecar`] takes both instead of deriving one from the other. Each
+/// candidate below is a *layout* this tree can actually produce, and each is checked for existence
+/// before it is returned, so a half-shipped bundle surfaces as `COMPRESS_UNAVAILABLE` with the
+/// missing path in the message rather than as a child process that starts and dies.
+fn resolve_compress_sidecar(
+    app: &tauri::AppHandle,
+) -> Result<crate::editor::compress::Sidecar, AppError> {
+    use tauri::Manager;
+    let install_dir = app.path().resource_dir().ok().or_else(|| {
+        std::env::current_exe()
+            .ok()?
+            .parent()
+            .map(|dir| dir.to_path_buf())
+    });
+
+    // Ordered: a packaged install first, then a development checkout. `externalBin` strips the
+    // target-triple suffix at install time but keeps it in `target/debug`, so both spellings are
+    // candidates and neither is guessed.
+    let mut executables = Vec::new();
+    let mut support_directories = Vec::new();
+    if let Some(dir) = install_dir.clone() {
+        executables.push(dir.join("qpdf.exe"));
+        executables.push(dir.join("binaries").join("qpdf.exe"));
+        // The declared resource mapping in `tauri.conf.json` is `resources/qpdf/qpdf.exe` ->
+        // `qpdf/`, so this is the packaged location of both the program and its DLLs.
+        executables.push(dir.join("qpdf").join("qpdf.exe"));
+        support_directories.push(dir.join("qpdf"));
+        support_directories.push(dir.clone());
+    }
+    // The repository's own `resources/qpdf/` during `cargo run` from `src-tauri`.
+    support_directories.push(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("qpdf"),
+    );
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
+    {
+        executables.push(exe_dir.join("qpdf.exe"));
+        support_directories.push(exe_dir);
+    }
+
+    let executable = executables.into_iter().find(|path| path.is_file());
+    let support = support_directories.into_iter().find(|path| path.is_dir());
+    crate::editor::compress::Sidecar::resolve(executable, support)
+}
+
+/// Loads a PDF from an arbitrary path, for a document the user picked as a donor.
+///
+/// Distinct from [`load_document`], which reads a path out of the library database. A donor has no
+/// library row -- it is inserted and then forgotten -- so it cannot go through that lookup.
+fn load_document_at(path: &Path) -> Result<lopdf::Document, AppError> {
+    lopdf::Document::load(path)
+        .map_err(|error| AppError::Other(format!("could not open {}: {error}", path.display())))
+}
+
 /// Flattens annotations into a new file, optionally watermarking it (P2-F2/F5).
 ///
 /// One-way by design: the annotation objects do not survive, which is what makes the result

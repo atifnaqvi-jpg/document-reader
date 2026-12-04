@@ -139,6 +139,19 @@ const GOVERNED: &[(&str, &str)] = &[
     ("redact_mark_with", "Redaction"),
     ("redact_search_with", "Redaction"),
     ("redact_apply_with", "Redaction"),
+    // P3.4's organize operations. All four rewrite the page tree or a page's content stream, so
+    // every level refuses them, `P=3` included -- the same kind and the same reason as `rotate_page`
+    // and `delete_pages` above.
+    ("insert_pages", "Content"),
+    ("combine_documents", "Content"),
+    ("crop_pages", "Content"),
+    ("number_pages", "Content"),
+    // Compress rewrites the whole file's structure. It is `Content` rather than a kind of its own
+    // because the effect is the same class as a page rewrite: the document the reader holds stops
+    // being the document that was certified. Note that the *signature* gate (D-O1) is a second,
+    // independent check in the same command -- a document may be signed without being certified,
+    // and certified without being signed, so neither gate subsumes the other.
+    ("compress_document", "Content"),
 ];
 
 #[test]

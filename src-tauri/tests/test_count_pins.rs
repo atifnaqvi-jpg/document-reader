@@ -69,11 +69,31 @@ fn read(relative: &str) -> String {
 /// `an_unknown_wire_name_is_refused`). They are unit tests, so they run in both shapes and on
 /// both platforms, which is why every carrier below moved by the same three rather than by
 /// a platform-specific amount.
-pub const PLAIN_PASSED: usize = 1052;
+/// 2026-12-04 (P3.4): 1052 -> 1115. **+63 in both shapes**, measured on this machine in plain and
+/// `--include-ignored` form, with and without `PDFIUM_LIBRARY_PATH` set (identical either way,
+/// because no new test renders anything). The 63 are 66 new tests minus the 3 that are `cfg(windows)`:
+///
+/// * 13 `editor::pages` -- insert, combine, crop, page numbering. Cross-platform.
+/// * 11 `editor::compress` outside its stub module -- the signature gate, the flag vector, the
+///   exit-code map, the temp-and-rename rule, the `Sidecar` refusals. Cross-platform.
+/// * 13 `editor::compress` inside `with_a_stub_engine` -- the ones that drive a child process. That
+///   module is `cfg(unix)`, so all 13 count here and none count on Windows.
+/// * 20 `tests/compress_acceptance.rs` portable acceptance rows.
+/// * 9 `tests/qpdf_bundle.rs` -- the payload record and the bundle declaration. Cross-platform: they
+///   read committed text and, when the payload is present, hash it.
+///
+/// 13 + 11 + 13 + 20 + 9 = 66; 66 - 3 = 63. `1234 - 1171 = 63` and `1115 - 1052 = 63` agree, which
+/// is the check that the breakdown is the real one rather than arithmetic that lands on the total.
+pub const PLAIN_PASSED: usize = 1115;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
+///
+/// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
+/// `row_9_*` were `#[ignore]`d at first and became `cfg(windows)` so they could not land here -- an
+/// ignored test leaves `--include-ignored` green while row 9 goes unmeasured, which is the silent
+/// skip the charter bans.
 pub const PLAIN_IGNORED: usize = 119;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
-pub const INCLUDED_PASSED: usize = 1171;
+pub const INCLUDED_PASSED: usize = 1234;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -84,7 +104,7 @@ pub const CI_LINUX_IGNORED: usize = 119;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1052;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1115;
 
 /// The shipping target's floor, measured on Windows (run 45267725552, 2026-11-23, SHA `ff28a0a`:
 /// `PDFium tests ran: 1156 passed, 0 ignored`).
@@ -100,7 +120,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1052;
 /// are `#[cfg(not(windows))]`, and `tests/embed_acceptance.rs`'s
 /// `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]`. 1171 - 3 = 1168. A floor
 /// that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1168;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1215;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -339,17 +359,34 @@ fn the_workflow_text_guard_agrees_with_the_source() {
     );
 }
 
-/// The arithmetic in the Windows comment is real: Linux and Windows counts differ by exactly the
-/// number of tests that are compiled out off Linux. This is asserted as a fact about the two
-/// numbers rather than trusted as prose, because a comment cannot be wrong out loud.
+/// The arithmetic in the Windows comment is real: the Windows floor is the Linux include-ignored
+/// count, less everything Windows cannot run, plus everything Linux cannot run.
+///
+/// Asserted as a fact about the numbers rather than trusted as prose, because a comment cannot be
+/// wrong out loud. Before P3.4 there was only one term (3 tests compiled out off Linux); the compress
+/// unit was the first to add a term in the *other* direction, so the sum is written out rather than
+/// collapsed into a single subtraction that would silently absorb the growth.
 #[test]
 fn the_windows_count_is_the_linux_count_less_the_tests_that_are_linux_only() {
-    let linux_only = 3;
+    // Pre-existing: two `cfg(not(windows))` certificate-store refusals and the `cfg(unix)` poppler
+    // render. None of the three compiles on Windows.
+    let pre_existing_linux_only = 3;
+    // P3.4: the 13 `editor::compress` tests in `with_a_stub_engine` plus the 6 acceptance rows
+    // that drive a child process (`row_2` x3, `row_3` x2, `row_4` x1). All 19 need a POSIX shell to
+    // stand a stub in for qpdf, which is the only way to exercise the real `Command` path without
+    // the Windows-only binary.
+    let p34_unix_only = 19;
+    // P3.4: the three `row_9_*` rows that require the real bundled sidecar, which exists on the
+    // shipping platform and nowhere else. They are `cfg(windows)` rather than `#[ignore]`d so that a
+    // Linux `--include-ignored` run cannot report them as passing.
+    let p34_windows_only = 3;
+
     assert_eq!(
-        INCLUDED_PASSED - linux_only,
+        INCLUDED_PASSED - pre_existing_linux_only - p34_unix_only + p34_windows_only,
         CI_WINDOWS_PASSED_FLOOR,
-        "the Windows floor must be the Linux include-ignored count less the tests compiled out \
-         off Linux, and that difference must be explained rather than absorbed"
+        "the Windows floor must be the Linux include-ignored count, less the tests compiled out \
+         off Linux, plus the tests that only the shipping platform can run -- and each term must \
+         be explained rather than absorbed"
     );
 }
 

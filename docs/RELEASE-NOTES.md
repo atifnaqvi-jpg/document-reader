@@ -178,6 +178,71 @@ on for this tree.
 
 ---
 
+## 1.5.0 — Organize completion, and Compress
+
+**DocuPro 1.5.0 — finish the page surface, and make files smaller.** Two halves. The first is
+in-process: insert pages from another document, combine several documents, crop, and stamp page
+numbers. The second is the first feature in this product that runs another program: compress, through
+a bundled copy of **qpdf**. Windows-only, as before, and offline as before.
+
+### Compress, and the three sentences that matter
+
+**A compress destroys a digital signature, so a signed document is refused.** Measured, not assumed:
+qpdf copies `/ByteRange` verbatim while the file it writes is *larger*, so the signed range stops
+reaching end-of-file and the signature verifies nowhere. A file signed with a real certificate, put
+through a compress, goes from `Intact` with a readable signer to `Damaged` with none. DocuPro refuses
+that case and names the signer, rather than producing a file that looks signed and is not. An
+**already-damaged** signature is different: it cannot be made worse, so that document compresses
+normally and the result tells you the signature was already broken before the operation.
+
+**The visible size win is a lossy image transcode, and it is off by default.** The option re-encodes
+page images as JPEG at their **existing pixel dimensions** — resolution is not reduced — and it cannot
+be undone. One measured example: a 600×600 image went from 443,162 B to 71,377 B. Linearization and
+object-stream cleanup are the other half of the feature: lossless, usually invisible, and most of the
+"opens faster".
+
+**The original is never modified.** A compress writes a sibling copy and renames it into place only
+after the output exists, is non-empty, and the engine's exit status says it succeeded. A failure
+leaves your document byte-identical, and the temporary file is deleted on every exit path.
+
+### What it costs, measured
+
+The sidecar is five files and **8,339,760 B** on disk, which is **2,297,060 B** once compressed with
+LZMA. Against the hand-tested `DocuPro_1.4.0_x64-setup.exe` (**11,105,188 B**) that is
+**≈ +2.30 MB, ≈ +20.7 %**, for an installer of roughly **13.4 MB**.
+
+Three of those five files are **Microsoft's redistributable DLLs**, not qpdf's: the shipped 1.4.0
+`document-reader.exe` imports 26 DLLs and none of them is `msvcp140.dll` or `vcruntime140.dll`, because
+it is UCRT-only. So they are new payload rather than a duplicate of something already installed, and
+they are shipped rather than required because a machine without them would fail at sidecar launch and
+present as "compress does nothing". The attribution file names both licences.
+
+### Organize completion
+
+**Insert** puts another document's pages before a page you choose, including "at the end" — the one
+position a page number alone cannot express. **Combine** appends several documents and writes a
+single new file, rather than leaving one intermediate per document. **Crop** sets `/CropBox`, which
+is a *view* property exactly like `/Rotate`: it changes what is displayed and printed and it
+**deletes nothing** — the content outside the box stays in the file and stays extractable. To remove
+content for good, use Redact. **Page numbering** stamps a number into the margin as page content, so
+it prints and survives any viewer, and it can start from a value other than 1.
+
+All four are in-process page-tree operations. None of them goes through qpdf.
+
+### What is still not here
+
+No image resampling: qpdf has no such option, and the plan row that once implied otherwise has been
+corrected rather than left to mislead. No sidecar auto-update: qpdf is pinned and hashed. No network
+behaviour of any kind is added — the sidecar is invoked with no inherited environment and no
+capability we ask for, and the design says plainly that its binary imports a networking library we do
+not use.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain in `rust-toolchain.toml`; the version carriers moved and no source did, so the toolchain
+verification carries over from 1.4.0 rather than being re-run against a newly compiled binary.
+
+---
+
 ## 1.4.1 — development version, **not a release** — spent by P3.4 at 1.5.0
 
 **There is no 1.4.1 installer and no 1.4.1 tag, and this section describes no shipped build.** It

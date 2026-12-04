@@ -372,8 +372,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1052 ]; then
-            echo "::error::only $passed tests ran; 1052 is the non-PDFium baseline. A test stopped being collected."
+          if [ "$passed" -lt 1115 ]; then
+            echo "::error::only $passed tests ran; 1115 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -554,16 +554,30 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # 1156 was measured here on 2026-11-23 (run 45267725552, SHA ff28a0a). On 2026-11-24
-          # three unit guards for the D10 kind-leak landed in `model::tests`, and unit tests run
-          # on every platform. The 2026-10-29 D11 write-discipline guards in `fillsign_save.rs`
-          # are also PDFium-free, and retiring the edit-copy collector removed one unit test. D14's
-          # six `library.rs` unit tests moved it 1162 -> 1168, which dispatch 46097010978 at
-          # c23f47d measured directly: "PDFium tests ran: 1168 passed, 0 ignored". Three below the
-          # Linux include-ignored count (1171) because three tests are compiled out off Linux: two
-          # `cfg(not(windows))` certificate-store refusals and the `cfg(unix)` poppler render.
-          # Held identical to `tests/test_count_pins.rs`, which fails on disagreement.
-          if ($passed -lt 1168) {
+          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1215.
+          #
+          # Derived from the measured Linux count, because Windows cannot be run on this host:
+          #
+          #   Linux --include-ignored, measured ............... 1234
+          #   less the 19 new `cfg(unix)` compress tests ..... -19   (13 in `editor::compress`'s
+          #                                                          `with_a_stub_engine` module plus
+          #                                                          6 acceptance rows: row_2 x3,
+          #                                                          row_3 x2, row_4 x1 -- all need a
+          #                                                          POSIX shell to stand a stub in
+          #                                                          for qpdf, and Windows has none)
+          #   less the 3 pre-existing non-Windows tests ...... -3    (two `cfg(not(windows))`
+          #                                                           certificate-store refusals, one
+          #                                                           `cfg(unix)` poppler render)
+          #   plus the 3 new `cfg(windows)` row_9 tests ...... +3    (real sidecar, so they cannot
+          #                                                           run on Linux at all)
+          #   ---------------------------------------------------
+          #   expected on Windows ............................ 1215
+          #
+          # **Derived, not measured.** The first Windows run of this branch must confirm it; if it
+          # reports a different number, this floor and `CI_WINDOWS_PASSED_FLOOR` in
+          # `tests/test_count_pins.rs` both move to the measured value. The two are held identical
+          # by that guard, so they cannot drift apart quietly.
+          if ($passed -lt 1215) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
