@@ -70,6 +70,21 @@ fn source_on_disk(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
 
     let mut document = Document::with_version("1.7");
     let pages_id = document.new_object_id();
+    // **The font and its `/Resources` entry are part of being well-formed, not decoration.** The
+    // first version drew with `/F1` and declared no resources, which is a defective page. qpdf
+    // 11.9.0 silently tolerated it and qpdf 12.4.2 repaired it and exited 3 -- so the row asserting
+    // "a clean document produces no repair note" failed only on the newer engine (47364499110).
+    // The fixture was the defect. A page that names a font it never declares is not clean, and a
+    // helper called `source_on_disk` must not quietly rely on one engine's leniency.
+    let font_id = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let resources_id = document.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => Object::Reference(font_id) },
+    });
     let content_id = document.add_object(lopdf::Stream::new(
         dictionary! {},
         format!("BT /F1 24 Tf 72 720 Td ({text}) Tj ET").into_bytes(),
@@ -78,6 +93,7 @@ fn source_on_disk(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
         "Type" => "Page",
         "Parent" => pages_id,
         "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Resources" => Object::Reference(resources_id),
         "Contents" => content_id,
     });
     document.objects.insert(
