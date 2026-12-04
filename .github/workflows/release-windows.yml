@@ -77,6 +77,35 @@ jobs:
           }
           Get-Item "src-tauri/resources/pdfium.dll" | Select-Object Name, Length
 
+      - name: Fetch qpdf
+        shell: pwsh
+        run: ./scripts/fetch-qpdf.ps1
+
+      # A partial closure launches and then fails to load, which a user experiences as
+      # "compress does nothing" rather than as a missing file. So all five are checked
+      # here, by name, before anything is packaged -- not just the executable.
+      - name: Verify the qpdf closure is in place
+        shell: pwsh
+        run: |
+          $expected = @{
+            "qpdf.exe"           = 19456
+            "qpdf30.dll"         = 7448064
+            "msvcp140.dll"       = 643512
+            "vcruntime140.dll"   = 178616
+            "vcruntime140_1.dll" = 50112
+          }
+          foreach ($name in $expected.Keys) {
+            $path = "src-tauri/resources/qpdf/$name"
+            if (-not (Test-Path $path)) {
+              throw "$name missing; the installer would ship a compress engine that cannot start"
+            }
+            $size = (Get-Item $path).Length
+            if ($size -ne $expected[$name]) {
+              throw "$name is $size bytes, expected $($expected[$name])"
+            }
+            Write-Output "$name  $size B"
+          }
+
       # PDFium is fetched into `src-tauri/resources/`, but the tests run from `target/`
       # and the app's resolver only looks next to the executable, so the path has to be
       # given explicitly. Without it every PDFium-guarded test skips itself and the whole

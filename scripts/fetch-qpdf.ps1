@@ -62,11 +62,11 @@ $ErrorActionPreference = "Stop"
 # upstream MSVC build, and because a per-file table is what makes it obvious that all five are
 # expected rather than whichever ones happened to extract.
 $ExpectedSha256 = @{
-    "qpdf.exe"          = "REPLACE-WITH-PUBLISHED-SHA256"
-    "qpdf30.dll"        = "REPLACE-WITH-PUBLISHED-SHA256"
-    "msvcp140.dll"      = "REPLACE-WITH-PUBLISHED-SHA256"
-    "vcruntime140.dll"  = "REPLACE-WITH-PUBLISHED-SHA256"
-    "vcruntime140_1.dll"= "REPLACE-WITH-PUBLISHED-SHA256"
+    "qpdf.exe"          = "1bdaf878f37eaffea1ea3c30591214c77636a0f2fc7432427516b6e22e36c0ff"
+    "qpdf30.dll"        = "8812952678de93e0750308a113aa650e9161af466f9770679ea9673adeb61041"
+    "msvcp140.dll"      = "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca"
+    "vcruntime140.dll"  = "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7"
+    "vcruntime140_1.dll"= "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e"
 }
 
 # The measured sizes, for a fast pre-check with a message that names the file. These are from

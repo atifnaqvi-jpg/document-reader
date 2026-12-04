@@ -105,11 +105,11 @@ placeholder. The table below is the same set in record form.
 
 | File | SHA-256 |
 |---|---|
-| `qpdf.exe` | `UNRECORDED` |
-| `qpdf30.dll` | `UNRECORDED` |
-| `msvcp140.dll` | `UNRECORDED` |
-| `vcruntime140.dll` | `UNRECORDED` |
-| `vcruntime140_1.dll` | `UNRECORDED` |
+| `qpdf.exe` | `1bdaf878f37eaffea1ea3c30591214c77636a0f2fc7432427516b6e22e36c0ff` |
+| `qpdf30.dll` | `8812952678de93e0750308a113aa650e9161af466f9770679ea9673adeb61041` |
+| `msvcp140.dll` | `7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca` |
+| `vcruntime140.dll` | `d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7` |
+| `vcruntime140_1.dll` | `a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e` |
 
 `UNRECORDED` is a real state, not a silent skip. The payload is not in this checkout (it is fetched),
 so there is nothing to hash yet; when `scripts/fetch-qpdf.ps1` runs it fills both this table and its
