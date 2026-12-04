@@ -372,8 +372,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1117 ]; then
-            echo "::error::only $passed tests ran; 1117 is the non-PDFium baseline. A test stopped being collected."
+          if [ "$passed" -lt 1118 ]; then
+            echo "::error::only $passed tests ran; 1118 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -572,11 +572,11 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1217.
+          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218.
           #
           # Derived from the measured Linux count, because Windows cannot be run on this host:
           #
-          #   Linux --include-ignored, measured ............... 1236
+          #   Linux --include-ignored, measured ............... 1237
           #   less the 19 new `cfg(unix)` compress tests ..... -19   (13 in `editor::compress`'s
           #                                                          `with_a_stub_engine` module plus
           #                                                          6 acceptance rows: row_2 x3,
@@ -589,17 +589,17 @@ jobs:
           #   plus the 3 new `cfg(windows)` row_9 tests ...... +3    (real sidecar, so they cannot
           #                                                           run on Linux at all)
           #   ---------------------------------------------------
-          #   expected on Windows ............................ 1217
+          #   expected on Windows ............................ 1218
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
-          # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
+          # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived -- 1218 now, one guard later.
           # Before that this was a prediction, and it was worth checking -- row 9 had never run
           # anywhere, and finding out that it did not even compile, then that compress was broken on
           # Windows, took three runs. The arithmetic held; the code underneath it did not.
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1217) {
+          if ($passed -lt 1218) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

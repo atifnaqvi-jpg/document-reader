@@ -297,6 +297,121 @@ fn problems(steps: &[Step], gate: &str, exemptions: &[Exemption]) -> Vec<String>
 }
 
 #[test]
+/// **The two Windows workflows must run the tests under the same environment.**
+///
+/// `ci.yml` and `release-windows.yml` both run `cargo test` on the same target, and a test that
+/// depends on an environment variable passes in one and fails in the other. That is not
+/// hypothetical: `QPDF_EXE` and `QPDF_DLL_DIR` were added to `ci.yml` and not to the release
+/// workflow, so CI went green at `4e98ae5` and release run `47376671742` failed the same three
+/// row_9 tests with "the bundled sidecar is missing from target\\debug\\deps\\qpdf.exe".
+///
+/// It is the same shape as the drift the rest of this file guards: two hand-kept lists that must
+/// agree, disagreeing silently. The asymmetry is specific and worth naming -- CI is where a new
+/// test is debugged, so it gets the fix first, and the release path is exercised rarely enough
+/// that its absence is not noticed until an installer is needed. The installer is the artifact
+/// the user hand-tests, so that is precisely the path that must not rot.
+///
+/// Asserted as set equality of the `env:` keys on every test-running step in both files. A
+/// variable that only one needs would have to be declared, which is the same "make it a decision"
+/// property the exemption list has.
+#[test]
+fn both_windows_workflows_run_the_tests_with_the_same_environment() {
+    /// Splits a workflow into step blocks and returns the `env:` key names of every step that
+    /// also has a `run:`. Steps that only `uses:` an action are not checks and are dropped, which
+    /// is the same rule `ci_steps` applies.
+    ///
+    /// Written as blocks rather than as a line scan because a step's `env:` precedes its `run:`,
+    /// so a single pass that only starts recording once it has seen `run:` sees no environment at
+    /// all -- which is how the first version of this guard passed by parsing nothing.
+    fn test_env_keys(text: &str) -> Vec<String> {
+        let mut keys: Vec<String> = Vec::new();
+        let mut block: Vec<String> = Vec::new();
+
+        let flush = |block: &[String], keys: &mut Vec<String>| {
+            if !block
+                .iter()
+                .any(|line| line.trim_start().starts_with("run:"))
+            {
+                return;
+            }
+            let mut in_env = false;
+            let mut env_indent = 0usize;
+            for line in block {
+                let trimmed = line.trim_start();
+                let indent = line.len() - trimmed.len();
+                if trimmed.starts_with("env:") {
+                    in_env = true;
+                    env_indent = indent;
+                    continue;
+                }
+                if in_env {
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    if indent <= env_indent {
+                        in_env = false;
+                        continue;
+                    }
+                    if let Some((key, _)) = trimmed.split_once(':') {
+                        let key = key.trim();
+                        if !key.is_empty()
+                            && key.chars().all(|c| c.is_ascii_uppercase() || c == '_')
+                        {
+                            keys.push(key.to_string());
+                        }
+                    }
+                }
+            }
+        };
+
+        for line in text.lines() {
+            // A step begins at `- ` indented to the steps list (six spaces in these files).
+            let is_step_start = line.trim_start().starts_with("- ")
+                && (line.len() - line.trim_start().len()) <= 8
+                && !line.trim_start().starts_with("- name:");
+            if is_step_start && !block.is_empty() {
+                flush(&block, &mut keys);
+                block.clear();
+            }
+            if !block.is_empty() || line.trim_start().starts_with("- ") {
+                block.push(line.to_string());
+            }
+        }
+        if !block.is_empty() {
+            flush(&block, &mut keys);
+        }
+
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+
+    let ci = test_env_keys(&read(".github/workflows/ci.yml"));
+    let release = test_env_keys(&read(".github/workflows/release-windows.yml"));
+
+    // A parse that finds nothing would compare two empty lists and report agreement on anything.
+    assert!(
+        ci.len() >= 2,
+        "parsed {ci:?} out of ci.yml's test steps; a parse that finds almost nothing cannot \
+         detect drift and would pass on any tree"
+    );
+
+    for key in &ci {
+        assert!(
+            release.contains(key),
+            "ci.yml sets {key} for its test steps and release-windows.yml does not. A test that \
+             needs it will pass in CI and fail while building the installer -- the artifact the \
+             user hand-tests. CI={ci:?} release={release:?}"
+        );
+    }
+    for key in &release {
+        assert!(
+            ci.contains(key),
+            "release-windows.yml sets {key} and ci.yml does not. CI={ci:?} release={release:?}"
+        );
+    }
+}
+
 fn the_gate_runs_the_checks_ci_requires() {
     let steps = ci_steps(&read(".github/workflows/ci.yml"));
     let gate_text = read("scripts/ralph/gate.sh");

@@ -69,9 +69,9 @@ fn read(relative: &str) -> String {
 /// `an_unknown_wire_name_is_refused`). They are unit tests, so they run in both shapes and on
 /// both platforms, which is why every carrier below moved by the same three rather than by
 /// a platform-specific amount.
-/// 2026-12-04 (P3.4): 1052 -> 1117. **+65 in both shapes**, measured on this machine in plain and
+/// 2026-12-04 (P3.4): 1052 -> 1118. **+66 in both shapes**, measured on this machine in plain and
 /// `--include-ignored` form, with and without `PDFIUM_LIBRARY_PATH` set (identical either way,
-/// because no new test renders anything). The 65 are 68 new tests minus the 3 that are `cfg(windows)`:
+/// because no new test renders anything). The 66 are 69 new tests minus the 3 that are `cfg(windows)`:
 ///
 /// * 13 `editor::pages` -- insert, combine, crop, page numbering. Cross-platform.
 /// * 12 `editor::compress` outside its stub module -- the signature gate, the flag vector, the
@@ -79,12 +79,16 @@ fn read(relative: &str) -> String {
 /// * 13 `editor::compress` inside `with_a_stub_engine` -- the ones that drive a child process. That
 ///   module is `cfg(unix)`, so all 13 count here and none count on Windows.
 /// * 20 `tests/compress_acceptance.rs` portable acceptance rows.
-/// * 10 `tests/qpdf_bundle.rs` -- the payload record and the bundle declaration. Cross-platform: they
-///   read committed text and, when the payload is present, hash it.
+/// * 10 `tests/qpdf_bundle.rs` -- the payload record, the bundle declaration and the `externalBin`
+///   triple-suffix rule. Cross-platform: they read committed text and, when the payload is present,
+///   hash it.
+/// * 1 `tests/gate_parity.rs` -- that the two Windows workflows run the tests under the same
+///   environment. Cross-platform, and it reads two committed files.
 ///
-/// 13 + 12 + 13 + 20 + 10 = 68; 68 - 3 = 65. `1236 - 1171 = 65` and `1117 - 1052 = 65` agree, which
-/// is the check that the breakdown is the real one rather than arithmetic that lands on the total.
-pub const PLAIN_PASSED: usize = 1117;
+/// 13 + 12 + 13 + 20 + 10 + 1 = 69; 69 - 3 = 66. `1237 - 1171 = 66` and `1118 - 1052 = 66` agree,
+/// which is the check that the breakdown is the real one rather than arithmetic that lands on the
+/// total.
+pub const PLAIN_PASSED: usize = 1118;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -93,7 +97,7 @@ pub const PLAIN_PASSED: usize = 1117;
 /// skip the charter bans.
 pub const PLAIN_IGNORED: usize = 119;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
-pub const INCLUDED_PASSED: usize = 1236;
+pub const INCLUDED_PASSED: usize = 1237;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -104,12 +108,12 @@ pub const CI_LINUX_IGNORED: usize = 119;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1117;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1118;
 
 /// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
 /// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is [`INCLUDED_PASSED`] minus three, plus three: `1236 - 19 - 3 + 3 = 1217`. The difference
+/// It is [`INCLUDED_PASSED`] minus three, plus three: `1237 - 19 - 3 + 3 = 1218`. The difference
 /// from the Linux count is accounted for rather than absorbed, and both directions are named:
 ///
 /// * **-19** `cfg(unix)` compress tests that cannot exist on Windows: 13 in `editor::compress`'s
@@ -132,7 +136,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1117;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1217;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1218;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
