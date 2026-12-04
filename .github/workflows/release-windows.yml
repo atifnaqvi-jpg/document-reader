@@ -175,13 +175,13 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1216. It is not headroom: a test that stops being collected fails here.
+          # The floor is 1217. It is not headroom: a test that stops being collected fails here.
           #
-          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raises it to 1216, and the
+          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raises it to 1217, and the
           # number is **derived rather than measured**, because Windows cannot be built on this
           # host. The derivation, from the measured Linux count:
           #
-          #   1235  Linux `--include-ignored`, measured on the P3.4 tree
+          #   1236  Linux `--include-ignored`, measured on the P3.4 tree
           #     -3  compiled out off Linux already: two `cfg(not(windows))` certificate-store
           #         refusals and the `cfg(unix)` poppler render
           #    -19  P3.4's `cfg(unix)` compress tests: 13 in `editor::compress`'s
@@ -189,7 +189,7 @@ jobs:
           #         `row_4` x1). They need a POSIX shell to stand a stub in for qpdf.
           #     +3  P3.4's `cfg(windows)` `row_9_*` rows, which need the real bundled sidecar.
           #   ----
-          #   1216
+          #   1217
           #
           # The first Windows run of this branch must confirm it. If it reports anything else, this
           # floor and `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR` both move to the measured
@@ -198,7 +198,7 @@ jobs:
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1216) {
+          if ($passed -lt 1217) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

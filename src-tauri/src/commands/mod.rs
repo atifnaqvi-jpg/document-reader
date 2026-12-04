@@ -1252,11 +1252,12 @@ pub fn compress_document(
 
     // Renaming over a *new* path, never the original: `next_derived_path` guarantees the name is
     // free, so this cannot clobber an existing file even if the user has one by that name.
-    temp.as_file().sync_all().ok();
+    // `TempOutput` holds a path, not an open handle (see its docs: Windows refuses a second writer
+    // on an open file, which broke compress outright on the first Windows run), so there is no
+    // `as_file()` to flush. qpdf closed its own handle before exiting.
     temp.persist(&target).map_err(|error| {
         AppError::Other(format!(
-            "the compressed file could not be put in place: {}",
-            error.error
+            "the compressed file could not be put in place: {error}"
         ))
     })?;
 

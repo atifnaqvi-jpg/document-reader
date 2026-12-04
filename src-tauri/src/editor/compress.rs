@@ -307,7 +307,7 @@ impl Sidecar {
 /// 4. the temp must exist and be non-empty afterwards;
 /// 5. only the caller renames it into place.
 ///
-/// The returned `NamedTempFile` **is** the safety net: it unlinks itself on drop, including on a
+/// The returned [`TempOutput`] **is** the safety net: it unlinks itself on drop, including on a
 /// panic, so a failure anywhere after this point cannot leave a stray temp beside the document.
 /// `persist` is the only way it stops being temporary.
 pub fn compress_into_temp(
@@ -315,22 +315,84 @@ pub fn compress_into_temp(
     input: &Path,
     options: Options,
     deadline: Duration,
-) -> Result<(tempfile::NamedTempFile, Option<String>), AppError> {
+) -> Result<(TempOutput, Option<String>), AppError> {
     let parent = input
         .parent()
         .ok_or_else(|| AppError::Other("document has no parent directory".to_string()))?;
 
-    // `tempfile` (promoted to a real dependency by Q4) picks an unpredictable name and owns the
-    // cleanup. It creates the file; qpdf overwrites an existing output path, so the empty
-    // placeholder is not an obstacle -- unlike `in == out`, which qpdf refuses outright.
-    let temp = tempfile::Builder::new()
-        .prefix(".qpdf-compress-")
-        .suffix(".tmp")
-        .tempfile_in(parent)
-        .map_err(|error| AppError::Other(format!("could not create a temporary file: {error}")))?;
-
+    let temp = TempOutput::new(parent)?;
     let repair_note = run_qpdf(sidecar, input, temp.path(), options, deadline)?;
     Ok((temp, repair_note))
+}
+
+/// A temporary output path that deletes itself on drop.
+///
+/// **Why this is not `NamedTempFile`.** That type keeps the file *open* for as long as it lives, and
+/// Windows refuses to let a second writer open a file that is already open. qpdf therefore failed
+/// with `open <temp>: Permission denied` and exit 2 -- measured on the first Windows run of row 9
+/// (47359248270), which is the run that first executed these rows anywhere. On Unix the open handle
+/// is not an obstacle, so every local test passed; the feature was simply broken on the only
+/// platform it ships to.
+///
+/// So the file is created to reserve an unpredictable name, and the handle is closed immediately.
+/// The cleanup guarantee is kept by owning the path and removing it in `Drop`, with `persist`
+/// consuming `self` so a successful run stops the deletion.
+#[derive(Debug)]
+pub struct TempOutput {
+    path: PathBuf,
+    /// Set once the caller has taken ownership of the file, so `Drop` leaves it alone.
+    persisted: bool,
+}
+
+impl TempOutput {
+    fn new(parent: &Path) -> Result<Self, AppError> {
+        // `tempfile` picks the name; only the path is kept. The `NamedTempFile` is dropped at the
+        // end of this statement, which closes the handle *and* would unlink the file -- so the
+        // path is re-created as an empty file first, then the handle is closed.
+        let (file, path) = tempfile::Builder::new()
+            .prefix(".qpdf-compress-")
+            .suffix(".tmp")
+            .tempfile_in(parent)
+            .map_err(|error| {
+                AppError::Other(format!("could not create a temporary file: {error}"))
+            })?
+            .keep()
+            .map_err(|error| {
+                AppError::Other(format!(
+                    "could not reserve a temporary file: {}",
+                    error.error
+                ))
+            })?;
+        // Closing the handle is the entire point: qpdf must be able to open this path itself.
+        drop(file);
+        Ok(Self {
+            path,
+            persisted: false,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Keeps the file, renaming it to `target`. Consumes `self`, so the drop-cleanup cannot fire
+    /// afterwards and delete what was just installed.
+    ///
+    /// `fs::rename` is atomic within a volume, and the temp was created as a sibling precisely so
+    /// that this is one volume (D-O2).
+    pub fn persist(mut self, target: &Path) -> std::io::Result<()> {
+        std::fs::rename(&self.path, target)?;
+        self.persisted = true;
+        Ok(())
+    }
+}
+
+impl Drop for TempOutput {
+    fn drop(&mut self) {
+        if !self.persisted {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
 }
 
 /// Runs qpdf from `input` to `output` under `deadline`, mapping the exit code per D-O4.
@@ -461,6 +523,38 @@ fn wait_with_deadline(child: &mut Child, deadline: Duration) -> Result<i32, AppE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The temp path must not be held open when qpdf writes to it.**
+    ///
+    /// This is the regression guard for the defect the first Windows run found (47359248270):
+    /// `NamedTempFile` keeps a handle open, Windows refuses a second writer on an open file, and
+    /// qpdf failed with `Permission denied` and exit 2 -- so compress did not work at all on the only
+    /// platform it ships to, while every Unix test passed.
+    ///
+    /// `TempOutput` therefore holds a path and closes the handle. The assertion is that a *second
+    /// writer* can create-or-truncate that path, which is exactly what qpdf does and exactly what
+    /// failed. It is written as a write rather than as a platform check so it means the same thing
+    /// everywhere: on Unix it passes either way, and on Windows it is the real test.
+    ///
+    /// Deliberately outside `with_a_stub_engine` and ungated: it needs no child process, and a guard
+    /// that only ran on one platform could not have caught the bug it exists for.
+    #[test]
+    fn the_temp_output_is_not_held_open_against_a_second_writer() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let temp = TempOutput::new(dir.path()).expect("reserve a temp");
+        let path = temp.path().to_path_buf();
+        assert!(
+            path.is_file(),
+            "the temp must exist as a file to reserve it"
+        );
+
+        std::fs::write(&path, b"written by someone else")
+            .expect("a second writer must be able to open the temp; on Windows an open handle makes this fail with Permission denied, which is the qpdf bug this guards");
+        assert_eq!(
+            std::fs::read(&path).expect("read back"),
+            b"written by someone else"
+        );
+    }
 
     /// The default must stay lossless: Q2 made the lossy transcode opt-in, not opt-out.
     #[test]

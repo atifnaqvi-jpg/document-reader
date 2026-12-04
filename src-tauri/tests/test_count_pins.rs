@@ -69,12 +69,12 @@ fn read(relative: &str) -> String {
 /// `an_unknown_wire_name_is_refused`). They are unit tests, so they run in both shapes and on
 /// both platforms, which is why every carrier below moved by the same three rather than by
 /// a platform-specific amount.
-/// 2026-12-04 (P3.4): 1052 -> 1116. **+64 in both shapes**, measured on this machine in plain and
+/// 2026-12-04 (P3.4): 1052 -> 1117. **+65 in both shapes**, measured on this machine in plain and
 /// `--include-ignored` form, with and without `PDFIUM_LIBRARY_PATH` set (identical either way,
-/// because no new test renders anything). The 64 are 67 new tests minus the 3 that are `cfg(windows)`:
+/// because no new test renders anything). The 65 are 68 new tests minus the 3 that are `cfg(windows)`:
 ///
 /// * 13 `editor::pages` -- insert, combine, crop, page numbering. Cross-platform.
-/// * 11 `editor::compress` outside its stub module -- the signature gate, the flag vector, the
+/// * 12 `editor::compress` outside its stub module -- the signature gate, the flag vector, the
 ///   exit-code map, the temp-and-rename rule, the `Sidecar` refusals. Cross-platform.
 /// * 13 `editor::compress` inside `with_a_stub_engine` -- the ones that drive a child process. That
 ///   module is `cfg(unix)`, so all 13 count here and none count on Windows.
@@ -82,9 +82,9 @@ fn read(relative: &str) -> String {
 /// * 10 `tests/qpdf_bundle.rs` -- the payload record and the bundle declaration. Cross-platform: they
 ///   read committed text and, when the payload is present, hash it.
 ///
-/// 13 + 11 + 13 + 20 + 10 = 67; 67 - 3 = 64. `1235 - 1171 = 64` and `1116 - 1052 = 64` agree, which
+/// 13 + 12 + 13 + 20 + 10 = 68; 68 - 3 = 65. `1236 - 1171 = 65` and `1117 - 1052 = 65` agree, which
 /// is the check that the breakdown is the real one rather than arithmetic that lands on the total.
-pub const PLAIN_PASSED: usize = 1116;
+pub const PLAIN_PASSED: usize = 1117;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -93,7 +93,7 @@ pub const PLAIN_PASSED: usize = 1116;
 /// skip the charter bans.
 pub const PLAIN_IGNORED: usize = 119;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
-pub const INCLUDED_PASSED: usize = 1235;
+pub const INCLUDED_PASSED: usize = 1236;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -104,7 +104,7 @@ pub const CI_LINUX_IGNORED: usize = 119;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1116;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1117;
 
 /// The shipping target's floor, measured on Windows (run 45267725552, 2026-11-23, SHA `ff28a0a`:
 /// `PDFium tests ran: 1156 passed, 0 ignored`).
@@ -120,7 +120,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1116;
 /// are `#[cfg(not(windows))]`, and `tests/embed_acceptance.rs`'s
 /// `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]`. 1171 - 3 = 1168. A floor
 /// that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1216;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1217;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

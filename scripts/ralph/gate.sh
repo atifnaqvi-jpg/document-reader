@@ -357,9 +357,9 @@ fi
 # 2026-12-04 (P3.4): plain 1052 -> 1102, included 1171 -> 1221. +50 in both shapes, measured; see
 # `src-tauri/tests/test_count_pins.rs`'s `PLAIN_PASSED` for the 53-minus-3 `cfg(windows)` breakdown.
 # The ignored count is unchanged because none of the new tests is `#[ignore]`d.
-PIN_PLAIN_PASSED=1116
+PIN_PLAIN_PASSED=1117
 PIN_PLAIN_IGNORED=119
-PIN_IGNORED_PASSED=1235
+PIN_IGNORED_PASSED=1236
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts
