@@ -22,10 +22,11 @@ A = SRC / "tests/compress_acceptance.rs"
 R = SRC / "resources/qpdf/PROVENANCE.md"
 M = SRC / "tests/test_count_pins.rs"
 T = SRC / "tauri.conf.json"
+W = SRC / "tauri.windows.conf.json"
 PLAN = ROOT / "docs/P3-PLAN.md"
 RELEASE = ROOT / ".github/workflows/release-windows.yml"
 
-TOUCHED = [C, Q, A, R, M, T, PLAN, RELEASE]
+TOUCHED = [C, Q, A, R, M, T, W, PLAN, RELEASE]
 BACKUP = {}
 RESULTS = []
 
@@ -156,7 +157,7 @@ try:
     restore()
 
     text = R.read_text(encoding="utf-8")
-    hash_row = "| `vcruntime140_1.dll` | `UNRECORDED` |"
+    hash_row = "| `vcruntime140_1.dll` | `a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e` |"
     if hash_row not in text:
         raise SystemExit(f"the hash table no longer contains {hash_row!r}")
     R.write_text(text.replace(hash_row, "", 1), encoding="utf-8")
@@ -169,13 +170,28 @@ try:
     verdict("M14 the sidecar is declared in the base config", ["--test", "qpdf_bundle"])
     restore()
 
-    replace_once(M, "pub const PLAIN_PASSED: usize = 1102;", "pub const PLAIN_PASSED: usize = 1052;", "M15")
+    # M14b/M14c are the D17 defect. The entry is a *prefix*: `.exe` in it survives the bundler's
+    # triple strip and installs as `qpdf.exe.exe`, so compress is dead in the artifact while every
+    # source-tree test passes.
+    conf = json.loads(W.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
+    conf["bundle"]["externalBin"] = ["resources/qpdf/qpdf.exe"]
+    W.write_text(json.dumps(conf, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    verdict("M14b the externalBin entry carries a .exe and installs as qpdf.exe.exe", ["--test", "qpdf_bundle"])
+    restore()
+
+    conf = json.loads(W.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
+    conf["bundle"]["externalBin"] = ["binaries/qpdf"]
+    W.write_text(json.dumps(conf, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    verdict("M14c the externalBin entry points somewhere the payload is not", ["--test", "qpdf_bundle"])
+    restore()
+
+    replace_once(M, "pub const PLAIN_PASSED: usize = 1118;", "pub const PLAIN_PASSED: usize = 1052;", "M15")
     verdict("M15 PLAIN_PASSED reverts to the previous floor", ["--test", "test_count_pins"])
     restore()
 
     replace_once(
         M,
-        "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1204;",
+        "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1218;",
         "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1168;",
         "M16",
     )
@@ -183,7 +199,7 @@ try:
     restore()
 
     replace_once(
-        RELEASE, "          if ($passed -lt 1204) {", "          if ($passed -lt 1168) {", "M17"
+        RELEASE, "          if ($passed -lt 1218) {", "          if ($passed -lt 1168) {", "M17"
     )
     verdict("M17 the release workflow enforces the old Windows floor", ["--test", "test_count_pins"])
     restore()

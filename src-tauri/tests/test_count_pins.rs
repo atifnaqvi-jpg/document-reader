@@ -95,14 +95,21 @@ pub const PLAIN_PASSED: usize = 1118;
 /// `row_9_*` were `#[ignore]`d at first and became `cfg(windows)` so they could not land here -- an
 /// ignored test leaves `--include-ignored` green while row 9 goes unmeasured, which is the silent
 /// skip the charter bans.
-pub const PLAIN_IGNORED: usize = 119;
+pub const PLAIN_IGNORED: usize = 120;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
-pub const INCLUDED_PASSED: usize = 1237;
+///
+/// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
+/// `tests/installer_layout.rs::the_installed_layout_matches_what_the_runtime_resolves`, which is
+/// `#[ignore]`d because it needs an extracted installer. It exists because 1.5.0's installer
+/// contained `qpdf.exe.exe` and no `qpdf.exe`, so compress was dead in the artifact while every
+/// source-tree test passed. It asserts nothing when no installer is present, which is why the
+/// release workflow separately asserts that it *ran* rather than skipped.
+pub const INCLUDED_PASSED: usize = 1238;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
 /// count exactly, because a test that silently stops being collected is the failure mode there.
-pub const CI_LINUX_IGNORED: usize = 119;
+pub const CI_LINUX_IGNORED: usize = 120;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
@@ -113,7 +120,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1118;
 /// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
 /// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is [`INCLUDED_PASSED`] minus three, plus three: `1237 - 19 - 3 + 3 = 1218`. The difference
+/// It is [`INCLUDED_PASSED`] minus three, plus three: `1238 - 19 - 3 + 3 = 1219`. The difference
 /// from the Linux count is accounted for rather than absorbed, and both directions are named:
 ///
 /// * **-19** `cfg(unix)` compress tests that cannot exist on Windows: 13 in `editor::compress`'s
@@ -136,7 +143,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1118;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1218;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1219;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

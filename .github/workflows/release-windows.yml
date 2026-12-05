@@ -183,9 +183,10 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1218. It is not headroom: a test that stops being collected fails here.
+          # The floor is 1219. It is not headroom: a test that stops being collected fails here.
           #
-          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raises it to 1218, and the
+          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raised it to 1218; D17's
+          # installer-layout test raises it to 1219, and the
           # number is **derived rather than measured**, because Windows cannot be built on this
           # host. The derivation, from the measured Linux count:
           #
@@ -197,7 +198,8 @@ jobs:
           #         `row_4` x1). They need a POSIX shell to stand a stub in for qpdf.
           #     +3  P3.4's `cfg(windows)` `row_9_*` rows, which need the real bundled sidecar.
           #   ----
-          #   1218
+          #   1219   (1238 - 19 - 3 + 3; D17's installer-layout test is ignored-shaped and runs in
+          #           both, so it moves the Linux total and this floor together)
           #
           # The first Windows run of this branch must confirm it. If it reports anything else, this
           # floor and `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR` both move to the measured
@@ -206,7 +208,7 @@ jobs:
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1218) {
+          if ($passed -lt 1219) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
@@ -223,6 +225,53 @@ jobs:
           if (-not $installers) { throw "No NSIS installer was produced" }
           $installers | ForEach-Object { Write-Host $_.FullName }
           "path=$($installers[0].FullName)" >> $env:GITHUB_OUTPUT
+
+      # The artifact is the deliverable, so it is the artifact that gets checked. Every other qpdf
+      # check in this repository resolves a path in the *source* tree, and every one of them passed
+      # on 1.5.0's installer, which contained `qpdf.exe.exe` and no `qpdf.exe` -- compress was dead
+      # in the shipped build. Extraction is the only way to see the installed layout.
+      #
+      # `7z x` unpacks the NSIS payload without running it, so this needs no install and cannot
+      # execute anything from the installer.
+      - name: Assert the installer contains the files the runtime resolves
+        if: steps.installer.outputs.path != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Values are inlined rather than given a step-level `env:` on purpose. The parity guard
+          # compares step `env:` keys across both workflows, and this check is release-only: a
+          # variable declared here would have to be declared in ci.yml too, or the guard would
+          # (correctly) fail. Nothing below is shared with a CI test step.
+          $installerPath = "${{ steps.installer.outputs.path }}"
+          $dest = Join-Path "${{ github.workspace }}" "installer-layout"
+          $env:DOCUPRO_INSTALLER_DIR = $dest
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          New-Item -ItemType Directory -Path $dest | Out-Null
+
+          7z x "$installerPath" "-o$dest" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z could not extract the installer" }
+
+          Write-Host "Extracted payload:"
+          Get-ChildItem -Path $dest | ForEach-Object { Write-Host "  $($_.Name)" }
+
+          # The assertion itself lives in Rust so that this check and a local re-run execute the
+          # same code, and so it can be mutation-tested against a known-bad artifact.
+          # `--nocapture` so the skip message, if it ever appears here, is in the log rather than
+          # swallowed. It must not appear: the variable is set two lines above, and the assertion
+          # below fails the build if the test reported a skip.
+          $output = cargo test --manifest-path src-tauri/Cargo.toml --test installer_layout -- --ignored --nocapture 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            throw "the installer does not contain the files compress resolves at run time"
+          }
+          # Rule 5: an unseen skip is a green pass wearing a label. The test returns early when
+          # DOCUPRO_INSTALLER_DIR is unset, so assert it did not take that path.
+          if ($output -match "skipping: DOCUPRO_INSTALLER_DIR") {
+            throw "the installer layout check skipped itself; it asserted nothing about the artifact"
+          }
+          if ($output -notmatch "1 passed") {
+            throw "the installer layout check did not report a pass; it asserted nothing about the artifact"
+          }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

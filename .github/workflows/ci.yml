@@ -190,8 +190,11 @@ jobs:
           # `the_lea_form_accepts_a_signature_on_its_own_line` renders the fixture twice and
           # compares ink -- both need a real PDFium by construction, and the second also needs the
           # LEA identity document, so both are `#[ignore]`d here and move this pin by two.
-          if [ "$ignored" -ne 119 ]; then
-            echo "::error::$ignored tests ignored; 119 machine-dependent tests are expected. Add the mark deliberately or fix the test."
+          # 120, not 119: D17 added `tests/installer_layout.rs`, which is `#[ignore]`d here because
+          # a Linux run has no Windows installer to extract. It is not `cfg(windows)`, so it is
+          # collected on every platform and ignored on all of them.
+          if [ "$ignored" -ne 120 ]; then
+            echo "::error::$ignored tests ignored; 120 machine-dependent tests are expected. Add the mark deliberately or fix the test."
             exit 1
           fi
           # Measured, not computed: 489 on Linux without PDFium -- 479 before the MSRV
@@ -572,11 +575,11 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218.
+          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218, D17 -> 1219.
           #
           # Derived from the measured Linux count, because Windows cannot be run on this host:
           #
-          #   Linux --include-ignored, measured ............... 1237
+          #   Linux --include-ignored, measured ............... 1238
           #   less the 19 new `cfg(unix)` compress tests ..... -19   (13 in `editor::compress`'s
           #                                                          `with_a_stub_engine` module plus
           #                                                          6 acceptance rows: row_2 x3,
@@ -589,7 +592,7 @@ jobs:
           #   plus the 3 new `cfg(windows)` row_9 tests ...... +3    (real sidecar, so they cannot
           #                                                           run on Linux at all)
           #   ---------------------------------------------------
-          #   expected on Windows ............................ 1218
+          #   expected on Windows ............................ 1219
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived -- 1218 now, one guard later.
@@ -599,7 +602,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1218) {
+          if ($passed -lt 1219) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

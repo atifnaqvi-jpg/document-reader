@@ -364,9 +364,13 @@ fi
 # test at all. The first two landed only because CI could finally execute row 9, which had never
 # run anywhere. **Windows measured 1218** on run 47368926498 -- the first run where row 9 was
 # actually measured rather than derived -- so the shipping floor is no longer a prediction.
+# D17 added one `#[ignore]`d test (`tests/installer_layout.rs`) that asserts the *extracted
+# installer* rather than a source path. It moves the ignored and included pins by one and the plain
+# pins by nothing: it is ignored, so it does not run in the plain shape. Windows is unaffected --
+# it is not `cfg(windows)` and both Windows runs execute the ignored shape only via its own floor.
 PIN_PLAIN_PASSED=1118
-PIN_PLAIN_IGNORED=119
-PIN_IGNORED_PASSED=1237
+PIN_PLAIN_IGNORED=120
+PIN_IGNORED_PASSED=1238
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

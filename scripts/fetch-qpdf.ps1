@@ -26,11 +26,16 @@
     vcruntime140.dll  imported by both, and by msvcp140.dll.
     vcruntime140_1.dll imported by both, and by msvcp140.dll.
 
-  **`qpdf.exe` is written twice.** `externalBin` does not copy the path as written: `tauri-build`
-  calls `external_binaries()`, which appends `-{target_triple}` and `.exe` to every entry, so
-  `resources/qpdf/qpdf.exe` is looked up as `resources/qpdf/qpdf.exe-x86_64-pc-windows-msvc.exe`.
-  Writing only the plain name fails the build with "resource path ... doesn't exist". The suffixed
-  copy is the build input; the plain one is what the record hashes.
+  **`qpdf.exe` is written twice, and the declared entry has no `.exe`.** `externalBin` does not copy
+  the path as written: `tauri-utils`' `external_binaries()` appends `-{target_triple}` and then
+  `.exe`, so the entry `resources/qpdf/qpdf` is looked up as
+  `resources/qpdf/qpdf-x86_64-pc-windows-msvc.exe`. The entry must therefore be written **without**
+  the extension -- naming it `qpdf.exe` makes the build look for `qpdf.exe-x86_64-...-msvc.exe`,
+  and, worse, the bundler derives the installed name by stripping only `-{target_triple}` from the
+  file name, so `qpdf.exe-x86_64-...-msvc.exe` installs as **`qpdf.exe.exe`** and the runtime's
+  `qpdf.exe` lookup fails. That shipped once (1.5.0, installer `47385638171`); see the layout guard
+  in `tests/qpdf_bundle.rs`. The suffixed copy is the build input; the plain one is what the record
+  hashes.
 
   `msvcp140_1/_2/_atomic_wait/_codecvt_ids` and `concrt140` are deliberately NOT here: including all
   eight MSVC DLLs costs 2,512,624 B compressed for no benefit, because nothing in the closure imports
@@ -148,11 +153,12 @@ if ($failures.Count -gt 0) {
     throw "the qpdf payload failed verification: $($failures -join '; ')"
 }
 
-# `tauri-build` appends `-{target_triple}.exe` to each `externalBin` entry before looking for it,
-# so the build input is a second copy under the triple-suffixed name. Written *after* verification,
-# so the suffixed copy cannot exist without its bytes having been checked.
+# `tauri-build` appends `-{target_triple}` and then `.exe` to each `externalBin` entry, so the build
+# input is a second copy under the triple-suffixed name and the entry itself carries no extension.
+# Written *after* verification, so the suffixed copy cannot exist without its bytes having been
+# checked.
 $Triple = "x86_64-pc-windows-msvc"
-$suffixed = Join-Path $Destination "qpdf.exe-$Triple.exe"
+$suffixed = Join-Path $Destination "qpdf-$Triple.exe"
 Copy-Item (Join-Path $Destination "qpdf.exe") $suffixed -Force
 $suffixedHash = (Get-FileHash -Path $suffixed -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($suffixedHash -ne $ExpectedSha256["qpdf.exe"].ToLowerInvariant()) {

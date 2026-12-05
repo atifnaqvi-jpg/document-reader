@@ -12,7 +12,7 @@
       "resources/qpdf/PROVENANCE.md": "qpdf/PROVENANCE.md"
     },
     "externalBin": [
-      "resources/qpdf/qpdf.exe"
+      "resources/qpdf/qpdf"
     ]
   }
 }

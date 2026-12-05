@@ -224,14 +224,30 @@ fn the_fetch_script_produces_the_name_external_bin_actually_resolves() {
         .expect("bundle.externalBin is declared")
     {
         let entry = entry.as_str().expect("each externalBin entry is a string");
-        let file = entry
+        // The installed name is what the *runtime* looks for, and it is not the entry. Reproduce the
+        // bundler's own derivation here so the two cannot drift: `external_binaries()` appends
+        // `-{triple}.exe` to get the build input, then `generate_binaries_data()` strips
+        // `-{triple}` from that file name to get what lands in the installer.
+        const TRIPLE: &str = "x86_64-pc-windows-msvc";
+        let build_input = format!("{entry}-{TRIPLE}.exe");
+        // `generate_binaries_data()` strips the triple from `src.file_name()`, so the directory is
+        // not part of the installed name.
+        let build_input_name = build_input
             .rsplit('/')
             .next()
-            .expect("an externalBin entry has a file name");
+            .expect("the build input has a file name");
+        let installed = build_input_name.replace(&format!("-{TRIPLE}"), "");
+        assert_eq!(
+            installed, "qpdf.exe",
+            "externalBin entry {entry:?} installs as {installed:?}, but `resolve_compress_sidecar` \
+             looks for `qpdf.exe` beside the application. Anything else means compress refuses with \
+             COMPRESS_UNAVAILABLE in the shipped installer while every path-shaped test passes"
+        );
+
         assert!(
-            script.contains(file),
-            "the fetch script never writes {file}, which externalBin names. The build would fail \
-             after a successful fetch, on Windows only"
+            script.contains(&format!("qpdf-{TRIPLE}.exe")),
+            "the fetch script never writes qpdf-{TRIPLE}.exe, the build input {entry:?} resolves \
+             to. The Windows build would fail after a successful fetch"
         );
         assert!(
             script.contains("$Triple = \"x86_64-pc-windows-msvc\""),
@@ -258,8 +274,11 @@ fn the_bundle_declares_the_program_as_a_sidecar_and_the_dlls_as_resources() {
         .collect();
     assert_eq!(
         external,
-        vec!["resources/qpdf/qpdf.exe"],
-        "D-O12 puts exactly the program in externalBin; a DLL here would be treated as a sidecar"
+        vec!["resources/qpdf/qpdf"],
+        "D-O12 puts exactly the program in externalBin; a DLL here would be treated as a sidecar. \
+         The entry is a *prefix*, not a path: `external_binaries()` appends `-{{triple}}.exe`, and \
+         the bundler strips only `-{{triple}}` from the file name to get the installed name -- so an \
+         entry ending in `.exe` installs as `qpdf.exe.exe` and the runtime cannot find its engine"
     );
 
     let resources = bundle["resources"]

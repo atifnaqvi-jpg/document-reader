@@ -87,8 +87,18 @@ review needs: five files, two licence families, three files in the second.
 
 | payload | Tauri mechanism | installed location |
 |---|---|---|
-| `qpdf.exe` | `externalBin` | the sidecar directory, triple-suffixed by Tauri at build time |
+| `qpdf.exe` | `externalBin` entry `resources/qpdf/qpdf` | the **application root**, beside `document-reader.exe` |
 | `qpdf30.dll` and the three MSVC DLLs | `resources` | `qpdf/` under the resource directory |
+
+The `externalBin` entry is `resources/qpdf/qpdf`, **without an extension**, and the installed name
+is derived from it rather than copied. `external_binaries()` appends `-{triple}.exe` to get the build
+input `qpdf-x86_64-pc-windows-msvc.exe`; the bundler then strips only `-{triple}` from that file name
+to get what it installs. So the entry yields `qpdf.exe`, which is what
+`commands::resolve_compress_sidecar` looks for. Declaring it as `resources/qpdf/qpdf.exe` — as this
+tree did until 1.5.0 shipped — looks for `qpdf.exe-x86_64-pc-windows-msvc.exe` and installs
+**`qpdf.exe.exe`**, leaving the runtime's lookup failing. That defect reached the hand-test artifact
+(`47385638171`); `tests/qpdf_bundle.rs` now reproduces the derivation, and
+`tests/installer_layout.rs` asserts the extracted payload.
 
 They are **different directories**, and that is load-bearing. Windows resolves a DLL for `qpdf.exe`
 by searching the executable's directory, then the system directories, then the **current** directory.
