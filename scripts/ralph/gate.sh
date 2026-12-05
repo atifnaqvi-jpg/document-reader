@@ -368,9 +368,9 @@ fi
 # installer* rather than a source path. It moves the ignored and included pins by one and the plain
 # pins by nothing: it is ignored, so it does not run in the plain shape. Windows is unaffected --
 # it is not `cfg(windows)` and both Windows runs execute the ignored shape only via its own floor.
-PIN_PLAIN_PASSED=1118
+PIN_PLAIN_PASSED=1119
 PIN_PLAIN_IGNORED=120
-PIN_IGNORED_PASSED=1238
+PIN_IGNORED_PASSED=1239
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

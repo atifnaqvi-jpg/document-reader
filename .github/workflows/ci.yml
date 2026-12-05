@@ -375,8 +375,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1118 ]; then
-            echo "::error::only $passed tests ran; 1118 is the non-PDFium baseline. A test stopped being collected."
+          if [ "$passed" -lt 1119 ]; then
+            echo "::error::only $passed tests ran; 1119 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
 

@@ -185,7 +185,7 @@ try:
     verdict("M14c the externalBin entry points somewhere the payload is not", ["--test", "qpdf_bundle"])
     restore()
 
-    replace_once(M, "pub const PLAIN_PASSED: usize = 1118;", "pub const PLAIN_PASSED: usize = 1052;", "M15")
+    replace_once(M, "pub const PLAIN_PASSED: usize = 1119;", "pub const PLAIN_PASSED: usize = 1052;", "M15")
     verdict("M15 PLAIN_PASSED reverts to the previous floor", ["--test", "test_count_pins"])
     restore()
 

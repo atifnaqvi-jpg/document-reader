@@ -395,6 +395,74 @@ impl Drop for TempOutput {
     }
 }
 
+/// Starts the sidecar, retrying briefly on `ETXTBSY`.
+///
+/// `ETXTBSY` ("Text file busy") means *some* process holds the file open for writing at the instant
+/// we `exec` it, and Linux refuses to exec a file with a live writer. The obvious cause is our own
+/// unfinished write, but that is not the only one: `fork` shares the parent's descriptor table with
+/// every child it creates concurrently, so a test running in parallel that creates a file, or a
+/// `cargo` build linking a binary, can put a write descriptor into a child that is still alive when
+/// we exec. `posix_spawn` then sees a writer that is not us and fails.
+///
+/// This is not hypothetical for the suite: `with_a_stub_engine` writes a shell script and immediately
+/// execs it, and CI failed with exactly `Text file busy (os error 26)` while the same test passed
+/// locally. It cost a green run and looked like a defect in the spawn path.
+///
+/// The condition is transient by nature -- the foreign descriptor closes when its process exits --
+/// so a short bounded retry is the correct answer rather than an error the user sees. Windows has no
+/// `ETXTBSY`, so the retry there is unreachable and costs one comparison.
+fn spawn_sidecar(
+    sidecar: &Sidecar,
+    input: &Path,
+    output: &Path,
+    options: Options,
+) -> Result<std::process::Child, AppError> {
+    const ATTEMPTS: u32 = 40;
+    const DELAY: Duration = Duration::from_millis(25);
+
+    let mut last: Option<std::io::Error> = None;
+    for attempt in 0..ATTEMPTS {
+        let result = Command::new(&sidecar.executable)
+            .arg(input)
+            .arg(output)
+            .args(options.flags())
+            // D-O3: nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
+            .env_clear()
+            // §3.4: the DLLs live in `resources/`, the executable in the sidecar directory. The
+            // current directory is part of Windows' DLL search order, so this is what makes the
+            // split bundle load rather than merely start.
+            .current_dir(&sidecar.dll_directory)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn();
+
+        match result {
+            Ok(child) => return Ok(child),
+            // Only the busy case is worth waiting out; anything else (missing interpreter, no
+            // permission) will fail identically in 25 ms and should be reported at once.
+            Err(error) if error.raw_os_error() == Some(26) => {
+                last = Some(error);
+                if attempt + 1 < ATTEMPTS {
+                    std::thread::sleep(DELAY);
+                }
+            }
+            Err(error) => {
+                return Err(AppError::CompressUnavailable(format!(
+                    "could not start the compress engine: {error}"
+                )))
+            }
+        }
+    }
+
+    Err(AppError::CompressUnavailable(format!(
+        "could not start the compress engine after {} attempts: {}",
+        ATTEMPTS,
+        last.map(|error: std::io::Error| error.to_string())
+            .unwrap_or_else(|| "unknown error".to_string())
+    )))
+}
+
 /// Runs qpdf from `input` to `output` under `deadline`, mapping the exit code per D-O4.
 ///
 /// On any failure `output` is removed, so a caller cannot rename a half-written file into place.
@@ -411,23 +479,7 @@ pub fn run_qpdf(
         ));
     }
 
-    let mut child = Command::new(&sidecar.executable)
-        .arg(input)
-        .arg(output)
-        .args(options.flags())
-        // D-O3: nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
-        .env_clear()
-        // §3.4: the DLLs live in `resources/`, the executable in the sidecar directory. The current
-        // directory is part of Windows' DLL search order, so this is what makes the split bundle
-        // load rather than merely start.
-        .current_dir(&sidecar.dll_directory)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| {
-            AppError::CompressUnavailable(format!("could not start the compress engine: {error}"))
-        })?;
+    let mut child = spawn_sidecar(sidecar, input, output, options)?;
 
     let code = wait_with_deadline(&mut child, deadline)?;
 
@@ -939,6 +991,55 @@ mod tests {
 
         /// **§3.4's load-bearing detail.** The installed layout puts `qpdf.exe` in the sidecar
         /// directory and its DLLs in `resources/`. If the child ran from the executable's
+        /// **The `ETXTBSY` retry is load-bearing.** Reproduced deliberately: hold the stub open for
+        /// writing from this process, then spawn it. Linux refuses to exec a file with a live writer,
+        /// so without the retry this fails exactly as CI did.
+        ///
+        /// The handle is dropped mid-flight, which is the real situation -- the foreign writer is
+        /// another process that exits. If the retry were removed, this test would fail with
+        /// `Text file busy (os error 26)` and no other test would.
+        ///
+        /// Unix-only: Windows has no `ETXTBSY`, so there is nothing to reproduce there and a
+        /// `cfg(windows)` variant would be a test of a branch that cannot run.
+        #[cfg(unix)]
+        #[test]
+        fn a_briefly_busy_sidecar_is_retried_rather_than_reported() {
+            let root = scratch();
+            let stub_path = stub(root.path(), "printf ok > \"$2\"");
+            let input = input_with(root.path(), b"original");
+            let output = root.path().join("out.pdf");
+            let sidecar = Sidecar {
+                executable: stub_path.clone(),
+                dll_directory: root.path().to_path_buf(),
+            };
+
+            // A live writer on the executable, released shortly after the spawn begins. `File` holds
+            // it for writing until dropped; 60 ms is well inside the retry window and far longer
+            // than any single attempt.
+            let writer = std::fs::OpenOptions::new()
+                .write(true)
+                .open(&stub_path)
+                .expect("the stub is writable");
+            let released = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(60));
+                drop(writer);
+            });
+
+            let result = run_qpdf(
+                &sidecar,
+                &input,
+                &output,
+                Options::default(),
+                DEFAULT_DEADLINE,
+            );
+            released.join().expect("the releaser joins");
+
+            result.expect("a briefly busy sidecar must be retried, not reported");
+            // The child really ran, so this is a spawn that succeeded rather than one that gave up
+            // in a way the code above did not notice.
+            assert_eq!(std::fs::read_to_string(&output).unwrap(), "ok");
+        }
+
         /// directory it would start and then fail to load `qpdf30.dll` -- a defect that only shows
         /// up on a packaged build. Here the stub records its own working directory, which is the
         /// only way to assert this without Windows.

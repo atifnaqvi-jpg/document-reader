@@ -88,7 +88,12 @@ fn read(relative: &str) -> String {
 /// 13 + 12 + 13 + 20 + 10 + 1 = 69; 69 - 3 = 66. `1237 - 1171 = 66` and `1118 - 1052 = 66` agree,
 /// which is the check that the breakdown is the real one rather than arithmetic that lands on the
 /// total.
-pub const PLAIN_PASSED: usize = 1118;
+///
+/// 2026-12-05 (D22): 1118 -> 1119, and [`INCLUDED_PASSED`] 1238 -> 1239. The test is
+/// `compress::tests::with_a_stub_engine::a_briefly_busy_sidecar_is_retried_rather_than_reported`,
+/// which reproduces the `ETXTBSY` that failed CI run `47539703154` while passing locally. Both
+/// totals move by one because the test is not `#[ignore]`d, so [`PLAIN_IGNORED`] is unchanged.
+pub const PLAIN_PASSED: usize = 1119;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -104,7 +109,7 @@ pub const PLAIN_IGNORED: usize = 120;
 /// contained `qpdf.exe.exe` and no `qpdf.exe`, so compress was dead in the artifact while every
 /// source-tree test passed. It asserts nothing when no installer is present, which is why the
 /// release workflow separately asserts that it *ran* rather than skipped.
-pub const INCLUDED_PASSED: usize = 1238;
+pub const INCLUDED_PASSED: usize = 1239;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -115,17 +120,20 @@ pub const CI_LINUX_IGNORED: usize = 120;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1118;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1119;
 
 /// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
 /// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is [`INCLUDED_PASSED`] minus three, plus three: `1238 - 19 - 3 + 3 = 1219`. The difference
-/// from the Linux count is accounted for rather than absorbed, and both directions are named:
+/// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1239 - 20 - 3 + 3 = 1219`. The
+/// difference from the Linux count is accounted for rather than absorbed, and both directions are
+/// named:
 ///
-/// * **-19** `cfg(unix)` compress tests that cannot exist on Windows: 13 in `editor::compress`'s
+/// * **-20** `cfg(unix)` compress tests that cannot exist on Windows: 14 in `editor::compress`'s
 ///   `with_a_stub_engine` module plus 6 acceptance rows (row_2 x3, row_3 x2, row_4 x1). They all
-///   stand a POSIX shell in for qpdf, and Windows has none.
+///   stand a POSIX shell in for qpdf, and Windows has none. The count is unchanged by D22's new
+///   test for exactly this reason: `ETXTBSY` has no Windows equivalent, so the retry is a branch
+///   that cannot run there and the test that forces it is `#[cfg(unix)]`.
 /// * **-3** pre-existing non-Windows tests: `tests/signing_store.rs`'s
 ///   `listing_refuses_off_windows_rather_than_reporting_an_empty_store` and
 ///   `tests/signing_certificates.rs`'s
