@@ -402,11 +402,12 @@ fn the_windows_count_is_the_linux_count_less_the_tests_that_are_linux_only() {
     // Pre-existing: two `cfg(not(windows))` certificate-store refusals and the `cfg(unix)` poppler
     // render. None of the three compiles on Windows.
     let pre_existing_linux_only = 3;
-    // P3.4: the 13 `editor::compress` tests in `with_a_stub_engine` plus the 6 acceptance rows
-    // that drive a child process (`row_2` x3, `row_3` x2, `row_4` x1). All 19 need a POSIX shell to
+    // P3.4: the 14 `editor::compress` tests in `with_a_stub_engine` plus the 6 acceptance rows
+    // that drive a child process (`row_2` x3, `row_3` x2, `row_4` x1). All 20 need a POSIX shell to
     // stand a stub in for qpdf, which is the only way to exercise the real `Command` path without
-    // the Windows-only binary.
-    let p34_unix_only = 19;
+    // the Windows-only binary. D22's ETXTBSY test is the 14th: Windows has no such errno, so the
+    // branch it forces cannot run there.
+    let p34_unix_only = 20;
     // P3.4: the three `row_9_*` rows that require the real bundled sidecar, which exists on the
     // shipping platform and nowhere else. They are `cfg(windows)` rather than `#[ignore]`d so that a
     // Linux `--include-ignored` run cannot report them as passing.
