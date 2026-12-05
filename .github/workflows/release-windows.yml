@@ -259,7 +259,10 @@ jobs:
           # `--nocapture` so the skip message, if it ever appears here, is in the log rather than
           # swallowed. It must not appear: the variable is set two lines above, and the assertion
           # below fails the build if the test reported a skip.
-          $output = cargo test --manifest-path src-tauri/Cargo.toml --test installer_layout -- --ignored --nocapture 2>&1
+          # `--color never` because this job runs with `CARGO_TERM_COLOR: always`, which puts ANSI
+          # escapes *inside* `1 passed` and would defeat the match below. This was found the hard
+          # way: the assertion failed on a run where the test had genuinely passed.
+          $output = cargo test --color never --manifest-path src-tauri/Cargo.toml --test installer_layout -- --ignored --nocapture 2>&1
           $output | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) {
             throw "the installer does not contain the files compress resolves at run time"
@@ -269,7 +272,7 @@ jobs:
           if ($output -match "skipping: DOCUPRO_INSTALLER_DIR") {
             throw "the installer layout check skipped itself; it asserted nothing about the artifact"
           }
-          if ($output -notmatch "1 passed") {
+          if (($output -join "`n") -notmatch "(?m)^test result: ok\. 1 passed; 0 failed") {
             throw "the installer layout check did not report a pass; it asserted nothing about the artifact"
           }
 
