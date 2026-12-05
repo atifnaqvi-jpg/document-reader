@@ -191,7 +191,7 @@ try:
 
     replace_once(
         M,
-        "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1218;",
+        "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1219;",
         "pub const CI_WINDOWS_PASSED_FLOOR: usize = 1168;",
         "M16",
     )
@@ -199,7 +199,7 @@ try:
     restore()
 
     replace_once(
-        RELEASE, "          if ($passed -lt 1218) {", "          if ($passed -lt 1168) {", "M17"
+        RELEASE, "          if ($passed -lt 1219) {", "          if ($passed -lt 1168) {", "M17"
     )
     verdict("M17 the release workflow enforces the old Windows floor", ["--test", "test_count_pins"])
     restore()
