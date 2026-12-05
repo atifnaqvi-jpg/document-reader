@@ -97,6 +97,7 @@ pub fn run() {
             commands::combine_documents,
             commands::crop_pages,
             commands::number_pages,
+            commands::compress_availability,
             commands::compress_document,
             commands::export_flattened,
             commands::add_watermark,

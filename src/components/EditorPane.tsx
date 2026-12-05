@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   addWatermark,
   deletePages,
@@ -13,6 +14,8 @@ import {
 } from "../api/invoke";
 import type { AnnotationKind, AppError, LibraryEntry } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
+import { CompressAction } from "./CompressDialog";
+import { OrganizePanel } from "./OrganizePanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 
 /**
@@ -38,6 +41,22 @@ const TOOLS: { kind: AnnotationKind; label: string; hint: string }[] = [
   { kind: "rect", label: "Box", hint: "Drag to draw a box" },
   { kind: "oval", label: "Oval", hint: "Drag a box" },
 ];
+
+/**
+ * Opens a PDF picker and resolves to the chosen paths.
+ *
+ * Organize needs donors, and the panel takes the picker as a prop so its tests need no dialog.
+ * Cancelling resolves to an empty list rather than rejecting: "the user changed their mind" is not
+ * an error, and surfacing one would put a red banner over a deliberate no-op.
+ */
+async function pickPdfFiles(multiple: boolean): Promise<string[]> {
+  const picked = await openFileDialog({
+    multiple,
+    filters: [{ name: "PDF", extensions: ["pdf"] }],
+  });
+  if (picked === null) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
 
 /**
  * The tools whose stored blob actually carries `opacity` (D16).
@@ -402,8 +421,33 @@ export function EditorPane({
         >
           Watermark a copy
         </button>
+        {/* D18: this group is where a user looks for a derived-file operation, and compress is
+            one -- it writes a `(compressed)` sibling and never touches the original, exactly like
+            the five buttons above it. It went into no group at all in 1.5.0, which is why the
+            feature shipped unreachable. Mounted here rather than in the sidebar because organize
+            and export already live here, and a user who has just split or flattened a document is
+            already in the right mental place to compress it. */}
+        <CompressAction documentId={entry.id} />
         <p className="muted">These write a new file. The original is never changed.</p>
       </fieldset>
+
+      {/* D19: the organize-completion surface -- insert, combine, crop, numbering -- was written,
+          documented and covered by acceptance rows while **nothing imported it**. Same defect as
+          D18, one file over: four features of this phase were unreachable in 1.5.0. Mounted here,
+          in the page-tools region next to the page and export buttons, because all four operate on
+          the page tree and write a sibling copy.
+
+          `selectedPages` is the page the user is on, not a multi-page selection: the viewer tracks
+          one current page and no range-selection exists anywhere in the app yet. Passing a
+          one-element list is honest about that -- it means "the page you are looking at", and the
+          panel's own copy says "1 selected page". A fabricated multi-page list would let the panel
+          claim a facility that has no UI to make it. */}
+      <OrganizePanel
+        documentId={entry.id}
+        selectedPages={[currentPage + 1]}
+        pageCount={entry.pages}
+        pickFiles={(multiple) => pickPdfFiles(multiple)}
+      />
 
       <div className="editor-actions">
         {/* Without this there is no way to remove a mark once drawn: annotations could be

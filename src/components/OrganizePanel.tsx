@@ -28,8 +28,15 @@ export interface OrganizePanelProps {
   documentId: string;
   /** 1-based page numbers the user has selected. */
   selectedPages: number[];
-  /** Total pages, so an insert point of `pageCount + 1` (append) can be offered. */
-  pageCount: number;
+  /**
+   * Total pages, so an insert point of `pageCount + 1` (append) can be offered.
+   *
+   * `null` when the library row does not know yet -- `LibraryEntry::pages` is optional, and an
+   * import that has not been counted has none. The insert-point bound is then omitted rather than
+   * guessed: `max = 1` from a fabricated 0 would forbid every position but the first, which is
+   * worse than no bound at all.
+   */
+  pageCount: number | null;
   /** Opens a file picker and resolves to the chosen paths. Injected so tests need no dialog. */
   pickFiles?: (multiple: boolean) => Promise<string[]>;
   onWrote?: (path: string) => void;
@@ -122,9 +129,18 @@ export function OrganizePanel({
   const doNumber = useCallback(
     () =>
       guard(async () => {
-        const pages = selectedPages.length > 0
-          ? selectedPages
-          : Array.from({ length: pageCount }, (_, index) => index + 1);
+        // "Number every page" needs the count. With none, `length: 0` would number nothing and
+        // still report success -- so this refuses with the reason instead of writing a no-op.
+        if (selectedPages.length === 0 && pageCount === null) {
+          throw new Error(
+            "the page count is not known yet, so \"every page\" cannot be resolved; " +
+              "select a page or reopen the document once it has been counted",
+          );
+        }
+        const pages =
+          selectedPages.length > 0
+            ? selectedPages
+            : Array.from({ length: pageCount ?? 0 }, (_, index) => index + 1);
         const path = await numberPages(
           documentId,
           pages,
@@ -154,7 +170,7 @@ export function OrganizePanel({
           <input
             type="number"
             min={1}
-            max={pageCount + 1}
+            max={pageCount === null ? undefined : pageCount + 1}
             value={insertBefore}
             onChange={(event) => setInsertBefore(Number(event.target.value))}
           />

@@ -1210,6 +1210,24 @@ pub fn number_pages(
     write_derived(&db, &document_id, "numbered", &serialize(&document)?)
 }
 
+/// Whether the compress surface can run, and why not when it cannot (D18).
+///
+/// Returns the same [`crate::editor::compress::Sidecar::resolve`] verdict `compress_document` acts
+/// on, so a disabled button and the error the user would otherwise get cannot disagree. It calls
+/// `resolve` **and discards the result**, which is the point: the question is "would this work",
+/// and `Ok(())` means it would.
+///
+/// `Err(message)` carries `Sidecar::resolve`'s own sentence -- the one naming the missing file or
+/// directory -- rather than a substitute. A disabled control that only said "unavailable" would
+/// leave a user with no next step, and the message is the only place the repair instructions live.
+#[tauri::command]
+pub fn compress_availability(app: tauri::AppHandle) -> Result<(), String> {
+    match resolve_compress_sidecar(&app) {
+        Ok(_) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 /// Compresses the document through the bundled qpdf sidecar (P3.4).
 ///
 /// Refuses an `Intact` signature (D-O1). An already-`Damaged` signature does not refuse; the result

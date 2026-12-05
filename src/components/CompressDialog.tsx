@@ -26,8 +26,8 @@
  * `imageTreatment` comes back from the backend for the same reason.
  */
 
-import { useCallback, useState } from "react";
-import { compressDocument, toAppError } from "../api/invoke";
+import { useCallback, useEffect, useState } from "react";
+import { compressAvailability, compressDocument, toAppError } from "../api/invoke";
 import type { CompressedResult } from "../api/invoke";
 
 /** `12,345` -> a short human size. Exact bytes stay available in the title attribute. */
@@ -162,5 +162,67 @@ export function CompressDialog({ documentId, onCompressed, onClose }: CompressDi
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The trigger, and the mount point that was missing (D18).
+ *
+ * `compress_document` was registered, wired, and covered by acceptance rows while **nothing mounted
+ * this dialog**. The shipped 1.5.0 had no compress control anywhere: every panel was shown, and the
+ * feature existed only as source. `tests/command_callers.rs` could not catch it because it asks
+ * whether `src/api/invoke.ts` names the command, and it does -- the missing link was one level up,
+ * between a component and that exported function.
+ *
+ * The control is **rendered disabled with the backend's own reason** when the sidecar is missing,
+ * never hidden. Two failures are being avoided at once: a button that is not there (what 1.5.0
+ * shipped) and a button that is there, does nothing, and says nothing (what a naive guard would
+ * leave behind). The reason comes from `compress_availability`, which resolves the sidecar through
+ * the same function the compress itself uses, so the two cannot disagree.
+ */
+export function CompressAction({ documentId }: { documentId: string }) {
+  const [open, setOpen] = useState(false);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    compressAvailability().then(
+      () => live && setUnavailable(null),
+      (error: unknown) => {
+        // The backend reports the reason as a plain string; `toAppError` is for commands that
+        // return structured failures, and using it here would wrap the sentence in a code.
+        if (live) setUnavailable(typeof error === "string" ? error : String(error));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return (
+    <span className="compress-action">
+      <button
+        type="button"
+        disabled={unavailable !== null}
+        title={unavailable ?? "Rewrite the file so it opens faster and is smaller"}
+        aria-describedby={unavailable !== null ? "compress-unavailable-reason" : undefined}
+        onClick={() => setOpen(true)}
+      >
+        Compress…
+      </button>
+      {unavailable !== null ? (
+        <span className="muted" id="compress-unavailable-reason" role="note">
+          {unavailable}
+        </span>
+      ) : null}
+      {open ? (
+        <CompressDialog
+          documentId={documentId}
+          // Closing clears the dialog's own state with it: the component is unmounted below, so a
+          // cancelled result cannot reappear on the next open.
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </span>
   );
 }

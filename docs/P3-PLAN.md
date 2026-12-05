@@ -158,3 +158,29 @@ JS story).
    RELEASE-NOTES §0.9.0; Q9).
 6. Requirements-source citations (`§` references into the report) go in the phase
    design, so the parity target stays traceable.
+7. **Reachability row, per user-visible feature.** Every feature the phase adds gets one
+   line naming *where in the running app a user reaches it* — the component, the group it
+   sits in, the gesture — and one test that mounts the real `App` with a document open and
+   drives that gesture. A feature with passing tests and no mount point is not delivered;
+   its coverage is evidence about code the product cannot run. This row exists because the
+   programme has now shipped that defect four times: `protect_document` (P3.2 SCOPE-A),
+   `list_trust_anchors` and its siblings (D-SG4), the Fill and Sign surface, and **compress
+   in 1.5.0 (D18)**, where the dialog was complete and nothing imported it. Each time the
+   suite was green. The narrow question each existing guard asks is why: `command_callers.rs`
+   stops at `src/api/invoke.ts`, and an exported function no component imports answers it
+   correctly. Reachability is a separate claim and needs its own assertion.
+
+   | Phase | Feature | Where a user reaches it | Guard |
+   |---|---|---|---|
+   | P3.2 | Protect | `ProtectAction` in the file-actions group, beside Sign (`App.tsx:298`) | none at `App` level; `ProtectDialog` tests cover the dialog only — **row incomplete** |
+   | P3.2 | Trust anchors | Trust panel | `TrustPanel.test.tsx` covers the panel, not its reachability — **row incomplete** |
+   | P3.3a | Fill and Sign | `FillSignPanel` beside Redact (`App.tsx:286`) | none at `App` level — **row incomplete** |
+   | P3.4 | Organize (insert/combine/crop/number) | `OrganizePanel` in the page-tools region, below "Pages and export" | `App.test.tsx` › `D19`, asserting all four headings separately so deleting any one fails; mutation-verified by unwiring the mount (M21) |
+   | P3.4 | **Compress** | **`CompressAction` in "Pages and export", beside the derived-file buttons** | **`App.test.tsx` › `D18`, mutation-verified by unwiring the mount (M19) and by making the control vanish instead of explain (M20)** |
+
+   The table is filled honestly, and it is already doing its job: writing it turned up **D19**,
+   Organize, which is the same defect as D18 and which no report had named. D19 is fixed in the same
+   landing as D18, because leaving it would have closed P3.4 with four of its features invisible. The "row incomplete"
+   entries are real gaps, not tidy placeholders -- those three features *are* mounted, so a user can
+   reach them today, but nothing would fail if a refactor unmounted them. Filling them is follow-up
+   work and is listed as such rather than claimed green.

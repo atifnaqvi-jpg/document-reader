@@ -419,6 +419,16 @@ export const compressDocument = (
   optimizeImages: boolean,
 ) => invoke<CompressedResult>("compress_document", { documentId, optimizeImages });
 
+/**
+ * Whether compress can run at all, and the reason it cannot (D18).
+ *
+ * The control is **disabled with that reason** rather than hidden when the sidecar is missing: a
+ * vanished button has no explanation, and the earlier installers shipped exactly that defect in a
+ * worse form -- a button that was never there at all. The message is the backend's own sentence,
+ * naming the file it could not find.
+ */
+export const compressAvailability = () => invoke<null>("compress_availability");
+
 export interface CompressedResult {
   /** The compressed copy; never the original. */
   path: string;

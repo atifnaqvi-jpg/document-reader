@@ -229,6 +229,31 @@ it prints and survives any viewer, and it can start from a value other than 1.
 
 All four are in-process page-tree operations. None of them goes through qpdf.
 
+### Correction: both halves were unreachable in the earlier 1.5.0 installers
+
+Recorded here rather than quietly fixed, because the two installers built before this one are on
+disk and a reader may still have one.
+
+Installers `47463333208` and `47464390401` (both at `3d6cb49`) shipped **no compress control and no
+organize control anywhere in the app**. Not disabled, not hidden behind a panel — absent. The dialog
+and the organize panel were complete, documented and covered by acceptance rows, and nothing imported
+either of them: `grep -rn CompressDialog src/` returned its own file and nothing else, and the same
+held for `OrganizePanel`.
+
+So in those two installers, five features this section describes could not be used at all: compress,
+insert, combine, crop, and page numbering. The Rust underneath them worked; there was no way to ask
+for it.
+
+The guards were green throughout, and each was answering a real but narrower question.
+`tests/command_callers.rs` checks that `src/api/invoke.ts` names every registered command, and it
+does; the break was one level up, between a component and that exported function. The acceptance
+rows check what Rust does once called. Neither asks whether a user can click anything.
+
+Fixed by mounting both surfaces and by adding a guard that mounts the real application with a
+document open and drives the gesture — then mutation-verifying it by unwiring each mount. See
+`docs/P3-PLAN.md` §4 step 7, which adds a reachability row per user-visible feature so the omission
+has to be written down rather than discovered by a user.
+
 ### What is still not here
 
 No image resampling: qpdf has no such option, and the plan row that once implied otherwise has been

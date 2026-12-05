@@ -173,3 +173,154 @@ describe("App: opening any document does not blank the window (D13)", () => {
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
   });
 });
+
+/**
+ * D18: **a user must be able to reach compress.** This is a reachability test, not a unit test.
+ *
+ * The defect it exists for: `CompressDialog` was complete, `compress_document` was registered and
+ * covered by acceptance rows, and **no component imported the dialog**. The 1.5.0 installer shipped
+ * with no compress control in any panel. Every existing guard passed, because each asked a narrower
+ * question -- `command_callers.rs` asks whether `invoke.ts` names the command (it did), and the
+ * acceptance rows ask what the Rust does once called (it compresses).
+ *
+ * So this test asks the only question that was unanswered: with a document open in the real `App`,
+ * is there a compress control a user can click, and does clicking it open the surface? It goes
+ * through `Root` -- StrictMode, error boundary, providers -- because that is the tree the window
+ * mounts, and it clicks a library row the way the D13 test does.
+ *
+ * It deliberately does **not** assert anything about the compression itself. That is the acceptance
+ * rows' job. A test that asserted both would fail for two unrelated reasons and say neither.
+ */
+describe("App: compress is reachable with a document open (D18)", () => {
+  const entry: LibraryEntry = {
+    id: "lea",
+    title: "LEA",
+    author: null,
+    pages: 3,
+    format: "pdf",
+    path: "/books/lea.pdf",
+    missing: false,
+    addedAt: 1,
+    lastOpenedAt: 2,
+    encrypted: false,
+  };
+
+  /** The shell with one document open and a sidecar that is present. */
+  function shellWithDocument(available: boolean): FakeBackend {
+    const fake = installFakeBackend();
+    fake.on("list_library", () => [entry]);
+    fake.on("get_app_state", () => null);
+    fake.on("set_app_state", () => null);
+    fake.on("plugin:window|is_fullscreen", () => false);
+    fake.on("list_annotations", () => []);
+    fake.on("list_form_fields", () => []);
+    fake.on("get_document_page_count", () => 3);
+    fake.on("get_document_page_render", () => ({
+      page: 0,
+      width: 612,
+      height: 792,
+      pngBase64: "",
+    }));
+    fake.on("compress_availability", () => {
+      if (available) return null;
+      // The real message shape: `Sidecar::resolve`'s own sentence, as a plain string.
+      throw "the bundled compress engine (qpdf) was not found beside the application";
+    });
+    return fake;
+  }
+
+  it("shows a compress control that a user can click to open the surface", async () => {
+    backend = shellWithDocument(true);
+
+    render(<Root />);
+    fireEvent.click(await screen.findByText("LEA"));
+
+    // Reachability, stated as the user's gesture: the control is in the rendered tree...
+    const trigger = await screen.findByRole("button", { name: /compress/i });
+    expect(trigger).toBeInTheDocument();
+    // ...it is enabled, so clicking it is something a user can actually do...
+    expect(trigger).toBeEnabled();
+
+    fireEvent.click(trigger);
+
+    // ...and clicking it opens the surface, identified by what only the dialog says: the lossy
+    // option's disclosure. Asserting the heading alone would pass on a dialog that forgot the
+    // three disclosures D-O10/Q2 require.
+    expect(await screen.findByRole("button", { name: /^compress$/i })).toBeInTheDocument();
+    expect(screen.getByText(/off by default/i)).toBeInTheDocument();
+  });
+
+  it("keeps the control visible and explains itself when the engine is missing", async () => {
+    backend = shellWithDocument(false);
+
+    render(<Root />);
+    fireEvent.click(await screen.findByText("LEA"));
+
+    // Present, not vanished -- a hidden control is the defect this whole file is about.
+    const trigger = await screen.findByRole("button", { name: /compress/i });
+    expect(trigger).toBeInTheDocument();
+    // Disabled, with the backend's own sentence beside it: a disabled button with no reason
+    // leaves a user with nothing to act on.
+    await waitFor(() => expect(trigger).toBeDisabled());
+    expect(screen.getByText(/was not found beside the application/i)).toBeInTheDocument();
+  });
+});
+
+/**
+ * D19: the organize-completion features must be reachable too.
+ *
+ * Found by writing the reachability table, not by a failing test: `OrganizePanel` had no importer
+ * and no test file at all, so insert, combine, crop and numbering -- four P3.4 features -- were as
+ * invisible as compress. Asserted by the surface's own headings, because each one is a distinct
+ * capability and "the panel mounted" would pass with three of the four deleted.
+ */
+describe("App: organize is reachable with a document open (D19)", () => {
+  it("exposes insert, combine, crop and numbering to a user", async () => {
+    const fake = installFakeBackend();
+    fake.on("list_library", () => [
+      {
+        id: "lea",
+        title: "LEA",
+        author: null,
+        pages: 3,
+        format: "pdf",
+        path: "/books/lea.pdf",
+        missing: false,
+        addedAt: 1,
+        lastOpenedAt: 2,
+        encrypted: false,
+      } satisfies LibraryEntry,
+    ]);
+    fake.on("get_app_state", () => null);
+    fake.on("set_app_state", () => null);
+    fake.on("plugin:window|is_fullscreen", () => false);
+    fake.on("list_annotations", () => []);
+    fake.on("list_form_fields", () => []);
+    fake.on("get_document_page_count", () => 3);
+    fake.on("get_document_page_render", () => ({
+      page: 0,
+      width: 612,
+      height: 792,
+      pngBase64: "",
+    }));
+    fake.on("compress_availability", () => null);
+    backend = fake;
+
+    render(<Root />);
+    fireEvent.click(await screen.findByText("LEA"));
+
+    // Each heading is one of the four features. A mount-only assertion would pass with any of
+    // these fieldsets deleted, which is exactly the class of silence this pair of guards exists
+    // for.
+    expect(
+      await screen.findByRole("group", { name: /insert pages from another document/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /combine documents/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /crop the selected pages/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /page numbering/i })).toBeInTheDocument();
+
+    // And the crop caveat, which is a product decision rather than decoration: a user who believes
+    // a crop deletes content has been misled by the UI.
+    expect(screen.getByText(/does not delete/i)).toBeInTheDocument();
+  });
+});
