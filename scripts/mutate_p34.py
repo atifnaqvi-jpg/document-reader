@@ -25,8 +25,11 @@ T = SRC / "tauri.conf.json"
 W = SRC / "tauri.windows.conf.json"
 PLAN = ROOT / "docs/P3-PLAN.md"
 RELEASE = ROOT / ".github/workflows/release-windows.yml"
+EDITOR = ROOT / "src/components/EditorPane.tsx"
+DIALOG = ROOT / "src/components/CompressDialog.tsx"
+APP_TEST = ROOT / "src/App.test.tsx"
 
-TOUCHED = [C, Q, A, R, M, T, W, PLAN, RELEASE]
+TOUCHED = [C, Q, A, R, M, T, W, PLAN, RELEASE, EDITOR, DIALOG]
 BACKUP = {}
 RESULTS = []
 
@@ -48,6 +51,34 @@ def replace_once(path, old, new, label=""):
     if count != 1:
         raise SystemExit(f"{label or path.name}: target appears {count}x, expected 1:\n{old!r}")
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def verdict_ui(name, expect="caught"):
+    """Run the frontend suite for a wiring mutant.
+
+    A separate runner because the wiring defects this guards against live in `.tsx`, which cargo
+    never compiles. `--reporter=dot` keeps the output parseable; a compile error is distinguished
+    from a caught mutant so a mutant that does not build is not mistaken for a guard that works.
+    """
+    proc = subprocess.run(
+        ["npx", "vitest", "run", "src/App.test.tsx", "--reporter=dot"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    out = proc.stdout + proc.stderr
+    if "error TS" in out or "Transform failed" in out:
+        got = "COMPILE-ERROR"
+    elif proc.returncode != 0:
+        got = "CAUGHT"
+    else:
+        got = "SURVIVED"
+    ok = got == expect.upper()
+    RESULTS.append(ok)
+    print(f"{'ok ' if ok else 'BAD'}  {got:14} {name}")
+    if got == "SURVIVED":
+        print("        the suite stayed green; this guard does not see the mutation")
+    return ok
 
 
 def verdict(name, args, expect="caught"):
@@ -135,13 +166,24 @@ try:
     verdict("M9 the temp file is not a sibling of the document", ["--lib", "editor::compress"])
     restore()
 
+    # The mutant must edit the line `row_10` actually reads: the one containing
+    # "P3.4 — Organize completion". It used to rewrite the last "compress" in the whole document,
+    # which stopped landing on that row once the plan grew a reachability table mentioning compress
+    # further down -- the mutation silently became a no-op on an unrelated line and M10 SURVIVED.
+    # Targeting the row by its own anchor is what makes this mutant a statement about row 10.
     row = PLAN.read_text(encoding="utf-8")
-    at = row.lower().rfind("compress")
-    if at < 0:
-        raise SystemExit("the plan row no longer mentions compress, so row 10 has no target")
-    PLAN.write_text(
-        row[:at] + "downsampling via compress" + row[at + len("compress") :], encoding="utf-8"
+    lines = row.split("\n")
+    index = next(
+        (i for i, line in enumerate(lines) if "P3.4 — Organize completion" in line), None
     )
+    if index is None:
+        raise SystemExit("the P3.4 plan row is gone, so row 10 has no target")
+    target = lines[index]
+    at = target.lower().find("compress")
+    if at < 0:
+        raise SystemExit("the P3.4 plan row no longer mentions compress, so row 10 has no target")
+    lines[index] = target[:at] + "downsampling via compress" + target[at + len("compress") :]
+    PLAN.write_text("\n".join(lines), encoding="utf-8")
     verdict("M10 the plan row promises downsampling again", ["--test", "compress_acceptance"])
     restore()
 
@@ -206,6 +248,48 @@ try:
 
     replace_once(C, "        .env_clear()\n", "", "M18")
     verdict("M18 the child inherits the environment", ["--lib", "editor::compress"])
+    restore()
+
+    # --- D18/D19/D22: the wiring mutants, which no earlier mutant could cover -----------------
+    #
+    # Every mutant above edits behaviour *inside* a called function. The defect that shipped 1.5.0
+    # was that nothing called it, and no mutant here could express that. These four do: three cut a
+    # mount, one removes the ETXTBSY wait, and all are frontend-or-spawn rather than Rust-logic.
+
+    replace_once(
+        DIALOG,
+        "        disabled={unavailable !== null}\n        title=",
+        "        hidden\n        title=",
+        "M19",
+    )
+    verdict_ui("M19 the compress trigger is present but unreachable to a user")
+    restore()
+
+    replace_once(EDITOR, "        <CompressAction documentId={entry.id} />\n", "", "M20")
+    verdict_ui("M20 the compress surface is rendered by nothing")
+    restore()
+
+    replace_once(
+        EDITOR,
+        """      <OrganizePanel
+        documentId={entry.id}
+        selectedPages={[currentPage + 1]}
+        pageCount={entry.pages}
+        pickFiles={(multiple) => pickPdfFiles(multiple)}
+      />\n""",
+        "",
+        "M21",
+    )
+    verdict_ui("M21 the organize surface is rendered by nothing")
+    restore()
+
+    replace_once(
+        C,
+        "                if attempt + 1 < ATTEMPTS {\n                    std::thread::sleep(DELAY);\n                }",
+        "                if attempt + 1 < ATTEMPTS {\n                    // M22: no wait\n                }",
+        "M22",
+    )
+    verdict("M22 the ETXTBSY retry spins without waiting", ["--lib", "compress::tests"])
     restore()
 finally:
     restore()
