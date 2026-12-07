@@ -144,6 +144,32 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
     );
   }
 
+  if (status?.state === "done") {
+    // P3.5 (ruled Q3/Q4): one line per document saying what recognition actually did, and saying
+    // nothing when there is nothing to say. A born-digital document produces no message, because a
+    // notice on every document is noise the user learns to ignore — which would then hide the one
+    // case that matters.
+    if (status.languageUnavailable) {
+      return (
+        <div className="index-status notice" role="status">
+          <span>
+            This document&apos;s language is not bundled, so its pages were not recognised. This
+            build recognises English only.
+          </span>
+        </div>
+      );
+    }
+    const recognised = status.pagesRecognized ?? 0;
+    const imageOnly = status.pagesImageOnly ?? 0;
+    const failed = status.pagesSkipped ?? 0;
+    if (recognised === 0 && imageOnly === 0 && failed === 0) return null;
+    return (
+      <div className="index-status notice" role="status">
+        <span>{describeIndexOutcome(recognised, imageOnly, failed)}</span>
+      </div>
+    );
+  }
+
   if (status?.state !== "running") return null;
 
   // `total` is 0 until the page count is known, so an indeterminate label is shown
@@ -161,4 +187,34 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * The one-line summary of what recognition did to a document (P3.5 D-C7, ruled Q4).
+ *
+ * Counts are named per document rather than as 500 per-page banners, and the three outcomes are
+ * kept distinct because they mean different things to the user: pages read, pages with nothing to
+ * read, and pages that failed.
+ */
+export function describeIndexOutcome(
+  recognised: number,
+  imageOnly: number,
+  failed: number,
+): string {
+  const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
+  const parts: string[] = [];
+  if (recognised > 0) {
+    parts.push(`Text recognised on ${pages(recognised)}`);
+  }
+  if (imageOnly > 0) {
+    parts.push(
+      `${pages(imageOnly)} had no text to recognise; search will not find text on ${
+        imageOnly === 1 ? "it" : "them"
+      }`,
+    );
+  }
+  if (failed > 0) {
+    parts.push(`${pages(failed)} could not be read`);
+  }
+  return `${parts.join(". ")}.`;
 }

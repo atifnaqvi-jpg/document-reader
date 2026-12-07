@@ -53,6 +53,24 @@ pub struct IndexStatus {
     pub state: IndexState,
     pub done: u32,
     pub total: u32,
+    /// Pages indexed by on-device recognition (P3.5).
+    ///
+    /// Stored with the status rather than only returned, because the summary is consumed by whoever
+    /// started the run and then dropped — the auto-index path discards it. Without this, the counts
+    /// that explain an empty search result would be unreachable from the UI after a remount, which
+    /// is the P3.4 shape of a surface nothing can see (D-C7).
+    #[serde(default)]
+    pub pages_recognized: u32,
+    /// Pages with no text layer and nothing recognisable (P3.5 D-C4).
+    #[serde(default)]
+    pub pages_image_only: u32,
+    /// Pages that failed extraction or recognition.
+    #[serde(default)]
+    pub pages_skipped: u32,
+    /// Set when recognition could not run because the document's language is not bundled (ruled
+    /// Q3). A string rather than a bool so the message can name the language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language_unavailable: Option<String>,
 }
 
 /// AppState key holding [`IndexStatus`] JSON.
@@ -66,13 +84,69 @@ pub fn hash_key(doc_id: &str) -> String {
     format!("index_hash:{doc_id}")
 }
 
+/// What one page contributed to the index (P3.5 D-C7).
+///
+/// Three outcomes that were previously all just a `String`, and collapsing any two of them is the
+/// defect D-C7 exists to prevent. A page that had a text layer, a page recognition read successfully,
+/// and a page recognition found nothing on are three different facts about the document, and the
+/// summary reports them separately so the UI can say which happened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageText {
+    /// The page's own text layer, through the provider.
+    Text(String),
+    /// The page had no text layer, and on-device recognition produced this.
+    Recognized(String),
+    /// The page had no text layer and recognition found nothing confident. Row 13 of the design's
+    /// acceptance table: this is a *successful* answer, not a failure — it must never be counted as
+    /// one, and never silently.
+    ImageOnly,
+}
+
+impl From<String> for PageText {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+/// Applies the per-page outcome to the summary and, when there is text, to the batch.
+///
+/// Extracted so the loop body has one branch instead of five, and so the counting rule is testable
+/// without driving a whole index run.
+fn absorb_page(
+    outcome: PageText,
+    page: u32,
+    batch: &mut Vec<(u32, String)>,
+    summary: &mut IndexSummary,
+) {
+    match outcome {
+        PageText::Text(text) => {
+            batch.push((page, text));
+            summary.pages_text += 1;
+        }
+        PageText::Recognized(text) => {
+            batch.push((page, text));
+            summary.pages_recognized += 1;
+        }
+        PageText::ImageOnly => summary.pages_image_only += 1,
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndexSummary {
-    /// Pages written to the index.
+    /// Pages written to the index (text plus recognised).
     pub pages_indexed: u32,
     /// Pages whose extraction failed and were skipped.
     pub pages_skipped: u32,
+    /// Pages indexed from their own text layer.
+    pub pages_text: u32,
+    /// Pages indexed by on-device recognition because they had no text layer (P3.5).
+    pub pages_recognized: u32,
+    /// Pages that had no text layer and nothing recognisable on them (P3.5 D-C4).
+    ///
+    /// Reported rather than dropped: without this count a scanned document indexes "successfully"
+    /// with zero rows and nothing anywhere says so.
+    pub pages_image_only: u32,
     /// True when a newer request superseded this run before it finished.
     pub cancelled: bool,
 }
@@ -98,17 +172,23 @@ pub fn needs_indexing(db: &Db, doc_id: &str, content_hash: Option<&str>) -> Resu
 /// `extract` is called per page and may return an error for a single bad page;
 /// `cancelled` is polled between batches; `on_progress` is called after each batch.
 ///
+/// `extract` returns a [`PageText`] rather than a `String` so a page that had a text layer, a page
+/// recognition read, and a page with nothing on it stay distinguishable all the way to the summary
+/// (P3.5 D-C7). A `String` return would make the first two identical and lose the third entirely.
+///
 /// Extraction errors are skipped rather than aborting the run — one unreadable page in
 /// a 500-page document must not cost the other 499 their index. The exception is
-/// [`AppError::PdfiumUnavailable`], which cannot be a per-page problem and aborts
-/// immediately rather than producing 500 identical failures and a silently empty index.
+/// [`AppError::PdfiumUnavailable`] and [`AppError::OcrUnavailable`], which cannot be a
+/// per-page problem: they abort immediately rather than producing 500 identical failures and a
+/// silently empty index. An `OcrLanguageUnavailable` is *not* in that class — it is a property of
+/// this document, so the pages are recorded as skipped and the summary carries the reason.
 ///
 /// Blocking: call from a `spawn_blocking` worker.
 pub fn run(
     db: &Db,
     doc_id: &str,
     page_count: u32,
-    mut extract: impl FnMut(u32) -> Result<String, AppError>,
+    mut extract: impl FnMut(u32) -> Result<PageText, AppError>,
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(IndexProgress),
 ) -> Result<IndexSummary, AppError> {
@@ -130,8 +210,14 @@ pub fn run(
 
         for page in processed..batch_end {
             match extract(page) {
-                Ok(text) => batch.push((page, text)),
+                Ok(outcome) => absorb_page(outcome, page, &mut batch, &mut summary),
                 Err(error) if matches!(error, AppError::PdfiumUnavailable(_)) => {
+                    return Err(error);
+                }
+                // The engine missing is not a property of this page or this document: every page
+                // would fail identically, and the honest answer is that this build cannot do the
+                // job rather than 500 skipped pages that look like unreadable content.
+                Err(error) if matches!(error, AppError::OcrUnavailable(_)) => {
                     return Err(error);
                 }
                 Err(_) => summary.pages_skipped += 1,
@@ -158,6 +244,7 @@ pub fn mark_complete(
     doc_id: &str,
     content_hash: Option<&str>,
     total: u32,
+    summary: &IndexSummary,
 ) -> Result<(), AppError> {
     db.with(|connection| {
         if let Some(hash) = content_hash {
@@ -170,6 +257,13 @@ pub fn mark_complete(
                 state: IndexState::Done,
                 done: total,
                 total,
+                // The counts are recorded here, not only returned, because the caller that started
+                // the run drops the summary: the UI would otherwise have no way to explain a
+                // document whose search returns nothing (D-C7).
+                pages_recognized: summary.pages_recognized,
+                pages_image_only: summary.pages_image_only,
+                pages_skipped: summary.pages_skipped,
+                language_unavailable: None,
             },
         )
     })
@@ -186,6 +280,10 @@ pub fn mark_failed(db: &Db, doc_id: &str, total: u32) -> Result<(), AppError> {
                 state: IndexState::Failed,
                 done: 0,
                 total,
+                pages_recognized: 0,
+                pages_image_only: 0,
+                pages_skipped: 0,
+                language_unavailable: None,
             },
         )
     })
@@ -201,6 +299,10 @@ pub fn mark_progress(db: &Db, progress: &IndexProgress) -> Result<(), AppError> 
                 state: IndexState::Running,
                 done: progress.done,
                 total: progress.total,
+                pages_recognized: 0,
+                pages_image_only: 0,
+                pages_skipped: 0,
+                language_unavailable: None,
             },
         )
     })
@@ -262,7 +364,7 @@ pub fn run_until_current(
     service: &IndexService,
     doc_id: &str,
     mut resolve: impl FnMut() -> Result<Option<IndexSource>, AppError>,
-    mut extract: impl FnMut(u32) -> Result<String, AppError>,
+    mut extract: impl FnMut(u32) -> Result<PageText, AppError>,
     mut on_progress: impl FnMut(IndexProgress),
 ) -> Result<IndexSummary, AppError> {
     // Someone else owns this document's rows; they will finish the job.
@@ -299,6 +401,7 @@ pub fn run_until_current(
                     doc_id,
                     source.content_hash.as_deref(),
                     source.page_count,
+                    &summary,
                 )?;
                 return Ok(summary);
             }
@@ -437,11 +540,169 @@ mod tests {
     /// Extracts each page's text, recording every page it was asked for.
     fn counting_extract<'a>(
         seen: &'a Mutex<Vec<u32>>,
-    ) -> impl Fn(u32) -> Result<String, AppError> + 'a {
+    ) -> impl Fn(u32) -> Result<PageText, AppError> + 'a {
         move |page| {
             seen.lock().unwrap().push(page);
-            Ok(format!("unique token page{page}"))
+            Ok(PageText::Text(format!("unique token page{page}")))
         }
+    }
+
+    #[test]
+    fn recognized_pages_are_counted_separately_from_text_pages() {
+        // D-C7. If these two outcomes shared a counter, a scanned document and a born-digital one
+        // would report identically, and the UI could not tell the user which one they have.
+        let db = db();
+
+        let summary = run(
+            &db,
+            "doc-1",
+            4,
+            |page| match page {
+                0 | 1 => Ok(PageText::Text(format!("layer text {page}"))),
+                _ => Ok(PageText::Recognized(format!("recognized text {page}"))),
+            },
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(summary.pages_text, 2, "two pages had a text layer");
+        assert_eq!(summary.pages_recognized, 2, "two pages were recognized");
+        assert_eq!(
+            summary.pages_indexed, 4,
+            "both kinds are searchable, so both count as indexed"
+        );
+    }
+
+    #[test]
+    fn a_page_with_nothing_on_it_is_reported_and_not_counted_as_indexed() {
+        // D-C4: this is the outcome the whole phase exists for. It is a *success*, and it must be
+        // visible: the defect being fixed is a scanned document indexing "successfully" with zero
+        // rows and nothing anywhere saying why search found nothing.
+        let db = db();
+
+        let summary = run(
+            &db,
+            "doc-1",
+            3,
+            |_| Ok(PageText::ImageOnly),
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(summary.pages_image_only, 3);
+        assert_eq!(
+            summary.pages_indexed, 0,
+            "nothing was written, and that is correct"
+        );
+        assert_eq!(summary.pages_skipped, 0, "image-only is not a failure");
+        assert!(hits(&db, "anything").is_empty());
+    }
+
+    #[test]
+    fn recognized_text_is_searchable_like_any_other_text() {
+        let db = db();
+
+        run(
+            &db,
+            "doc-1",
+            1,
+            |_| Ok(PageText::Recognized("harbourmaster".to_string())),
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(
+            hits(&db, "harbourmaster").len(),
+            1,
+            "text produced by recognition must reach FTS5 by the same path as the text layer —              otherwise the feature would be indistinguishable from not shipping it"
+        );
+    }
+
+    #[test]
+    fn an_unavailable_engine_aborts_the_run_instead_of_skipping_every_page() {
+        // D-C5. A missing engine is not a property of the page or of the document: every page would
+        // fail identically, and returning a summary of 500 skipped pages would describe a broken
+        // build as unreadable content.
+        let db = db();
+        let mut asked = 0;
+
+        let result = run(
+            &db,
+            "doc-1",
+            10,
+            |_| {
+                asked += 1;
+                Err(AppError::OcrUnavailable("no engine".to_string()))
+            },
+            || false,
+            |_| {},
+        );
+
+        assert!(matches!(result, Err(AppError::OcrUnavailable(_))));
+        assert_eq!(
+            asked, 1,
+            "the run must stop at the first page, not grind through all of them"
+        );
+    }
+
+    #[test]
+    fn a_document_specific_failure_is_counted_and_the_run_continues() {
+        // The other half of D-C5: a page that cannot be read is a property of *that page*, so it is
+        // skipped and counted rather than aborting the index for the other 499.
+        let db = db();
+
+        let summary = run(
+            &db,
+            "doc-1",
+            3,
+            |page| {
+                if page == 1 {
+                    return Err(AppError::OcrFailed("page too large".to_string()));
+                }
+                Ok(PageText::Text(format!("token page{page}")))
+            },
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(summary.pages_skipped, 1);
+        assert_eq!(summary.pages_indexed, 2);
+    }
+
+    #[test]
+    fn the_summary_counts_reach_the_stored_status() {
+        // The summary is returned to whoever started the run and then dropped — the auto-index path
+        // discards it. Without the counts in the stored status, the UI could not explain an empty
+        // search result after a pane remount. This is the test that keeps that bridge intact.
+        let db = db();
+
+        let summary = run(
+            &db,
+            "doc-1",
+            3,
+            |page| match page {
+                0 => Ok(PageText::Text("layer".to_string())),
+                1 => Ok(PageText::Recognized("read".to_string())),
+                _ => Ok(PageText::ImageOnly),
+            },
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        mark_complete(&db, "doc-1", Some("hash-a"), 3, &summary).unwrap();
+
+        let status = read_status(&db, "doc-1")
+            .unwrap()
+            .expect("a status must be stored");
+        assert_eq!(status.state, IndexState::Done);
+        assert_eq!(status.pages_recognized, 1);
+        assert_eq!(status.pages_image_only, 1);
+        assert_eq!(status.pages_skipped, 0);
     }
 
     fn hits(db: &Db, query: &str) -> Vec<crate::model::SearchHit> {
@@ -533,7 +794,7 @@ mod tests {
             &db,
             "doc-1",
             0,
-            |_| Ok(String::new()),
+            |_| Ok(PageText::ImageOnly),
             || false,
             |p| progress.lock().unwrap().push(p),
         )
@@ -569,7 +830,7 @@ mod tests {
             &db,
             "doc-1",
             1,
-            |_| Ok("obsolete wording".to_string()),
+            |_| Ok(PageText::Text("obsolete wording".to_string())),
             || false,
             |_| {},
         )
@@ -580,7 +841,7 @@ mod tests {
             &db,
             "doc-1",
             1,
-            |_| Ok("current wording".to_string()),
+            |_| Ok(PageText::Text("current wording".to_string())),
             || false,
             |_| {},
         )
@@ -602,7 +863,7 @@ mod tests {
                 if page == 2 {
                     return Err(AppError::Other("corrupt page".to_string()));
                 }
-                Ok(format!("token page{page}"))
+                Ok(PageText::Text(format!("token page{page}")))
             },
             || false,
             |_| {},
@@ -682,7 +943,7 @@ mod tests {
         let seen = Mutex::new(Vec::new());
 
         run(&db, "doc-1", 2, counting_extract(&seen), || false, |_| {}).unwrap();
-        mark_complete(&db, "doc-1", Some("hash-a"), 2).unwrap();
+        mark_complete(&db, "doc-1", Some("hash-a"), 2, &IndexSummary::default()).unwrap();
 
         assert!(!needs_indexing(&db, "doc-1", Some("hash-a")).unwrap());
         // A changed file under the same id must be re-indexed.
@@ -699,7 +960,7 @@ mod tests {
             &db,
             "doc-1",
             100,
-            |page| Ok(format!("text {page}")),
+            |page| Ok(PageText::Text(format!("text {page}"))),
             || *events.lock().unwrap() >= 1,
             |_| *events.lock().unwrap() += 1,
         )
@@ -737,7 +998,7 @@ mod tests {
         assert_eq!(status.done, 32);
         assert_eq!(status.total, 100);
 
-        mark_complete(&db, "doc-1", Some("h"), 100).unwrap();
+        mark_complete(&db, "doc-1", Some("h"), 100, &IndexSummary::default()).unwrap();
         assert_eq!(
             read_status(&db, "doc-1").unwrap().unwrap().state,
             IndexState::Done
@@ -763,7 +1024,7 @@ mod tests {
     fn status_keys_are_per_document() {
         let db = db();
 
-        mark_complete(&db, "doc-1", Some("h"), 5).unwrap();
+        mark_complete(&db, "doc-1", Some("h"), 5, &IndexSummary::default()).unwrap();
         mark_failed(&db, "doc-2", 9).unwrap();
 
         assert_eq!(
@@ -871,7 +1132,7 @@ mod tests {
             &service,
             "doc-1",
             || Ok(Some(source("hash-a", 3))),
-            |page| Ok(format!("token page{page}")),
+            |page| Ok(PageText::Text(format!("token page{page}"))),
             |_| {},
         )
         .unwrap();
@@ -903,7 +1164,7 @@ mod tests {
                     Ok(Some(source("hash-new", 5)))
                 }
             },
-            |page| Ok(format!("token page{page}")),
+            |page| Ok(PageText::Text(format!("token page{page}"))),
             |_| {
                 // Land the re-import during the first batch: a later generation for the
                 // same document, so the run in flight sees itself superseded.
@@ -934,7 +1195,7 @@ mod tests {
             || Ok(Some(source("unchanged", 100))),
             |page| {
                 *extracts.lock().unwrap() += 1;
-                Ok(format!("token page{page}"))
+                Ok(PageText::Text(format!("token page{page}")))
             },
             // Superseded after every batch, but the file never actually changes: a
             // redundant re-open. Restarting would redo work that is still valid.
@@ -970,7 +1231,7 @@ mod tests {
             },
             |page| {
                 *extracts.lock().unwrap() += 1;
-                Ok(format!("token page{page}"))
+                Ok(PageText::Text(format!("token page{page}")))
             },
             |_| service.invalidate("doc-1"),
         )
@@ -992,7 +1253,7 @@ mod tests {
             &service,
             "doc-1",
             || Ok(None),
-            |_| Ok("unused".to_string()),
+            |_| Ok(PageText::Text("unused".to_string())),
             |_| {},
         )
         .unwrap();
@@ -1015,7 +1276,7 @@ mod tests {
             || Ok(Some(source("hash-a", 10))),
             |page| {
                 *extracts.lock().unwrap() += 1;
-                Ok(format!("token page{page}"))
+                Ok(PageText::Text(format!("token page{page}")))
             },
             |_| {},
         )

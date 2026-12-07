@@ -644,6 +644,31 @@ pub enum AppError {
     /// a less loaded machine, whereas a `CompressFailed` on the same input will fail again.
     #[error("{0}")]
     CompressTimedOut(String),
+    /// A P3.5 D-C5: the bundled OCR engine (tesseract) could not be started, or is not there.
+    ///
+    /// **The whole reason this variant exists as a distinct code.** Without it a missing binary
+    /// would have to be reported as an ordinary extraction failure, and the user would see a page
+    /// with "no searchable text" — which is *also* what a genuinely blank scan says. That collapse
+    /// is the D17 defect one phase over: a broken bundle that looks like a working feature. So a
+    /// missing engine is "this build cannot recognise anything on this machine, reinstall", and a
+    /// page that recognised nothing is `Ok(None)`, and the two never share a code path.
+    #[error("the OCR engine is unavailable: {0}")]
+    OcrUnavailable(String),
+    /// P3.5 D-C5 (ruled Q3): the requested language pack is not bundled.
+    ///
+    /// Separate from [`Self::OcrUnavailable`] because the two call for different UI: a missing
+    /// *engine* is a broken install, while a missing *language* is a document this build cannot
+    /// read, and the ruling is explicit that this must be said plainly — a user whose document is
+    /// in an unbundled language must not conclude that search is broken.
+    #[error("no OCR language pack is bundled for \"{0}\"; this build recognises English only")]
+    OcrLanguageUnavailable(String),
+    /// P3.5: the OCR engine ran and could not be understood, or produced nothing usable.
+    ///
+    /// The detail is the engine's own stderr or the parse failure. Distinguishing this from
+    /// [`Self::OcrUnavailable`] is what lets the index record a *failed page* (and carry on) rather
+    /// than deciding the whole build is broken on one unreadable page.
+    #[error("text recognition failed: {0}")]
+    OcrFailed(String),
     #[error("{0}")]
     Other(String),
 }
@@ -687,6 +712,9 @@ impl AppError {
             AppError::CompressUnavailable(_) => "COMPRESS_UNAVAILABLE",
             AppError::CompressFailed(_) => "COMPRESS_FAILED",
             AppError::CompressTimedOut(_) => "COMPRESS_TIMED_OUT",
+            AppError::OcrUnavailable(_) => "OCR_UNAVAILABLE",
+            AppError::OcrLanguageUnavailable(_) => "OCR_LANGUAGE_UNAVAILABLE",
+            AppError::OcrFailed(_) => "OCR_FAILED",
             AppError::Other(_) => "OTHER",
         }
     }

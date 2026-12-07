@@ -1,0 +1,41 @@
+# PDFium is fetched, not vendored: it is a ~4 MB binary that would bloat the repo
+# and go stale. scripts/fetch-pdfium.ps1 populates this directory on Windows
+# (locally and in CI). See README "PDFium".
+#
+# The Windows bundle overlays tauri.windows.conf.json, which copies pdfium.dll
+# from here to sit beside the installed executable.
+*
+!.gitkeep
+
+# P2.7.6: the font payload IS vendored, unlike PDFium. It has to be: the whole point of
+# bundling is that the bytes are fixed and auditable (resources/fonts/FONT-RECORD.md), and a
+# downloaded-at-build-time font would reintroduce "whatever the machine has". The total is
+# 4,360,440 bytes, checked by tests/font_bundle.rs.
+!fonts/
+!fonts/*.ttf
+!fonts/LICENSE-Liberation.txt
+!fonts/FONT-RECORD.md
+
+# P3.4: the qpdf compress payload is fetched, not vendored -- 8.3 MB of third-party binary
+# (scripts/fetch-qpdf.ps1), for the same reason PDFium is. The *record* IS vendored: it names the
+# five files, their sizes, both licence families and their hashes, and tests/qpdf_bundle.rs holds it
+# to the bytes. A record that did not travel with the tree could not be reviewed or checked.
+!qpdf/
+!qpdf/PROVENANCE.md
+# ...and explicitly nothing else in there. The five payload files stay untracked so a fresh clone
+# cannot silently ship whatever binaries happened to be committed.
+qpdf/*.exe
+qpdf/*.dll
+# tauri-build's externalBin input, written by scripts/fetch-qpdf.ps1
+qpdf/*.exe-*.exe
+
+# P3.5: the recognition payload is fetched, not vendored -- 188 MB of third-party binary
+# (scripts/fetch-tesseract.ps1), for the same reason PDFium and qpdf are. The *record* IS vendored:
+# it names the ten files, their sizes, all four licence families and their hashes, and
+# tests/ocr_gates.rs holds it to the bytes.
+!ocr/
+!ocr/PROVENANCE.md
+# ...and explicitly nothing else. A fresh clone must not ship whatever binaries happen to be local.
+ocr/*.exe
+ocr/*.dll
+ocr/tessdata/*.traineddata

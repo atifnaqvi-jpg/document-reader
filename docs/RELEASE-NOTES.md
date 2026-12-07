@@ -178,6 +178,69 @@ on for this tree.
 
 ---
 
+## 1.6.0 — Text from scans (on-device OCR)
+
+**DocuPro 1.6.0 — search the pages that have no text in them.** A scanned page is a picture. Until
+this release, opening one indexed it "successfully" with zero searchable rows, and nothing anywhere
+said so: the index completed, the search box returned nothing, and the only honest conclusion a user
+could reach was that search was broken. This release reads those pages on your machine and puts the
+words in the index.
+
+### What it does, and the order it does it in
+
+**A page with its own text layer is never recognised.** The text layer is read first, exactly as
+before, and recognition runs only when that comes back empty. A born-digital page therefore costs
+what it always cost, and — more importantly — is never *worse*: recognising rendered text introduces
+errors that the text layer did not have.
+
+**Recognition runs here, not in a cloud.** The engine is a bundled copy of **tesseract 5.3.0**, with
+English language data. No page image, no recognised text, and no document ever leaves the machine.
+There is nothing to configure, no account, and no network code in the path.
+
+**A page with nothing on it is reported, not swallowed.** Three outcomes are counted separately and
+said out loud, per document, once: pages read by recognition, pages with no text to recognise, and
+pages that could not be read. The second is the one this release exists for — it is a *successful*
+answer, and the previous behaviour of turning it into silence is what made an empty search result
+look like a defect.
+
+**Pages are rendered upright before recognition.** A page stored with a `/Rotate` entry is
+rasterised the way it is displayed, so a rotated scan is read the right way up. Measured, not
+assumed: a 612x792 page rasterises to 792x612 at `/Rotate 90` and stays 612x792 at `/Rotate 0`
+(`a_stored_rotation_is_applied_before_recognition_rasterises_the_page`). That shows the image handed
+to the engine is upright; it does not claim a measured accuracy gain on real rotated scans, which
+would need a scanned fixture this build does not ship.
+
+### What it costs, measured
+
+The engine payload is **187,955,916 B** across ten files (the UB-Mannheim 5.3.0 Windows build),
+**36,468,892 B** compressed with LZMA. Against the hand-tested `DocuPro_1.5.0_x64-setup.exe`
+(**13,423,492 B**) that is **≈ +36.5 MB, ≈ +272 %**, for an installer of roughly **50 MB**. Accepted
+on measurement rather than assumed: this is what an offline engine costs, and the alternative
+shipped design — a leaner MSVC build — is **unmeasured**, so it is not claimed here.
+
+Three of those ten files are large for reasons that are not tesseract's own: the ICU data
+(`icudt64`), the MinGW C++ runtime, and the prebuilt `libtesseract-5.dll`. The MinGW runtime is
+**GPL-3.0 with the GCC runtime exception**; the licences for tesseract and its language data
+(Apache-2.0) and Leptonica (BSD-2) are recorded with the payload.
+
+### What it does not do
+
+**No invisible text layer.** Recognised text goes into the search index only. It is not written back
+into the PDF as a hidden selectable layer, so you cannot select, copy, or highlight recognised text
+on the page in this release. Ruled out of 1.6.0 and recorded as such, rather than left to be
+discovered.
+
+**No language beyond English.** A document whose language is not bundled is refused with a message
+saying so, not recognised badly and not silently skipped.
+
+**Windows only**, as before. The payload is a Windows build; the resolver and the recognition driver
+are portable, but there is no Linux payload in this release.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain in `rust-toolchain.toml`, which is the toolchain every gate ran on for this release.
+
+---
+
 ## 1.5.0 — Organize completion, and Compress
 
 **DocuPro 1.5.0 — finish the page surface, and make files smaller.** Two halves. The first is

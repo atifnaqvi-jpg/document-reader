@@ -308,6 +308,14 @@ export interface IndexStatus {
   state: IndexState;
   done: number;
   total: number;
+  /** Pages indexed by on-device recognition (P3.5). Absent on an older record. */
+  pagesRecognized?: number;
+  /** Pages with no text layer and nothing recognisable (P3.5 D-C4). */
+  pagesImageOnly?: number;
+  /** Pages that failed extraction or recognition. */
+  pagesSkipped?: number;
+  /** Set when recognition could not run because the document's language is not bundled (Q3). */
+  languageUnavailable?: string | null;
 }
 
 /** Payload of the `index://progress` event. */
@@ -320,7 +328,50 @@ export interface IndexProgress {
 export interface IndexSummary {
   pagesIndexed: number;
   pagesSkipped: number;
+  /** Pages indexed from their own text layer (P3.5). */
+  pagesText: number;
+  /** Pages indexed by on-device recognition because they had no text layer (P3.5). */
+  pagesRecognized: number;
+  /**
+   * Pages with no text layer and nothing recognisable on them (P3.5 D-C4).
+   *
+   * Reported rather than dropped: without it a scanned document indexes "successfully" with zero
+   * rows and nothing anywhere says so. A non-zero count is what lets the UI explain an empty
+   * search result instead of letting the user conclude search is broken.
+   */
+  pagesImageOnly: number;
   cancelled: boolean;
+}
+
+/** Why a document's index has no searchable text, when it has none (P3.5 D-C5). */
+export type IndexNotice =
+  | { kind: "imageOnly"; pages: number }
+  | { kind: "recognised"; pages: number }
+  | { kind: "partial"; recognised: number; imageOnly: number; failed: number }
+  | { kind: "languageUnavailable" };
+
+/**
+ * What the UI should say about an index result, or `null` when there is nothing to say.
+ *
+ * A pure function so the wording is tested without mounting a component — the P3.4 lesson is that a
+ * surface nothing imports looks finished and is invisible. A born-digital document says nothing,
+ * because a message on every document is noise the user learns to ignore.
+ */
+export function indexNotice(summary: IndexSummary): IndexNotice | null {
+  const recognised = summary.pagesRecognized ?? 0;
+  const imageOnly = summary.pagesImageOnly ?? 0;
+  const failed = summary.pagesSkipped ?? 0;
+
+  if (recognised > 0 && imageOnly === 0 && failed === 0) {
+    return { kind: "recognised", pages: recognised };
+  }
+  if (recognised === 0 && imageOnly > 0 && failed === 0) {
+    return { kind: "imageOnly", pages: imageOnly };
+  }
+  if (recognised > 0 || imageOnly > 0 || failed > 0) {
+    return { kind: "partial", recognised, imageOnly, failed };
+  }
+  return null;
 }
 
 /** Event name emitted by the backend while indexing (P1-D6). */

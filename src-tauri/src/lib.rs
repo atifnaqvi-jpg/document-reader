@@ -4,6 +4,7 @@ pub mod editor;
 pub mod index;
 pub mod library;
 pub mod model;
+pub mod ocr;
 pub mod provider;
 pub mod render;
 
@@ -49,6 +50,10 @@ pub fn run() {
             // single answer. Kept separate from `RenderService` because indexing outlives
             // a single render and must be cancellable per document (P1-D6).
             app.manage(std::sync::Arc::new(index::IndexService::new()));
+            // P3.5: the bundled recognition engine, resolved once. A failure is *kept* and
+            // reported per page rather than discarded, so a broken bundle cannot look like a
+            // document with no text (D-C5).
+            app.manage(ocr::engine_for_app(app));
             // Debounce tickets for the annotation-change event (P2-D11).
             app.manage(editor::events::ChangeTickets::new());
             // Session-scoped document passwords (P2.4 T10): in memory only, zeroised on

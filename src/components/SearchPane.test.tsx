@@ -9,11 +9,11 @@
  * through the real `src/api/invoke.ts`.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { SearchPane } from "./SearchPane";
-import type { LibraryEntry, SearchHit } from "../api/types";
+import { IndexingIndicator, SearchPane } from "./SearchPane";
+import type { IndexStatus, LibraryEntry, SearchHit } from "../api/types";
 import { installFakeBackend } from "../test/tauri";
 import type { FakeBackend } from "../test/tauri";
 
@@ -53,6 +53,100 @@ function mount(hits: SearchHit[]) {
   return { backend, opened };
 }
 
+/**
+ * The recognition outcome line (P3.5 ruled Q3/Q4, D-C7).
+ *
+ * These are the assertions the ruling actually asked for, and they are the ones a reader would
+ * otherwise have to trust: that a *successful* recognition of a page with nothing on it is said out
+ * loud, and that a born-digital document says nothing at all.
+ *
+ * Driven through `getIndexStatus` over the real `api/invoke.ts`, so the shape crossing the IPC
+ * boundary is the shape the component reads. A unit test on `describeIndexOutcome` alone would pass
+ * while the field names disagreed at the boundary — which is precisely the P3.4 defect shape, where
+ * `getIndexStatus` had no consumer and nothing noticed.
+ */
+describe("IndexingIndicator recognition outcome", () => {
+  function mountIndicator(status: Partial<IndexStatus> | Error) {
+    const backend = installFakeBackend();
+    backend.on("get_index_status", () => {
+      if (status instanceof Error) throw status;
+      return { state: "done", done: 10, total: 10, ...status };
+    });
+    render(<IndexingIndicator docId="doc-1" />);
+    return backend;
+  }
+
+  /**
+   * Waits until the component has actually consumed the read-back.
+   *
+   * Without this, an assertion that *nothing* is shown passes for the wrong reason: it is true at
+   * t=0 while `status` is still `null`, so deleting the very branch under test would leave the test
+   * green. Measured: that mutant survived until this helper existed.
+   */
+  async function settle(backend: ReturnType<typeof installFakeBackend>) {
+    await waitFor(() => expect(backend.callsTo("get_index_status")).toHaveLength(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it("says a page had no text to recognise, rather than showing nothing", async () => {
+    // Q3/Q4 and D-C4 together. This is the whole phase: before it, a scanned document indexed
+    // "successfully", contributed zero searchable rows, and the user was told nothing. The silence
+    // was indistinguishable from a broken search box.
+    mountIndicator({ pagesRecognized: 0, pagesImageOnly: 5, pagesSkipped: 0 });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/5 pages had no text to recognise/i);
+    expect(notice).toHaveTextContent(/search will not find text on them/i);
+  });
+
+  it("reports pages it read and pages that were empty in one line", async () => {
+    mountIndicator({ pagesRecognized: 7, pagesImageOnly: 3, pagesSkipped: 0 });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/Text recognised on 7 pages/i);
+    expect(notice).toHaveTextContent(/3 pages had no text to recognise/i);
+  });
+
+  it("says nothing at all for a document whose text layer was complete", async () => {
+    // The other half of Q4, and the easy one to get wrong: a notice on every document trains the
+    // user to ignore the notice, which would then hide the case the notice exists for.
+    const backend = mountIndicator({
+      pagesRecognized: 0,
+      pagesImageOnly: 0,
+      pagesSkipped: 0,
+    });
+    await settle(backend);
+    expect(backend.callsTo("get_index_status")).toHaveLength(1);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/recognis|no text|could not be read/i)).toBeNull();
+  });
+
+  it("names the language problem instead of pretending the pages were empty", async () => {
+    // D-C8 / Q3. An unbundled language is not "no text": the pages may be full of words this build
+    // cannot read. Collapsing the two would tell the user their scanned document is blank.
+    mountIndicator({ languageUnavailable: "deu" });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/language is not bundled/i);
+    expect(notice).not.toHaveTextContent(/no text to recognise/i);
+  });
+
+  it("reports pages it could not read, separately from pages that were empty", async () => {
+    mountIndicator({ pagesRecognized: 2, pagesImageOnly: 0, pagesSkipped: 4 });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/2 pages|Text recognised on 2 pages/i);
+    expect(notice).toHaveTextContent(/4 pages could not be read/i);
+  });
+
+  it("still shows progress while a run is in flight", async () => {
+    // Q5, kept intact: the done-state line must not have replaced the running indicator.
+    mountIndicator({ state: "running", done: 3, total: 12 });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/Indexing 3 \/ 12/i);
+  });
+});
+
+    // D-A12: the hit carries `annotation_id` so the click can select the row, not just
+    // scroll to the page. Dropping the id here would still look right -- the viewer would
 describe("SearchPane", () => {
   it("resolves an annotation hit to both its page and its annotation id", async () => {
     // D-A12: the hit carries `annotation_id` so the click can select the row, not just

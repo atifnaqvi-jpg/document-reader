@@ -93,14 +93,27 @@ fn read(relative: &str) -> String {
 /// `compress::tests::with_a_stub_engine::a_briefly_busy_sidecar_is_retried_rather_than_reported`,
 /// which reproduces the `ETXTBSY` that failed CI run `47539703154` while passing locally. Both
 /// totals move by one because the test is not `#[ignore]`d, so [`PLAIN_IGNORED`] is unchanged.
-pub const PLAIN_PASSED: usize = 1119;
+///
+/// 2026-12-06 (P3.5): 1119 -> 1146. The 27 are all new in this phase and accounted for:
+/// 11 `ocr::tests` (the TSV parser, the escape refusal, the missing-engine refusals),
+/// 6 `index::tests` (the recognition counters and the abort), and 10 `tests/ocr_gates.rs`
+/// (the payload record, the hashes, the bundle declaration, the fetch script). The gates file is a
+/// separate integration target, so it contributes to this total exactly like the unit tests do.
+/// None of the 27 is `#[ignore]`d, so [`PLAIN_IGNORED`] moves only for the rotation gate below.
+pub const PLAIN_PASSED: usize = 1146;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
 /// `row_9_*` were `#[ignore]`d at first and became `cfg(windows)` so they could not land here -- an
 /// ignored test leaves `--include-ignored` green while row 9 goes unmeasured, which is the silent
 /// skip the charter bans.
-pub const PLAIN_IGNORED: usize = 120;
+///
+/// 2026-12-06 (P3.5): 120 -> 121. The one is
+/// `tests/ocr_gates.rs::a_stored_rotation_is_applied_before_recognition_rasterises_the_page`,
+/// `#[ignore]`d because it rasterises through a real PDFium. It is not skipped out of caution: the
+/// release notes claim recognition is fed an upright raster, and the gate is what makes that a
+/// measurement. It is covered by the `--include-ignored` shape, which the phase gate runs.
+pub const PLAIN_IGNORED: usize = 121;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
 ///
 /// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
@@ -109,23 +122,27 @@ pub const PLAIN_IGNORED: usize = 120;
 /// contained `qpdf.exe.exe` and no `qpdf.exe`, so compress was dead in the artifact while every
 /// source-tree test passed. It asserts nothing when no installer is present, which is why the
 /// release workflow separately asserts that it *ran* rather than skipped.
-pub const INCLUDED_PASSED: usize = 1239;
+///
+/// 2026-12-06 (P3.5): 1239 -> 1267, the same 27 as [`PLAIN_PASSED`] plus the one `#[ignore]`d
+/// rotation gate that this shape promotes from ignored to run. `1146 + 121 = 1267`, which is the
+/// arithmetic check that the two shapes describe the same tree.
+pub const INCLUDED_PASSED: usize = 1267;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
 /// count exactly, because a test that silently stops being collected is the failure mode there.
-pub const CI_LINUX_IGNORED: usize = 120;
+pub const CI_LINUX_IGNORED: usize = 121;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1119;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1146;
 
 /// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
 /// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1239 - 20 - 3 + 3 = 1219`. The
+/// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1267 - 20 - 3 + 3 = 1247`. The
 /// difference from the Linux count is accounted for rather than absorbed, and both directions are
 /// named:
 ///
@@ -143,6 +160,14 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1119;
 /// * **+3** `cfg(windows)` row_9 tests, which need the real bundled sidecar and so cannot run on
 ///   Linux at all.
 ///
+/// **2026-12-06 (P3.5): 1219 -> 1247.** Derived, **not measured** — no Windows run exists for this
+/// tree yet, and saying so is the point: the number is [`INCLUDED_PASSED`] moved by the same
+/// accounted-for delta as before. The 27 new tests are all cross-platform (the payload record reads
+/// files, the rotation gate needs PDFium on either target), so the -20 -3 +3 difference is unchanged
+/// except for the +1 rotation gate, which is `#[ignore]`d on Linux and runs on Windows where its
+/// `--include-ignored` equivalent is executed. **The first Windows run after this lands must be
+/// compared against 1247, and this comment replaced with the measured figure.**
+///
 /// **This was derived before it was measured**, and the derivation was right while the code it
 /// described was broken: row 9 had never executed on any platform. Making it execute took three
 /// runs and found two genuine defects (a `cargo check` failure from the `externalBin` name, and
@@ -151,7 +176,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1119;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1219;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1247;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

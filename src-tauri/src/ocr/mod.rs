@@ -1,0 +1,658 @@
+//! On-device text recognition behind the `TextExtractor` seam (P3.5, `docs/P3.5-OCR-DESIGN.md`).
+//!
+//! Three pieces, deliberately separated so the part that can be wrong is the part that is tested
+//! without a binary:
+//!
+//! * [`parse_tsv`] — pure: tesseract's TSV output to [`RecognizedWord`]s. No process, no I/O.
+//! * [`Sidecar`] — the bundled engine's location, resolved from explicit candidates and never from
+//!   `PATH` (D-C1, and P3.4's D-O3 reasoning).
+//! * [`OcrExtractor`] — renders a page through the renderer, runs the child, and joins the words.
+//!
+//! **No pixel-to-PDF mapping lives here, and that is a decision, not an omission.** Ruling Q2 keeps
+//! the recognised text in FTS5 only, so nothing is ever placed on a page — see D-C10 and
+//! `tests/ocr_gates.rs`'s `no_coordinate_mapping_*` guard. The word geometry this module parses is
+//! used for confidence filtering and the blank-page decision, both in page-pixel space.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::model::AppError;
+
+/// The one language bundled in 1.6.0 (ruled Q3). A document in another language is refused with
+/// `OcrLanguageUnavailable` rather than silently recognised as English.
+pub const BUNDLED_LANGUAGE: &str = "eng";
+
+/// Words below this mean confidence are dropped before the text is joined.
+///
+/// A threshold exists at all because a low-confidence word is usually noise, and indexing noise
+/// means search returns pages that do not contain the term.
+pub const MIN_CONFIDENCE: f32 = 30.0;
+
+/// One recognised word, in **page pixels**.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecognizedWord {
+    pub text: String,
+    pub left: u32,
+    pub top: u32,
+    pub width: u32,
+    pub height: u32,
+    pub confidence: f32,
+}
+
+/// Parses tesseract's `tsv` output.
+///
+/// The format is a header line followed by one row per structural element; only `level == 5` rows
+/// are words. Measured 2026-12-06 on tesseract 5.3.x: the header is
+/// `level page_num block_num par_num line_num word_num left top width height conf text`, rows are
+/// tab-separated, and `conf` is `-1` for the non-word levels.
+///
+/// **Rows are validated rather than trusted.** A row with the wrong field count, a non-numeric
+/// coordinate, or `conf` outside `0..=100` is skipped rather than defaulted: defaulting would put a
+/// word at `(0,0)` with confidence `0`, which is indistinguishable from a legitimate low-confidence
+/// hit and would quietly corrupt the confidence filter this parser feeds.
+pub fn parse_tsv(tsv: &str) -> Vec<RecognizedWord> {
+    let mut words = Vec::new();
+    for (index, line) in tsv.lines().enumerate() {
+        if index == 0 {
+            continue; // header
+        }
+        let line = line.trim_end_matches('\r');
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        // 12 columns: level, page, block, par, line, word, left, top, width, height, conf, text.
+        if fields.len() < 12 {
+            continue;
+        }
+        if fields[0].trim() != "5" {
+            continue;
+        }
+        let Ok(left) = fields[6].trim().parse::<u32>() else {
+            continue;
+        };
+        let Ok(top) = fields[7].trim().parse::<u32>() else {
+            continue;
+        };
+        let Ok(width) = fields[8].trim().parse::<u32>() else {
+            continue;
+        };
+        let Ok(height) = fields[9].trim().parse::<u32>() else {
+            continue;
+        };
+        let Ok(confidence) = fields[10].trim().parse::<f32>() else {
+            continue;
+        };
+        if !(0.0..=100.0).contains(&confidence) {
+            continue;
+        }
+        // The text field is last and may itself contain a tab in a pathological line; re-joining is
+        // the lossless reading. Surrounding spaces are tesseract's word separator, not the word.
+        let text = fields[11..].join("\t").trim().to_string();
+        if text.is_empty() {
+            continue;
+        }
+        words.push(RecognizedWord {
+            text,
+            left,
+            top,
+            width,
+            height,
+            confidence,
+        });
+    }
+    words
+}
+
+/// Joins confident words into indexable text.
+///
+/// Returns `None` when nothing survived the confidence filter, which is the caller's signal for
+/// **"this page has no recognisable text"** — a successful answer (D-C4), distinct from an engine
+/// that could not run (D-C5).
+pub fn words_to_text(words: &[RecognizedWord]) -> Option<String> {
+    let kept: Vec<&str> = words
+        .iter()
+        .filter(|word| word.confidence >= MIN_CONFIDENCE)
+        .map(|word| word.text.as_str())
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    Some(kept.join(" "))
+}
+
+/// Where the bundled recognition engine is.
+///
+/// Resolved from explicit candidates, never `PATH`: what runs must be the binary this build shipped,
+/// so a user's `PATH` cannot change it (D-C1, P3.4 D-O3).
+#[derive(Debug, Clone)]
+pub struct Sidecar {
+    /// The `tesseract.exe` Tauri's sidecar plumbing resolved.
+    pub executable: PathBuf,
+    /// The directory holding the DLLs. The child's working directory, because the current directory
+    /// is part of Windows' DLL search order — the same reason P3.4 needs it (§2.4).
+    pub dll_directory: PathBuf,
+    /// The directory holding `tessdata/`, passed to the child as `TESSDATA_PREFIX`.
+    pub tessdata_directory: PathBuf,
+}
+
+impl Sidecar {
+    /// Refuses clearly when the bundle is incomplete rather than guessing a location.
+    ///
+    /// All three halves are checked, so a build that shipped the exe but not `tessdata/` fails at
+    /// the same moment as one that shipped neither — instead of launching and then recognising
+    /// nothing, which the user would experience as an OCR that does not work on their document.
+    pub fn resolve(
+        executable: Option<PathBuf>,
+        dll_directory: Option<PathBuf>,
+        tessdata_directory: Option<PathBuf>,
+    ) -> Result<Self, AppError> {
+        let executable = executable.ok_or_else(|| {
+            AppError::OcrUnavailable(
+                "the bundled text-recognition engine (tesseract) was not found beside the \
+                 application; reinstall DocuPro, or report this if it happens after a clean install"
+                    .to_string(),
+            )
+        })?;
+        if !executable.is_file() {
+            return Err(AppError::OcrUnavailable(format!(
+                "the bundled text-recognition engine is missing from {}",
+                executable.display()
+            )));
+        }
+        let dll_directory = dll_directory
+            .or_else(|| executable.parent().map(Path::to_path_buf))
+            .ok_or_else(|| {
+                AppError::OcrUnavailable(
+                    "the text-recognition engine has no directory to run from".to_string(),
+                )
+            })?;
+        if !dll_directory.is_dir() {
+            return Err(AppError::OcrUnavailable(format!(
+                "the text-recognition engine's support files are missing from {}",
+                dll_directory.display()
+            )));
+        }
+        let tessdata_directory = tessdata_directory.ok_or_else(|| {
+            AppError::OcrUnavailable(
+                "the text-recognition language data directory was not found".to_string(),
+            )
+        })?;
+        if !tessdata_directory.is_dir() {
+            return Err(AppError::OcrUnavailable(format!(
+                "the text-recognition language data is missing from {}",
+                tessdata_directory.display()
+            )));
+        }
+        Ok(Self {
+            executable,
+            dll_directory,
+            tessdata_directory,
+        })
+    }
+
+    /// True when the requested language's pack is present.
+    ///
+    /// Checked before the child is started, so an unbundled language is `OcrLanguageUnavailable`
+    /// (ruled Q3: say so plainly) rather than a child that exits non-zero with an engine message the
+    /// user cannot interpret.
+    pub fn has_language(&self, language: &str) -> bool {
+        if !is_safe_language_tag(language) {
+            return false;
+        }
+        self.tessdata_directory
+            .join(format!("{language}.traineddata"))
+            .is_file()
+    }
+}
+
+/// A language tag reaches a filesystem path, so it is validated before it is used as one.
+///
+/// Without this, a tag containing `..` or a separator would let `has_language` probe outside
+/// `tessdata/`, and would be passed to the child as an argument. The bundled set is known at compile
+/// time, so anything outside this shape is not a language we ship.
+pub fn is_safe_language_tag(language: &str) -> bool {
+    !language.is_empty()
+        && language.len() <= 32
+        && language
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Recognises text on an already-rendered page image.
+///
+/// Takes the encoded page **image**, not the document: rendering is the caller's job so this type
+/// never holds the PDFium gate (§1.4) while a child process runs. That is the whole reason the
+/// render and the recognition are separate calls rather than one method.
+#[derive(Debug, Clone)]
+pub struct OcrExtractor {
+    sidecar: Sidecar,
+    language: String,
+    deadline: Duration,
+}
+
+/// How much of the child's output is kept. A page of text is kilobytes; this bounds a hostile or
+/// looping input rather than a real one (§3.4's output-cap row).
+const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+
+impl OcrExtractor {
+    pub fn new(sidecar: Sidecar) -> Self {
+        Self {
+            sidecar,
+            language: BUNDLED_LANGUAGE.to_string(),
+            deadline: Duration::from_secs(120),
+        }
+    }
+
+    /// Overrides the per-page deadline. Recognition is bounded because a child that never exits
+    /// would hold an index run open forever (§3.3).
+    pub fn with_deadline(mut self, deadline: Duration) -> Self {
+        self.deadline = deadline;
+        self
+    }
+
+    pub fn sidecar(&self) -> &Sidecar {
+        &self.sidecar
+    }
+
+    /// Recognises one page image (PNG bytes) into words.
+    ///
+    /// - `Ok(words)` — the engine ran; `words` may be empty, which means the page has no text.
+    /// - `Err(OcrLanguageUnavailable)` — the language is not bundled (ruled Q3).
+    /// - `Err(OcrUnavailable)` — the engine could not be started.
+    /// - `Err(OcrFailed)` — the engine ran and failed, timed out, or produced unusable output.
+    ///
+    /// The three error cases are distinct on purpose: the first is fixable by a different document,
+    /// the second by a reinstall, and only the third is a per-page failure the index records and
+    /// carries on from.
+    pub fn recognize_image(&self, png: &[u8]) -> Result<Vec<RecognizedWord>, AppError> {
+        if !self.sidecar.has_language(&self.language) {
+            return Err(AppError::OcrLanguageUnavailable(self.language.clone()));
+        }
+        let output = self.run_child(png)?;
+        Ok(parse_tsv(&output))
+    }
+
+    /// Recognises one page image into indexable text (D-C4's `Option` contract).
+    pub fn recognize_text(&self, png: &[u8]) -> Result<Option<String>, AppError> {
+        Ok(words_to_text(&self.recognize_image(png)?))
+    }
+
+    fn run_child(&self, png: &[u8]) -> Result<String, AppError> {
+        // The image goes in on stdin and the table comes out on stdout, so no temporary file is
+        // created and there is nothing to leak on any exit path (§3.4).
+        let mut child = Command::new(&self.sidecar.executable)
+            .arg("stdin")
+            .arg("stdout")
+            .arg("tsv")
+            .arg("-l")
+            .arg(&self.language)
+            // Recognition only: `--psm 3` (fully automatic page segmentation) is tesseract's default
+            // and is stated here so a default change in a future build cannot silently alter output.
+            .arg("--psm")
+            .arg("3")
+            // Nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
+            .env_clear()
+            .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
+            .current_dir(&self.sidecar.dll_directory)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                // A spawn failure is an installation problem, not a document problem.
+                AppError::OcrUnavailable(format!("could not start the OCR engine: {error}"))
+            })?;
+
+        // Write the image on a separate thread: a page image can exceed a pipe buffer, and writing
+        // it inline before reading stdout would deadlock against a child that is filling its own
+        // stdout. This is a real hazard for large scans, not a precaution.
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| AppError::OcrFailed("the engine's input pipe is unavailable".into()))?;
+        let png_owned = png.to_vec();
+        let writer = std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = stdin.write_all(&png_owned);
+            // Dropping `stdin` here closes the pipe, which is what tells the child the image is
+            // complete. Without it tesseract waits for more input until the deadline expires.
+        });
+
+        let started = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let _ = writer.join();
+                    let mut stdout = Vec::new();
+                    let mut stderr = Vec::new();
+                    if let Some(mut out) = child.stdout.take() {
+                        use std::io::Read;
+                        let _ = out
+                            .by_ref()
+                            .take(MAX_OUTPUT_BYTES as u64)
+                            .read_to_end(&mut stdout);
+                    }
+                    if let Some(mut err) = child.stderr.take() {
+                        use std::io::Read;
+                        let _ = err.by_ref().take(64 * 1024).read_to_end(&mut stderr);
+                    }
+                    if !status.success() {
+                        let detail = String::from_utf8_lossy(&stderr).trim().to_string();
+                        let detail = if detail.is_empty() {
+                            format!("the engine exited with {status}")
+                        } else {
+                            detail
+                        };
+                        // A missing language surfaced as a child failure is still the language
+                        // problem, and is reported as such rather than as a generic failure.
+                        if detail.contains("Failed loading language")
+                            || detail.contains("TESSDATA_PREFIX")
+                        {
+                            return Err(AppError::OcrLanguageUnavailable(self.language.clone()));
+                        }
+                        return Err(AppError::OcrFailed(detail));
+                    }
+                    let text = String::from_utf8_lossy(&stdout).to_string();
+                    if text.trim().is_empty() {
+                        return Err(AppError::OcrFailed(
+                            "the engine produced no output; a page with no text is reported as \
+                             empty word rows, not as silence"
+                                .to_string(),
+                        ));
+                    }
+                    return Ok(text);
+                }
+                Ok(None) => {
+                    if started.elapsed() > self.deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = writer.join();
+                        return Err(AppError::OcrFailed(format!(
+                            "text recognition exceeded {}s on this page",
+                            self.deadline.as_secs()
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => {
+                    let _ = writer.join();
+                    return Err(AppError::OcrFailed(format!(
+                        "could not wait for the OCR engine: {error}"
+                    )));
+                }
+            }
+        }
+    }
+}
+
+/// Resolves the bundled engine once, keeping a failure so it can be reported per page.
+///
+/// **Why this type exists instead of an `Option<OcrExtractor>`.** Resolving at startup and throwing
+/// the error away would be the D17 defect: a broken bundle becomes indistinguishable from a
+/// document with no text, which is precisely what D-C5 forbids. So the failure is *stored* and is
+/// returned again every time a page actually needs recognition. A born-digital document is
+/// unaffected — it never asks — and a scanned one is told the engine is unavailable.
+#[derive(Debug)]
+pub struct OcrEngine {
+    resolved: Result<OcrExtractor, AppError>,
+}
+
+impl OcrEngine {
+    pub fn new(resolved: Result<OcrExtractor, AppError>) -> Self {
+        Self { resolved }
+    }
+
+    /// The engine, or the reason there is not one.
+    pub fn extractor(&self) -> Result<&OcrExtractor, AppError> {
+        match &self.resolved {
+            Ok(extractor) => Ok(extractor),
+            // Cloned per call: the failure is a fixed description and is cheap to repeat, whereas
+            // `AppError` is not `Clone` and inventing a shared one would mean a `OnceLock` of a
+            // borrowed error for no benefit.
+            Err(error) => Err(match error {
+                AppError::OcrUnavailable(detail) => AppError::OcrUnavailable(detail.clone()),
+                other => AppError::OcrUnavailable(other.to_string()),
+            }),
+        }
+    }
+
+    /// True when the engine resolved. For status reporting and tests; never a reason to skip work.
+    pub fn is_available(&self) -> bool {
+        self.resolved.is_ok()
+    }
+}
+
+/// The install directory a candidate list starts from, falling back to the executable's own.
+///
+/// Extracted so the fallback is testable: `resource_dir()` is unavailable in a unit test, and the
+/// fallback is the branch a development checkout uses.
+fn resolve_install_dir(resource_dir: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    resource_dir.or_else(|| {
+        std::env::current_exe()
+            .ok()?
+            .parent()
+            .map(|dir| dir.to_path_buf())
+    })
+}
+
+/// The candidate layouts for the bundled payload, in priority order.
+///
+/// Extracted and pure so `tests/ocr_gates.rs` can assert the packaged layout is attempted *before*
+/// the development one without a running app. Getting the order wrong is how a stale dev-checkout
+/// copy would shadow the installed binary.
+fn candidates(
+    install_dir: Option<std::path::PathBuf>,
+    manifest_dir: Option<std::path::PathBuf>,
+    exe_dir: Option<std::path::PathBuf>,
+) -> (
+    Vec<std::path::PathBuf>,
+    Vec<std::path::PathBuf>,
+    Vec<std::path::PathBuf>,
+) {
+    let mut executables = Vec::new();
+    let mut support = Vec::new();
+    let mut tessdata = Vec::new();
+    if let Some(dir) = install_dir {
+        // Packaged: `resources/ocr/*` -> `ocr/`, so the executable and its DLLs sit together. The
+        // executable is a resource here, not an `externalBin`: see the note on `engine_for_app`.
+        executables.push(dir.join("ocr").join("tesseract.exe"));
+        executables.push(dir.join("tesseract.exe"));
+        executables.push(dir.join("binaries").join("tesseract.exe"));
+        support.push(dir.join("ocr"));
+        support.push(dir.clone());
+        tessdata.push(dir.join("ocr").join("tessdata"));
+        tessdata.push(dir.join("tessdata"));
+    }
+    if let Some(manifest) = manifest_dir {
+        let resources = manifest.join("resources").join("ocr");
+        support.push(resources.clone());
+        tessdata.push(resources.join("tessdata"));
+    }
+    if let Some(dir) = exe_dir {
+        executables.push(dir.join("tesseract.exe"));
+        support.push(dir.clone());
+        tessdata.push(dir.join("tessdata"));
+    }
+    (executables, support, tessdata)
+}
+
+/// Resolves the bundled recognition engine for a running app (P3.5 D-C8).
+///
+/// The first candidate is the packaged layout: every file, the executable included, is a **bundle
+/// resource** under `ocr/`. That is deliberately *not* `externalBin`, which qpdf uses: `externalBin`
+/// appends `-{target_triple}.exe` to the declared path and strips only the triple from the installed
+/// name, which is how 1.5.0 shipped an installer containing `qpdf.exe.exe` and a compress feature
+/// that could never find its engine. Resources copy the path as written. The later candidates cover
+/// a development checkout, where the payload sits in
+/// `src-tauri/resources/ocr/`. Both are real layouts this tree produces, so both are tried and
+/// neither is guessed.
+///
+/// **Never `PATH`.** What runs must be the binary this build shipped. `Command` inherits the
+/// environment by default, and the child is spawned with `env_clear()`, so an engine found on `PATH`
+/// could not be used even if it were returned here.
+pub fn engine_for_app<R: tauri::Runtime>(app: &tauri::App<R>) -> OcrEngine {
+    use tauri::Manager;
+    let install_dir = resolve_install_dir(app.path().resource_dir().ok());
+
+    let manifest_dir = option_env!("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from);
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()));
+    let (executables, support_directories, tessdata_directories) =
+        candidates(install_dir, manifest_dir, exe_dir);
+
+    let executable = executables.into_iter().find(|path| path.is_file());
+    let support = support_directories.into_iter().find(|path| path.is_dir());
+    let tessdata = tessdata_directories.into_iter().find(|path| path.is_dir());
+
+    OcrEngine::new(Sidecar::resolve(executable, support, tessdata).map(OcrExtractor::new))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str =
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+
+    fn row(level: u8, left: u32, top: u32, w: u32, h: u32, conf: &str, text: &str) -> String {
+        format!("{level}\t1\t1\t1\t1\t1\t{left}\t{top}\t{w}\t{h}\t{conf}\t{text}")
+    }
+
+    #[test]
+    fn parses_word_rows_and_ignores_structure_rows() {
+        let tsv = format!(
+            "{HEADER}\n{}\n{}\n{}\n",
+            row(1, 0, 0, 1200, 300, "-1", ""),
+            row(5, 46, 111, 401, 50, "96.2", "Determinism"),
+            row(5, 477, 111, 192, 50, "96.5", "Check"),
+        );
+        let words = parse_tsv(&tsv);
+        assert_eq!(words.len(), 2, "only level-5 rows are words");
+        assert_eq!(words[0].text, "Determinism");
+        assert_eq!(words[0].left, 46);
+        assert_eq!(words[0].confidence, 96.2);
+        assert_eq!(words[1].text, "Check");
+    }
+
+    #[test]
+    fn skips_rows_whose_numbers_do_not_parse() {
+        // A row with a corrupt coordinate is skipped, not defaulted to (0,0): a defaulted word is
+        // indistinguishable from a legitimate low-confidence hit.
+        let tsv = format!(
+            "{HEADER}\n{}\n{}",
+            row(5, 46, 111, 401, 50, "96.2", "kept"),
+            "5\t1\t1\t1\t1\t1\tnot-a-number\t111\t401\t50\t96.2\tdropped"
+        );
+        let words = parse_tsv(&tsv);
+        assert_eq!(words.len(), 1);
+        assert_eq!(words[0].text, "kept");
+    }
+
+    #[test]
+    fn skips_confidence_outside_the_valid_range() {
+        let tsv = format!(
+            "{HEADER}\n{}\n{}",
+            row(5, 1, 1, 10, 10, "101", "impossible"),
+            row(5, 1, 1, 10, 10, "50", "plausible")
+        );
+        let words = parse_tsv(&tsv);
+        assert_eq!(words.len(), 1);
+        assert_eq!(words[0].text, "plausible");
+    }
+
+    #[test]
+    fn skips_short_rows_rather_than_panicking() {
+        let tsv = format!("{HEADER}\n5\t1\t1\n\t\n");
+        assert!(parse_tsv(&tsv).is_empty());
+    }
+
+    #[test]
+    fn empty_input_is_no_words_not_an_error() {
+        assert!(parse_tsv("").is_empty());
+        assert!(parse_tsv(HEADER).is_empty());
+    }
+
+    #[test]
+    fn words_below_the_confidence_floor_are_dropped_before_joining() {
+        let tsv = format!(
+            "{HEADER}\n{}\n{}",
+            row(5, 1, 1, 10, 10, "95", "clear"),
+            row(5, 1, 1, 10, 10, "5", "noise")
+        );
+        let text = words_to_text(&parse_tsv(&tsv)).expect("one word survives");
+        assert_eq!(text, "clear");
+        assert!(!text.contains("noise"));
+    }
+
+    #[test]
+    fn no_confident_words_is_none_rather_than_an_empty_string() {
+        let tsv = format!("{HEADER}\n{}", row(5, 1, 1, 10, 10, "2", "noise"));
+        // `None` is D-C4's "no text here", which the index records as image-only. An empty `String`
+        // would be silently dropped by `insert_pages` and look identical to a failure to report.
+        assert_eq!(words_to_text(&parse_tsv(&tsv)), None);
+    }
+
+    #[test]
+    fn language_tags_that_could_escape_the_tessdata_directory_are_refused() {
+        for bad in ["", "..", "../../etc/passwd", "eng/../..", "a b", "e\\ng"] {
+            assert!(
+                !is_safe_language_tag(bad),
+                "{bad:?} must not be usable as a path component"
+            );
+        }
+        for good in ["eng", "eng_us", "chi-sim"] {
+            assert!(is_safe_language_tag(good), "{good:?} is a normal tag");
+        }
+    }
+
+    #[test]
+    fn has_language_reads_the_pack_from_tessdata_and_refuses_an_escape() {
+        let root = std::env::temp_dir().join(format!("ocr-lang-{}", std::process::id()));
+        let tessdata = root.join("tessdata");
+        std::fs::create_dir_all(&tessdata).unwrap();
+        std::fs::write(tessdata.join("eng.traineddata"), b"stub").unwrap();
+
+        let exe = root.join("tesseract.exe");
+        std::fs::write(&exe, b"stub").unwrap();
+
+        let sidecar = Sidecar::resolve(Some(exe), Some(root.clone()), Some(tessdata.clone()))
+            .expect("a complete stub bundle resolves");
+        assert!(sidecar.has_language("eng"));
+        assert!(!sidecar.has_language("deu"), "only English is bundled");
+        assert!(
+            !sidecar.has_language("../../eng"),
+            "a traversing tag is refused"
+        );
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_bundle_missing_tessdata_is_unavailable_rather_than_silently_language_less() {
+        let root = std::env::temp_dir().join(format!("ocr-notdata-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let exe = root.join("tesseract.exe");
+        std::fs::write(&exe, b"stub").unwrap();
+
+        let error = Sidecar::resolve(Some(exe.clone()), Some(root.clone()), None)
+            .expect_err("no tessdata directory must refuse");
+        assert_eq!(error.code(), "OCR_UNAVAILABLE");
+
+        let missing = root.join("nope");
+        let error = Sidecar::resolve(Some(exe), Some(root.clone()), Some(missing))
+            .expect_err("a tessdata directory that does not exist must refuse");
+        assert_eq!(error.code(), "OCR_UNAVAILABLE");
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_missing_engine_is_unavailable_and_not_a_failed_page() {
+        let error = Sidecar::resolve(None, None, None).expect_err("no engine must refuse");
+        // The distinction D-C5 exists for: this must never be reported as "the page had no text".
+        assert_eq!(error.code(), "OCR_UNAVAILABLE");
+    }
+}

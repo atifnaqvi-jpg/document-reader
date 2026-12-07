@@ -183,14 +183,14 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1219. It is not headroom: a test that stops being collected fails here.
+          # The floor is 1247. It is not headroom: a test that stops being collected fails here.
           #
           # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raised it to 1218; D17's
           # installer-layout test raises it to 1219, and the
           # number is **derived rather than measured**, because Windows cannot be built on this
           # host. The derivation, from the measured Linux count:
           #
-          #   1237  Linux `--include-ignored`, measured on the P3.4 tree
+          #   1267  Linux `--include-ignored`, measured on the P3.5 tree
           #     -3  compiled out off Linux already: two `cfg(not(windows))` certificate-store
           #         refusals and the `cfg(unix)` poppler render
           #    -19  P3.4's `cfg(unix)` compress tests: 13 in `editor::compress`'s
@@ -198,8 +198,8 @@ jobs:
           #         `row_4` x1). They need a POSIX shell to stand a stub in for qpdf.
           #     +3  P3.4's `cfg(windows)` `row_9_*` rows, which need the real bundled sidecar.
           #   ----
-          #   1219   (1238 - 19 - 3 + 3; D17's installer-layout test is ignored-shaped and runs in
-          #           both, so it moves the Linux total and this floor together)
+          #   1247   (1267 - 19 - 3 + 3; P3.5's 27 tests and its rotation gate are cross-platform, so the
+          #           delta is unchanged from P3.4's; the first Windows run must confirm it)
           #
           # The first Windows run of this branch must confirm it. If it reports anything else, this
           # floor and `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR` both move to the measured
@@ -208,7 +208,7 @@ jobs:
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1219) {
+          if ($passed -lt 1247) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
@@ -317,6 +317,38 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.6.0** — Text from scans.
+
+            Search the pages that have no text in them. A scanned page used to index "successfully"
+            with zero searchable rows and nothing said so; this release reads those pages on your
+            machine and puts the words in the index.
+
+            **Your pages never leave the machine.** Recognition runs on a bundled copy of tesseract,
+            offline, with no account and no network code in the path.
+
+            **A page with its own text layer is never recognised.** The text layer is read first,
+            exactly as before, and recognition runs only when it comes back empty — so a
+            born-digital page costs what it always cost and is never made worse by recognition.
+
+            **A page with nothing on it is reported, not swallowed.** Pages read, pages with no text
+            to recognise, and pages that could not be read are counted and said once per document.
+            The second is a successful answer, and the silence around it is what made an empty
+            search result look like a broken feature.
+
+            **No invisible text layer in this release.** Recognised text goes into the search index
+            only; it is not written back into the PDF, so it cannot be selected or copied on the
+            page yet. Ruled out of 1.6.0 and recorded rather than left to be discovered.
+
+            This release costs about **+36.5 MB, +272 %** on the installer: the engine payload is
+            187,955,916 B across ten files, 36,468,892 B compressed, for an installer of roughly
+            50 MB. Accepted on measurement; the smaller alternative was never built and is not
+            claimed.
+
+            [The release notes](https://github.com/atifnaqvi-jpg/document-reader/blob/${{ github.ref_name }}/docs/RELEASE-NOTES.md)
+            §1.6.0 has the measurements and the licence attribution.
+
+            ---
+
             **DocuPro 1.5.0** — Organize completion, and Compress.
 
             Finish the page surface, and make files smaller. Two halves: insert pages from another

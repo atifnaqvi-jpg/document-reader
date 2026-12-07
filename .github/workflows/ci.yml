@@ -190,11 +190,11 @@ jobs:
           # `the_lea_form_accepts_a_signature_on_its_own_line` renders the fixture twice and
           # compares ink -- both need a real PDFium by construction, and the second also needs the
           # LEA identity document, so both are `#[ignore]`d here and move this pin by two.
-          # 120, not 119: D17 added `tests/installer_layout.rs`, which is `#[ignore]`d here because
-          # a Linux run has no Windows installer to extract. It is not `cfg(windows)`, so it is
-          # collected on every platform and ignored on all of them.
-          if [ "$ignored" -ne 120 ]; then
-            echo "::error::$ignored tests ignored; 120 machine-dependent tests are expected. Add the mark deliberately or fix the test."
+          # 121, not 120: P3.5 added the rotation gate in `tests/ocr_gates.rs`, `#[ignore]`d here because
+          # it rasterises through a real PDFium. Like D17's `tests/installer_layout.rs` it is not
+          # `cfg(windows)`, so it is collected on every platform and ignored unless run explicitly.
+          if [ "$ignored" -ne 121 ]; then
+            echo "::error::$ignored tests ignored; 121 machine-dependent tests are expected. Add the mark deliberately or fix the test."
             exit 1
           fi
           # Measured, not computed: 489 on Linux without PDFium -- 479 before the MSRV
@@ -375,8 +375,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1119 ]; then
-            echo "::error::only $passed tests ran; 1119 is the non-PDFium baseline. A test stopped being collected."
+          if [ "$passed" -lt 1146 ]; then
+            echo "::error::only $passed tests ran; 1146 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -575,11 +575,13 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218, D17 -> 1219.
+          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218, D17 -> 1219, P3.5 -> 1247.
+          # P3.5's +28 is derived, not measured: 27 new cross-platform tests plus the rotation gate
+          # that is `#[ignore]`d on Linux and runs here. No Windows run yet exists for this tree.
           #
           # Derived from the measured Linux count, because Windows cannot be run on this host:
           #
-          #   Linux --include-ignored, measured ............... 1238
+          #   Linux --include-ignored, measured ............... 1267
           #   less the 19 new `cfg(unix)` compress tests ..... -19   (13 in `editor::compress`'s
           #                                                          `with_a_stub_engine` module plus
           #                                                          6 acceptance rows: row_2 x3,
@@ -592,7 +594,7 @@ jobs:
           #   plus the 3 new `cfg(windows)` row_9 tests ...... +3    (real sidecar, so they cannot
           #                                                           run on Linux at all)
           #   ---------------------------------------------------
-          #   expected on Windows ............................ 1219
+          #   expected on Windows ............................ 1247
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived -- 1218 now, one guard later.
@@ -602,7 +604,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1219) {
+          if ($passed -lt 1247) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

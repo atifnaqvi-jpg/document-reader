@@ -13,9 +13,10 @@ use tauri::{AppHandle, Emitter};
 use crate::db::Db;
 use crate::index::{
     mark_failed, mark_progress, needs_indexing as index_needs_indexing, read_status,
-    run_until_current, IndexService, IndexSource, IndexStatus, IndexSummary,
+    run_until_current, IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
 };
 use crate::model::{AppError, Format, LibraryEntry};
+use crate::ocr::OcrEngine;
 use crate::provider::{ReaderProvider, TextProvider};
 use crate::render::RenderService;
 
@@ -84,6 +85,68 @@ pub fn extract_page(
     }
 }
 
+/// Resolution used when OCR renders a page for recognition (D-C2, §3.3).
+///
+/// **Deliberately modest and measured, not guessed.** Recognition accuracy falls off above ~300 DPI
+/// and the cost rises quadratically with scale, so a large page rasterised at viewer scale would
+/// spend seconds per page for no better text. 2.0 is 144 DPI for a 72-DPI unit page, which is
+/// tesseract's documented sweet spot for body text (design §2.3).
+pub const OCR_RENDER_SCALE: f32 = 2.0;
+
+/// Extracts one page for the index, falling back to on-device recognition (P3.5, D-C2).
+///
+/// The order is what makes this cheap and is the whole of D-C2:
+///
+/// 1. the page's own text layer. A born-digital page never touches the engine, so indexing a
+///    normal PDF costs exactly what it did before this phase; and
+/// 2. only when that is empty, recognition. A page with a text layer is never recognised, which
+///    would be slower *and* worse — recognition of rendered text introduces errors the text layer
+///    did not have.
+///
+/// `Some(..)` from recognition is `PageText::Recognized`; `None` is `PageText::ImageOnly`, which is
+/// a successful answer (D-C4) and is counted separately so a scanned document does not index
+/// "successfully" with zero rows and no explanation.
+pub fn extract_page_for_index(
+    render: &RenderService,
+    ocr: Option<&OcrEngine>,
+    entry: &LibraryEntry,
+    content_hash: Option<&str>,
+    page: u32,
+) -> Result<PageText, AppError> {
+    let text = extract_page(render, entry, content_hash, page)?;
+    if !text.trim().is_empty() {
+        return Ok(PageText::Text(text));
+    }
+
+    // No engine configured is the pre-P3.5 behaviour: an empty page indexes as nothing. This is the
+    // one path where "no text" is genuinely all we can say, and it is why the run still works on a
+    // build without the payload.
+    let Some(engine) = ocr else {
+        return Ok(PageText::ImageOnly);
+    };
+    // A configured-but-broken bundle raises here, on the page that actually needed it, rather than
+    // being reported as an empty page (D-C5). `OcrUnavailable` aborts the run inside `index::run`.
+    let ocr = engine.extractor()?;
+    // Only a PDF has a page image to recognise. A text format that extracted nothing is empty.
+    if entry.meta.format != Format::Pdf {
+        return Ok(PageText::ImageOnly);
+    }
+
+    // Rendering for recognition uses the provider directly rather than `RenderService::render`, for
+    // two reasons that both matter: the render must not be served from the viewer's cache (a
+    // viewer-scaled raster is the wrong resolution and may be the annotation-suppressed variant),
+    // and the returned bytes are raw PNG rather than the base64 `RenderedPage` the IPC layer wants.
+    let raster = crate::provider::PdfProvider::render_page_at(
+        Path::new(&entry.path),
+        page,
+        OCR_RENDER_SCALE,
+    )?;
+    match ocr.recognize_text(&raster.bytes)? {
+        Some(text) => Ok(PageText::Recognized(text)),
+        None => Ok(PageText::ImageOnly),
+    }
+}
+
 /// Loads a document's library row for extraction. Returns `None` if it vanished.
 fn load_entry(db: &Db, doc_id: &str) -> Result<Option<LibraryEntry>, AppError> {
     db.with(|connection| crate::db::documents::get(connection, doc_id))
@@ -97,6 +160,23 @@ pub fn index_document(
     app: Option<&AppHandle>,
     db: &Db,
     render: &Arc<RenderService>,
+    service: &IndexService,
+    doc_id: &str,
+) -> Result<IndexSummary, AppError> {
+    index_document_with_ocr(app, db, render, None, service, doc_id)
+}
+
+/// [`index_document`] with on-device recognition available for pages with no text layer (P3.5).
+///
+/// `ocr` is `Option` rather than required because the engine is a bundled payload: a build or a
+/// development checkout without it must still index born-digital documents exactly as before, and
+/// the D-C5 error is what tells the user a scanned page needed an engine that is missing — rather
+/// than the feature silently doing nothing.
+pub fn index_document_with_ocr(
+    app: Option<&AppHandle>,
+    db: &Db,
+    render: &Arc<RenderService>,
+    ocr: Option<&OcrEngine>,
     service: &IndexService,
     doc_id: &str,
 ) -> Result<IndexSummary, AppError> {
@@ -114,7 +194,7 @@ pub fn index_document(
                 .ok_or_else(|| AppError::FileNotFound(doc_id.to_string()))?;
             let hash =
                 db.with(|connection| crate::db::documents::content_hash(connection, doc_id))?;
-            extract_page(&render_for_resolve, &entry, hash.as_deref(), page)
+            extract_page_for_index(&render_for_resolve, ocr, &entry, hash.as_deref(), page)
         },
         |progress| {
             // The status key is what survives a pane remount, so it is written for every

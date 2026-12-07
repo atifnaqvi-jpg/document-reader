@@ -1,0 +1,539 @@
+//! P3.5 / D-C8: the bundled recognition payload, its record, and the bundle declaration.
+//!
+//! Modelled on `tests/qpdf_bundle.rs`, because that file already learned this lesson: the record is
+//! a markdown table, so a `contains` check would be satisfied by a stray mention. Every hash here is
+//! extracted per row and compared against a fresh SHA-256 of the file on disk.
+//!
+//! **Three states, kept distinct.** The payload is fetched rather than vendored
+//! (`scripts/fetch-tesseract.ps1`), so a fresh checkout has no files. Collapsing "absent" into "pass"
+//! is the silent skip the charter bans:
+//!
+//! * **absent** — the record must still be present, complete and self-consistent; the test says the
+//!   bytes were not verified. It does not claim they were.
+//! * **present and recorded** — every file hashes to its recorded value: verified.
+//! * **present but unrecorded, or recorded but disagreeing** — **failure**. This is the state that
+//!   matters: bytes changed and the record did not.
+//!
+//! The bundle *declaration* is guarded unconditionally, because `tauri.conf.json` is committed and a
+//! wrong declaration ships a broken installer even when no payload is present here.
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+fn src_tauri() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn ocr_dir() -> PathBuf {
+    src_tauri().join("resources/ocr")
+}
+
+fn record() -> String {
+    let path = ocr_dir().join("PROVENANCE.md");
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
+/// The ten files recognition needs, with the bytes measured from the pinned installer.
+///
+/// Named here as well as in the record because this is the list the *code* depends on. A file that
+/// appears on disk but not in this list, or the reverse, is a drift the record alone would not catch.
+const PAYLOAD: &[(&str, u64)] = &[
+    ("tesseract.exe", 1_401_776),
+    ("libtesseract-5.dll", 111_242_096),
+    ("liblept-5.dll", 12_166_848),
+    ("libstdc++-6.dll", 26_283_190),
+    ("libgcc_s_seh-1.dll", 609_852),
+    ("libwinpthread-1.dll", 376_596),
+    ("icudt64.dll", 27_547_648),
+    ("icuin64.dll", 2_583_059),
+    ("icuuc64.dll", 1_631_763),
+    ("tessdata/eng.traineddata", 4_113_088),
+];
+
+/// Every `| \`file\` | bytes | licence |` row in the record's payload table.
+fn recorded_payload(record: &str) -> BTreeMap<String, u64> {
+    let mut rows = BTreeMap::new();
+    for line in record.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') {
+            continue;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if cells.len() < 2 {
+            continue;
+        }
+        let Some(name) = cells[0].strip_prefix('`').and_then(|c| c.strip_suffix('`')) else {
+            continue;
+        };
+        // Only rows whose second cell is a plain number: the header, the separator and any prose
+        // row fail this and fall out.
+        let Ok(bytes) = cells[1].replace(',', "").parse::<u64>() else {
+            continue;
+        };
+        rows.insert(name.to_string(), bytes);
+    }
+    rows
+}
+
+/// Every `| \`file\` | \`hash\` |` row in the record's `## Hashes` table.
+///
+/// The table is identified by the heading above it rather than by position, so a row cannot migrate
+/// between tables unnoticed.
+fn recorded_hashes(record: &str) -> BTreeMap<String, String> {
+    let mut hashes = BTreeMap::new();
+    let mut in_hash_table = false;
+    for line in record.lines() {
+        if line.trim_start().starts_with("## Hashes") {
+            in_hash_table = true;
+            continue;
+        }
+        if in_hash_table && line.trim_start().starts_with("## ") {
+            in_hash_table = false;
+        }
+        if !in_hash_table {
+            continue;
+        }
+        let cells: Vec<&str> = line
+            .trim()
+            .trim_matches('|')
+            .split('|')
+            .map(str::trim)
+            .collect();
+        if cells.len() < 2 {
+            continue;
+        }
+        let Some(name) = cells[0].strip_prefix('`').and_then(|c| c.strip_suffix('`')) else {
+            continue;
+        };
+        let value = cells[1].trim_matches('`');
+        // The separator row `|---|---|` has no backticks, so it falls out here rather than as an
+        // empty hash that would then compare unequal to every real one.
+        if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) {
+            hashes.insert(name.to_string(), value.to_string());
+        }
+    }
+    hashes
+}
+
+fn base_config() -> Value {
+    let path = src_tauri().join("tauri.conf.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    serde_json::from_str(&text).expect("tauri.conf.json is not valid JSON")
+}
+
+#[test]
+fn the_record_names_exactly_the_files_the_build_ships() {
+    let recorded = recorded_payload(&record());
+    let expected: BTreeMap<String, u64> =
+        PAYLOAD.iter().map(|(n, s)| (n.to_string(), *s)).collect();
+
+    let missing: Vec<&String> = expected
+        .keys()
+        .filter(|k| !recorded.contains_key(*k))
+        .collect();
+    let extra: Vec<&String> = recorded
+        .keys()
+        .filter(|k| !expected.contains_key(*k))
+        .collect();
+
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "the record and the build disagree about which files are shipped. Missing from the \
+         record: {missing:?}. Recorded but not shipped (or renamed): {extra:?}. A record that \
+         drifts from the payload is worse than none, because it reads as verified."
+    );
+
+    for (name, expected_bytes) in &expected {
+        let recorded_bytes = recorded[name];
+        assert_eq!(
+            *expected_bytes, recorded_bytes,
+            "{name}: the record says {recorded_bytes} bytes, the measured payload is \
+             {expected_bytes}. A size edited to match a different build is how a substituted \
+             binary would get through."
+        );
+    }
+}
+
+#[test]
+fn the_recorded_total_is_the_sum_of_its_rows() {
+    let rows = recorded_payload(&record());
+    let sum: u64 = rows.values().sum();
+    assert_eq!(
+        sum, 187_955_916,
+        "the ten files must total 187,955,916 B, the figure the release notes and the design both \
+         quote. Summed from the record: {sum}."
+    );
+}
+
+#[test]
+fn the_record_names_every_licence_family_the_payload_carries() {
+    let text = record().to_lowercase();
+
+    // Four families, not one. Tesseract is Apache-2.0, Leptonica BSD-2, ICU Unicode, and the MinGW
+    // runtime is GPL-3.0 *with the GCC runtime exception* — stating that one without the exception
+    // would be actively misleading, because the exception is what makes shipping it alongside a
+    // proprietary product permissible at all.
+    for (family, why) in [
+        ("apache-2.0", "tesseract and its language data"),
+        ("bsd-2-clause", "Leptonica"),
+        ("unicode", "ICU"),
+        ("gpl-3.0 with gcc runtime exception", "the MinGW runtime"),
+    ] {
+        assert!(
+            text.contains(family),
+            "the record does not name {family} ({why}). Every family in the payload has to be \
+             stated: a licence notice that covers three of four components is a notice the user \
+             cannot rely on."
+        );
+    }
+
+    assert!(
+        !text.contains("gpl-3.0 only") && !text.contains("gpl v3 only"),
+        "the record must not describe the MinGW runtime as plain GPL. It ships under GPL-3.0 WITH \
+         the GCC runtime exception, and the exception is the only reason a binary built with that \
+         toolchain can be distributed next to this product."
+    );
+}
+
+#[test]
+fn the_record_has_a_hash_row_for_every_file_it_ships() {
+    let text = record();
+    let payload = recorded_payload(&text);
+    let hashes = recorded_hashes(&text);
+
+    let unhashed: Vec<&String> = payload
+        .keys()
+        .filter(|name| !hashes.contains_key(*name))
+        .collect();
+
+    assert!(
+        unhashed.is_empty(),
+        "these files are in the payload table but have no SHA-256: {unhashed:?}. A size alone \
+         catches a truncated download; it does not catch a substituted binary, and pinning a \
+         version is only meaningful if the bytes are the bytes."
+    );
+
+    let extra: Vec<&String> = hashes
+        .keys()
+        .filter(|name| !payload.contains_key(*name))
+        .collect();
+    assert!(
+        extra.is_empty(),
+        "these files have a hash row but are not in the payload table: {extra:?}. A hash for a \
+         file the build does not ship reads as verification of something nobody checked."
+    );
+}
+
+/// The payload is either absent, or present and verified. Never "present and hoped for".
+#[test]
+fn the_payload_is_either_absent_or_verified() {
+    let hashes = recorded_hashes(&record());
+    assert!(
+        !hashes.is_empty(),
+        "the record has no hash rows to verify against"
+    );
+
+    let present: Vec<&str> = PAYLOAD
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| ocr_dir().join(name).is_file())
+        .collect();
+
+    if present.is_empty() {
+        // Absent is a legitimate state in a fresh checkout, and this branch says so rather than
+        // passing silently. The declaration and the record are still checked by the other tests.
+        println!(
+            "ocr: payload absent ({} files fetched on Windows by scripts/fetch-tesseract.ps1); \
+             record verified structurally only, NOT against bytes",
+            PAYLOAD.len()
+        );
+        return;
+    }
+
+    let mut mismatched = Vec::new();
+    for name in &present {
+        let bytes = std::fs::read(ocr_dir().join(name))
+            .unwrap_or_else(|error| panic!("cannot read {name}: {error}"));
+        let actual = sha256_hex(&bytes);
+        let expected = hashes
+            .get(*name)
+            .unwrap_or_else(|| panic!("{name} is on disk but has no recorded hash"));
+        if &actual != expected {
+            mismatched.push(format!("{name}: recorded {expected}, actual {actual}"));
+        }
+    }
+
+    assert!(
+        mismatched.is_empty(),
+        "the payload on disk does not match the record:\n  {}\n\
+         This is the state that matters: the bytes changed and the record did not. Either restore \
+         the pinned files or update the record deliberately, with the release notes.",
+        mismatched.join("\n  ")
+    );
+
+    let absent: Vec<&str> = PAYLOAD
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !ocr_dir().join(name).is_file())
+        .collect();
+    assert!(
+        absent.is_empty(),
+        "a partial payload is worse than none: the build would link a launcher whose DLLs are \
+         half present, and the failure would appear at runtime rather than here. Missing: \
+         {absent:?}"
+    );
+}
+
+/// The bundle must declare the executable and its data, and must not use `externalBin`.
+///
+/// `externalBin` appends `-{target_triple}.exe` to the declared path and derives the installed name
+/// by stripping only the triple. That is how 1.5.0 shipped an installer containing `qpdf.exe.exe`
+/// and a feature that could not find its own engine. Resources copy the path as written, so
+/// `tesseract.exe` lands as `tesseract.exe` — which is exactly what `engine_for_app` looks for.
+#[test]
+fn the_bundle_declares_the_payload_as_resources_not_a_sidecar() {
+    let config = base_config();
+    let resources = config["bundle"]["resources"]
+        .as_object()
+        .expect("bundle.resources must exist; the payload has to be declared somewhere");
+
+    let declared: Vec<&String> = resources.keys().collect();
+
+    assert!(
+        declared.iter().any(|key| key.contains("resources/ocr/")),
+        "bundle.resources declares nothing under resources/ocr/, so the payload would not be \
+         bundled at all. Declared: {declared:?}"
+    );
+    assert!(
+        declared.iter().any(|key| key.contains("tessdata")),
+        "bundle.resources does not declare the language data. `*` does not recurse, so \
+         `resources/ocr/*.dll` does not reach `resources/ocr/tessdata/eng.traineddata` — the \
+         payload would install without the data and fail at the first recognition."
+    );
+
+    if let Some(binaries) = config["bundle"]["externalBin"].as_array() {
+        let names: Vec<&str> = binaries.iter().filter_map(|v| v.as_str()).collect();
+        assert!(
+            !names.iter().any(|name| name.contains("tesseract")),
+            "tesseract must not be declared as an `externalBin`: the triple-suffixing rule renames \
+             the installed file and the runtime lookup then fails. Declared: {names:?}"
+        );
+    }
+}
+
+/// What the resolver looks for must be what the bundler installs.
+///
+/// This is the cross-file check that the 1.5.0 defect lacked: the layout guard passed, the fetch
+/// script passed, and the runtime still looked for a name nothing installed. `engine_for_app`
+/// resolves `ocr/tesseract.exe` beside the resource directory, so that is the mapping that has to
+/// exist.
+#[test]
+fn the_resource_mapping_installs_the_executable_where_the_resolver_looks() {
+    let config = base_config();
+    let resources = config["bundle"]["resources"]
+        .as_object()
+        .expect("bundle.resources must exist");
+
+    let mapping = resources
+        .iter()
+        .find(|(key, _)| key.contains("resources/ocr/") && key.ends_with("*.exe"))
+        .map(|(_, value)| value.as_str().unwrap_or_default())
+        .expect("bundle.resources must map the executable");
+
+    assert_eq!(
+        mapping, "ocr/",
+        "the executable must install into `ocr/`, because `engine_for_app` resolves \
+         `<resource_dir>/ocr/tesseract.exe`. It is mapped to {mapping:?} instead."
+    );
+}
+
+/// The fetch script's hash table must be the record's hash table.
+///
+/// Two copies of a hash is two places to drift. This holds them together so editing one fails here
+/// rather than producing a build that verifies against a table nobody ships.
+#[test]
+fn the_fetch_script_agrees_with_the_record() {
+    let script_path = src_tauri().join("../scripts/fetch-tesseract.ps1");
+    let script = std::fs::read_to_string(&script_path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", script_path.display()));
+    let record = record();
+    let hashes = recorded_hashes(&record);
+
+    for (name, hash) in &hashes {
+        assert!(
+            script.contains(hash),
+            "scripts/fetch-tesseract.ps1 does not contain the recorded hash for {name}. The \
+             script verifies before writing, so a stale script installs bytes the record then \
+             rejects — or, worse, a script with the right hash and the wrong record passes here \
+             and ships."
+        );
+        // The script writes the bare name for payload files, so the row must name it too.
+        let bare = name.rsplit('/').next().unwrap_or(name);
+        assert!(
+            script.contains(bare),
+            "scripts/fetch-tesseract.ps1 never mentions {bare}"
+        );
+    }
+}
+
+/// A size floor is not verification, so the script must not claim it is.
+#[test]
+fn the_fetch_script_verifies_hashes_and_does_not_silently_run_the_installer() {
+    let script_path = src_tauri().join("../scripts/fetch-tesseract.ps1");
+    let script = std::fs::read_to_string(&script_path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", script_path.display()));
+
+    assert!(
+        script.contains("SHA256") || script.contains("Sha256"),
+        "the fetch script must compute a SHA-256. Without it the payload is whatever the network \
+         handed over."
+    );
+    assert!(
+        script.contains("throw"),
+        "the fetch script has no failure path. A script that cannot fail is one that reports \
+         success for a hash mismatch."
+    );
+
+    // The installer is NSIS and is not extractable without executing it. A build script that runs a
+    // downloaded 53 MB third-party installer as part of `cargo` is not something to add quietly.
+    for forbidden in ["Start-Process", "Invoke-Expression", "iex ", "& $Tarball"] {
+        assert!(
+            !script.contains(forbidden),
+            "the fetch script must not execute the downloaded installer (`{forbidden}` found). \
+             Extraction goes through -SourceDir so the bytes are verified before anything runs."
+        );
+    }
+}
+
+/// The record has to survive being parsed: a table row with the wrong shape silently drops a file.
+#[test]
+fn every_payload_row_in_the_record_parses_as_a_file_name_and_a_size() {
+    let text = record();
+    let rows = recorded_payload(&text);
+    assert_eq!(
+        rows.len(),
+        PAYLOAD.len(),
+        "the record's payload table parsed {} rows but the build ships {}. A row with an extra \
+         column, or a name without backticks, is skipped by the parser and therefore unverified.",
+        rows.len(),
+        PAYLOAD.len()
+    );
+    for (name, _) in PAYLOAD {
+        assert!(
+            !Path::new(name).is_absolute(),
+            "{name} must be a relative path inside resources/ocr"
+        );
+    }
+}
+
+/// A page's stored `/Rotate` is applied when recognition rasterises it.
+///
+/// The release notes make this claim in the section a user reads, so it is measured here rather
+/// than inferred from the renderer's defaults. It matters because recognition works on a raster:
+/// a scan stored with `/Rotate 90` and rasterised unrotated is fed to tesseract sideways, and a
+/// page recogniser given sideways text either returns nothing or returns confident nonsense. The
+/// user-visible symptom would be "OCR does not work on my scanned documents" for a whole class of
+/// scanners, with no error to point at.
+///
+/// Measured on the real path (`PdfProvider::render_page_at`, the call `extract_page_for_index`
+/// makes), not on a reimplementation of it: 612x792 stays 612x792 at `/Rotate 0` and becomes
+/// 792x612 at `/Rotate 90`. Asserting the transposition is stronger than asserting "no error" —
+/// a renderer that ignored `/Rotate` would succeed and still be wrong.
+///
+/// What this does **not** prove: that tesseract reads a rotated page better than an upright one,
+/// which would need a real scanned fixture and an accuracy measurement. It proves the raster handed
+/// to the engine is upright, which is the property this tree controls. Mutation: adding a spurious
+/// `Degrees90` correction is CAUGHT; asking pdfium-render for `PdfPageRenderRotation::None` is not,
+/// because that setting means "apply no *extra* rotation" — PDFium still applies the page's own
+/// `/Rotate`, and a test cannot distinguish those two states. Recorded so the gap is not mistaken
+/// for coverage.
+#[test]
+#[ignore = "requires a real PDFium library; `cargo test -- --include-ignored` after fetching it"]
+fn a_stored_rotation_is_applied_before_recognition_rasterises_the_page() {
+    use document_reader_lib::model::AppError;
+    use document_reader_lib::provider::PdfProvider;
+
+    fn page_with_rotation(rotate: i64) -> Vec<u8> {
+        use lopdf::dictionary;
+        let mut document = lopdf::Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let content_id = document.add_object(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            Vec::<u8>::new(),
+        ));
+        let mut page = dictionary! {
+            "Type" => "Page",
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Contents" => content_id,
+            "Resources" => dictionary! {},
+        };
+        if rotate != 0 {
+            page.set("Rotate", rotate);
+        }
+        let page_id = document.add_object(page);
+        document.objects.insert(
+            pages_id,
+            lopdf::Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        document.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    let dir = std::env::temp_dir().join(format!("ocr-rotation-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let render = |rotate: i64| -> Result<(u32, u32), String> {
+        let path = dir.join(format!("rot{rotate}.pdf"));
+        std::fs::write(&path, page_with_rotation(rotate)).map_err(|e| e.to_string())?;
+        match PdfProvider::render_page_at(&path, 0, 1.0) {
+            Ok(page) => Ok((page.width, page.height)),
+            Err(AppError::PdfiumUnavailable(error)) => Err(format!("PDFIUM_UNAVAILABLE: {error}")),
+            Err(other) => Err(format!("render failed: {other}")),
+        }
+    };
+
+    let upright = match render(0) {
+        Ok(size) => size,
+        // Ignored rather than skipped when the engine is absent, so a plain `cargo test` does not
+        // fail; but under `--include-ignored` an unavailable engine is a failure, not a pass.
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(
+        upright,
+        (612, 792),
+        "the control page must render at its MediaBox size"
+    );
+
+    let turned = match render(90) {
+        Ok(size) => size,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(
+        turned,
+        (792, 612),
+        "a /Rotate 90 page must rasterise with its axes swapped, so recognition is fed upright \
+         text. Got {turned:?}, which is the unrotated size — the rotation was ignored."
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

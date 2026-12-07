@@ -16,6 +16,7 @@ use crate::model::{
     Annotation, AnnotationKind, AnnotationStatus, AppError, Bookmark, DocumentMeta, Format,
     LibraryEntry, RedactionKind, RedactionMark, RenderedPage, SearchHit,
 };
+use crate::ocr::OcrEngine;
 use crate::provider::ReaderProvider;
 use crate::render::RenderService;
 
@@ -117,6 +118,7 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
         let db = app.state::<Db>();
         let render = app.state::<Arc<RenderService>>();
         let index_service = app.state::<Arc<IndexService>>();
+        let ocr = app.state::<Arc<OcrEngine>>();
 
         // Format is decided by the file itself, so a `.docx` never reaches the indexer.
         let Ok(Some(entry)) = db.with(|connection| crate::db::documents::get(connection, &doc_id))
@@ -131,8 +133,14 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
             return;
         }
 
-        let _ =
-            crate::index::app::index_document(Some(&app), &db, &render, &index_service, &doc_id);
+        let _ = crate::index::app::index_document_with_ocr(
+            Some(&app),
+            &db,
+            &render,
+            Some(&ocr),
+            &index_service,
+            &doc_id,
+        );
     });
 }
 
@@ -280,7 +288,15 @@ pub async fn index_document(
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let db = app.state::<Db>();
-        crate::index::app::index_document(Some(&app), &db, &render, &index_service, &document_id)
+        let ocr = app.state::<std::sync::Arc<OcrEngine>>();
+        crate::index::app::index_document_with_ocr(
+            Some(&app),
+            &db,
+            &render,
+            Some(&ocr),
+            &index_service,
+            &document_id,
+        )
     })
     .await
     .map_err(|e| AppError::Other(format!("index task failed: {e}")))?
@@ -1773,6 +1789,7 @@ fn spawn_import_and_index(app: &AppHandle, path: String) {
         let db = app.state::<Db>();
         let render = app.state::<Arc<RenderService>>();
         let index_service = app.state::<Arc<IndexService>>();
+        let ocr = app.state::<Arc<OcrEngine>>();
 
         let Ok(entry) = db.with(|connection| {
             let entry = crate::library::open_and_import(connection, Path::new(&path), now())?;
@@ -1791,10 +1808,11 @@ fn spawn_import_and_index(app: &AppHandle, path: String) {
 
         if crate::index::app::indexable(&entry) {
             index_service.invalidate(&entry.meta.id);
-            let _ = crate::index::app::index_document(
+            let _ = crate::index::app::index_document_with_ocr(
                 Some(&app),
                 &db,
                 &render,
+                Some(&ocr),
                 &index_service,
                 &entry.meta.id,
             );
