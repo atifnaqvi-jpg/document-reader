@@ -47,10 +47,7 @@
     "resources": {
       "resources/fonts/*.ttf": "fonts/",
       "resources/fonts/LICENSE-Liberation.txt": "fonts/LICENSE-Liberation.txt",
-      "resources/fonts/FONT-RECORD.md": "fonts/FONT-RECORD.md",
-      "resources/ocr/*.exe": "ocr/",
-      "resources/ocr/*.dll": "ocr/",
-      "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/"
+      "resources/fonts/FONT-RECORD.md": "fonts/FONT-RECORD.md"
     }
   }
 }

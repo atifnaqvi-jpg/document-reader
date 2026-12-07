@@ -40,22 +40,43 @@
   stated with the exception -- "GPL" alone is misleading. See `src-tauri/resources/ocr/PROVENANCE.md`.
 
 .PARAMETER Tarball
-  The UB-Mannheim installer this payload came from. Recorded for provenance; it is not downloaded by
-  this script (see the note on -SourceDir).
+  The UB-Mannheim installer this payload came from. Downloaded and extracted with 7-Zip; it is
+  **never executed**. See the note on extraction below.
 
 .PARAMETER SourceDir
   A directory already containing the ten files, for an offline build. Nothing is downloaded and the
   same hash verification still runs -- there is no path that skips it.
+
+.PARAMETER SkipDownload
+  Extract from a cached installer in `$env:TEMP` instead of downloading it again.
+
+.NOTES
+  **Extraction does not execute the installer.** An earlier version of this script refused to fetch
+  at all, on the stated premise that "the installer is an NSIS package whose payload cannot be
+  extracted without running it". That premise was measured and is **false**: `7z x` on the pinned
+  installer yields `tesseract.exe`, the DLLs and `tessdata/eng.traineddata`, and all ten files hash
+  to the values recorded below. So the payload can be fetched on a build machine without ever
+  running a 53 MB third-party binary, which is what CI needs -- the earlier design left both
+  workflows with no payload and the bundler failed the build script before a single test ran.
+
+  The installer itself is verified by SHA-256 before extraction. Its hash is pinned below.
 #>
 
 [CmdletBinding()]
 param(
     [string]$Tarball = "tesseract-ocr-w64-setup-v5.3.0.20221214.exe",
     [string]$SourceDir = "",
-    [string]$DestDir = ""
+    [string]$DestDir = "",
+    [switch]$SkipDownload
 )
 
 $ErrorActionPreference = "Stop"
+
+# The installer, pinned. Verified before it is opened, because a substituted archive is exactly the
+# threat a per-file hash check would otherwise catch only after extraction had already run.
+$installerUrl = "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-v5.3.0.20221214.exe"
+$installerSha256 = "175a326853f87474132c284072a821dd819c63b707b01879b309f80bd6c0ab1e"
+$installerSize = 53398368
 
 # Size and SHA-256 of every file this build needs, measured from the pinned installer.
 # `tests/ocr_gates.rs` reads this same table, so a hash added here is a hash the gate checks.
@@ -104,13 +125,68 @@ function Get-VerifiedBytes {
 }
 
 if ([string]::IsNullOrWhiteSpace($SourceDir)) {
-    # The installer is an NSIS package whose payload cannot be extracted without running it, and this
-    # script will not silently execute a 53 MB third-party installer. Install it once, then verify.
-    throw "No -SourceDir given. Run $Tarball on a Windows machine, then pass -SourceDir '<install dir>' to verify and copy the ten files."
+    # Fetch the installer and extract it with 7-Zip. Executing it is what this script must not do, and
+    # 7-Zip makes that unnecessary -- measured, see the .NOTES block.
+    $installer = Join-Path $env:TEMP $Tarball
+    if ($SkipDownload -and (Test-Path $installer)) {
+        Write-Host "Using cached $installer"
+    }
+    else {
+        Write-Host "Downloading $Tarball ..."
+        # Disable the progress bar: in CI it turns every chunk into a console write and can multiply
+        # the download time by an order of magnitude.
+        $previous = $ProgressPreference
+        $ProgressPreference = "SilentlyContinue"
+        try {
+            Invoke-WebRequest -Uri $installerUrl -OutFile $installer -UseBasicParsing
+        }
+        finally {
+            $ProgressPreference = $previous
+        }
+    }
+
+    $installerBytes = [System.IO.File]::ReadAllBytes($installer)
+    if ($installerBytes.Length -ne $installerSize) {
+        throw ("installer: expected $installerSize bytes, got $($installerBytes.Length). " +
+            "A partial download or an error page saved as .exe would otherwise extract to nothing.")
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $installerActual = ($sha.ComputeHash($installerBytes) | ForEach-Object { $_.ToString("x2") }) -join ""
+    }
+    finally {
+        $sha.Dispose()
+    }
+    if ($installerActual -ne $installerSha256) {
+        throw "installer: SHA-256 mismatch. expected $installerSha256, got $installerActual"
+    }
+
+    # PATH first, then the location GitHub's windows-latest image installs to. Checked rather than
+    # assumed: a missing 7-Zip must say so, not fail later as an extraction error.
+    $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+    if (-not $sevenZip) {
+        $candidate = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+        if (Test-Path $candidate) { $sevenZip = $candidate }
+    }
+    if (-not $sevenZip) {
+        throw ("7z was not found on PATH or in Program Files. The payload is extracted, never " +
+            "executed, so 7-Zip is required; GitHub's windows-latest image ships it.")
+    }
+    $extractRoot = Join-Path $env:TEMP "tesseract-extract"
+    if (Test-Path $extractRoot) { Remove-Item -Recurse -Force $extractRoot }
+    New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
+    Write-Host "Extracting with 7-Zip (the installer is not run) ..."
+    & $sevenZip x -y "-o$extractRoot" $installer | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "7z exited $LASTEXITCODE while extracting $installer"
+    }
+    $SourceDir = $extractRoot
 }
 
 Write-Host "Verifying $($files.Count) files from $SourceDir..."
 foreach ($file in $files) {
+    # 7-Zip lays the archive out at the root, but an installation directory is passed as-is, and the
+    # two differ: `tessdata\eng.traineddata` is one path. Both flatten the same way here.
     $bytes = Get-VerifiedBytes -Path (Join-Path $SourceDir $file.Name) -Expect $file
     $target = Join-Path $DestDir $file.Name
     $targetDir = Split-Path -Parent $target

@@ -375,8 +375,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1146 ]; then
-            echo "::error::only $passed tests ran; 1146 is the non-PDFium baseline. A test stopped being collected."
+          if [ "$passed" -lt 1148 ]; then
+            echo "::error::only $passed tests ran; 1148 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -438,6 +438,16 @@ jobs:
       - name: Fetch qpdf
         shell: pwsh
         run: ./scripts/fetch-qpdf.ps1
+
+      # Same ordering again, and this one was missing for a whole phase. `tauri.windows.conf.json`
+      # declares `resources/ocr/*.exe`, `*.dll` and `tessdata/*.traineddata`; tauri-build resolves
+      # them during the build script, so a fresh checkout with no payload dies there:
+      # "glob pattern resources/ocr/*.dll path not found or didn't match any files."
+      # The download is 53 MB and is *extracted*, never executed; all ten files are then checked
+      # against recorded hashes. Cache the installer so a re-run does not fetch it twice.
+      - name: Fetch the recognition payload
+        shell: pwsh
+        run: ./scripts/fetch-tesseract.ps1
 
       # Compile-only: validates the v1 target without code signing or packaging.
       - name: cargo check
@@ -575,13 +585,13 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218, D17 -> 1219, P3.5 -> 1247.
+          # Was 1168 (dispatch 46097010978 at c23f47d). P3.4 -> 1218, D17 -> 1219, P3.5 -> 1249.
           # P3.5's +28 is derived, not measured: 27 new cross-platform tests plus the rotation gate
           # that is `#[ignore]`d on Linux and runs here. No Windows run yet exists for this tree.
           #
           # Derived from the measured Linux count, because Windows cannot be run on this host:
           #
-          #   Linux --include-ignored, measured ............... 1267
+          #   Linux --include-ignored, measured ............... 1269
           #   less the 19 new `cfg(unix)` compress tests ..... -19   (13 in `editor::compress`'s
           #                                                          `with_a_stub_engine` module plus
           #                                                          6 acceptance rows: row_2 x3,
@@ -594,7 +604,7 @@ jobs:
           #   plus the 3 new `cfg(windows)` row_9 tests ...... +3    (real sidecar, so they cannot
           #                                                           run on Linux at all)
           #   ---------------------------------------------------
-          #   expected on Windows ............................ 1247
+          #   expected on Windows ............................ 1249
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived -- 1218 now, one guard later.
@@ -604,7 +614,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1247) {
+          if ($passed -lt 1249) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

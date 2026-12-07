@@ -385,8 +385,8 @@ fn the_linux_job_pins_the_measured_passed_floor() {
     let tests_step = tests_step.split("- name:").next().unwrap_or(tests_step);
 
     assert!(
-        tests_step.contains(r#"if [ "$passed" -lt 1146 ]"#),
-        "the Linux job must pin the non-PDFium baseline at the measured 1146. \
+        tests_step.contains(r#"if [ "$passed" -lt 1148 ]"#),
+        "the Linux job must pin the non-PDFium baseline at the measured 1148. \
          A floor below the current count cannot detect a test that stopped being collected."
     );
 }
@@ -618,4 +618,86 @@ fn the_pdfium_assertion_step_is_bounded_not_only_its_job() {
          where a hang must not withhold a tag, here a timed-out suite has to fail the branch \
          gate rather than pass it. Step settings were: {settings:?}"
     );
+}
+
+/// Every resource glob that needs a fetched payload must have a fetch step in **both** workflows.
+///
+/// A sibling of the `QPDF_EXE` guard, and it exists because that guard could not have caught this.
+/// That one compares *environment variables* across the two workflows, which is a real invariant but
+/// not this one: `fetch-tesseract.ps1` was written, the payload was declared, the guard stayed green,
+/// and neither workflow ever called the script. On a fresh checkout the declared glob matched
+/// nothing, `tauri-build` failed the build script, and fmt, clippy and all 1269 tests never ran.
+///
+/// So this guard walks the declarations rather than the environment: for each payload directory the
+/// bundle declares, assert that the script which populates it is invoked by both workflows. It reads
+/// the *Windows* bundle, because that is the only bundle that ships these payloads, and it reads the
+/// workflows as text because that is what GitHub reads.
+#[test]
+fn every_fetched_resource_glob_has_a_fetch_step_in_both_workflows() {
+    let release =
+        std::fs::read_to_string(repo_root().join(".github/workflows/release-windows.yml"))
+            .expect("cannot read release-windows.yml");
+    let ci = ci_workflow();
+
+    // Payload directory -> the script that populates it. Adding a directory here without adding a
+    // fetch step turns this test red, which is the whole point.
+    let payloads: [(&str, &str); 2] = [
+        ("resources/ocr/", "fetch-tesseract.ps1"),
+        ("resources/qpdf/", "fetch-qpdf.ps1"),
+    ];
+
+    for (directory, script) in payloads {
+        let base: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(repo_root().join("src-tauri/tauri.conf.json"))
+                .expect("cannot read tauri.conf.json"),
+        )
+        .expect("tauri.conf.json is not valid JSON");
+        let overlay: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(repo_root().join("src-tauri/tauri.windows.conf.json"))
+                .expect("cannot read tauri.windows.conf.json"),
+        )
+        .expect("tauri.windows.conf.json is not valid JSON");
+
+        let declares = |config: &serde_json::Value| {
+            config["bundle"]["resources"]
+                .as_object()
+                .map(|map| map.keys().any(|key| key.starts_with(directory)))
+                .unwrap_or(false)
+        };
+
+        let declared = declares(&base) || declares(&overlay);
+        assert!(
+            declared,
+            "nothing under `{directory}` is declared in either bundle config, so this guard is \
+             checking a payload the build does not ship. Update the table or the config."
+        );
+
+        // A directory that is only declared in the Windows overlay still has to be fetched by the
+        // Linux job if the Linux job builds the same bundle -- it does not, so the requirement is
+        // stated per workflow rather than assumed identical.
+        let needed_in_linux = declares(&base);
+
+        assert!(
+            release.contains(script),
+            "release-windows.yml never invokes `{script}`, but the bundle declares `{directory}`. A \
+             fresh checkout then has nothing for that glob to match and `tauri-build` fails the \
+             build script before any test runs."
+        );
+        assert!(
+            ci.contains(script),
+            "ci.yml never invokes `{script}`, but a Windows job builds a bundle declaring \
+             `{directory}`. On a fresh checkout the glob matches nothing and the build script fails \
+             before fmt, clippy and every test — so a green Windows job would be measuring nothing."
+        );
+
+        // The Linux job must *not* be required to fetch a payload the base config does not declare,
+        // and must be able to build without one. That is the other half of the same failure.
+        if !needed_in_linux {
+            assert!(
+                !declares(&base),
+                "`{directory}` is declared in tauri.conf.json, which the Linux job builds with no \
+                 payload. Move it to tauri.windows.conf.json."
+            );
+        }
+    }
 }

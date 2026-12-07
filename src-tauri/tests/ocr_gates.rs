@@ -131,6 +131,45 @@ fn base_config() -> Value {
     serde_json::from_str(&text).expect("tauri.conf.json is not valid JSON")
 }
 
+/// The bundle a **Windows build** actually produces: the base config with
+/// `tauri.windows.conf.json` overlaid, exactly as Tauri merges them.
+///
+/// This distinction is not pedantry. The recognition payload is Windows-only, like `pdfium.dll` and
+/// qpdf, so its globs live in the overlay. Declaring them in the base config is what made CI fail on
+/// *both* platforms: the Linux job built a config demanding `resources/ocr/*.dll` with no payload in
+/// a fresh checkout, and `tauri-build` fails the build script rather than warning. Nothing downstream
+/// of that can run, so no test result from those commits meant anything.
+fn windows_config() -> Value {
+    let mut merged = base_config();
+    let path = src_tauri().join("tauri.windows.conf.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let overlay: Value =
+        serde_json::from_str(&text).expect("tauri.windows.conf.json is not valid JSON");
+
+    let base_bundle = merged["bundle"]
+        .as_object_mut()
+        .expect("base config must have a bundle object");
+    for (key, value) in overlay["bundle"]
+        .as_object()
+        .expect("the overlay must have a bundle object")
+    {
+        match (base_bundle.get_mut(key), value) {
+            // Tauri merges the resource maps key-by-key rather than replacing the whole object, so
+            // a `fonts/` entry in the base and a `qpdf/` entry in the overlay both survive.
+            (Some(Value::Object(base_map)), Value::Object(overlay_map)) => {
+                for (inner_key, inner_value) in overlay_map {
+                    base_map.insert(inner_key.clone(), inner_value.clone());
+                }
+            }
+            _ => {
+                base_bundle.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    merged
+}
+
 #[test]
 fn the_record_names_exactly_the_files_the_build_ships() {
     let recorded = recorded_payload(&record());
@@ -302,7 +341,7 @@ fn the_payload_is_either_absent_or_verified() {
 /// `tesseract.exe` lands as `tesseract.exe` — which is exactly what `engine_for_app` looks for.
 #[test]
 fn the_bundle_declares_the_payload_as_resources_not_a_sidecar() {
-    let config = base_config();
+    let config = windows_config();
     let resources = config["bundle"]["resources"]
         .as_object()
         .expect("bundle.resources must exist; the payload has to be declared somewhere");
@@ -339,7 +378,7 @@ fn the_bundle_declares_the_payload_as_resources_not_a_sidecar() {
 /// exist.
 #[test]
 fn the_resource_mapping_installs_the_executable_where_the_resolver_looks() {
-    let config = base_config();
+    let config = windows_config();
     let resources = config["bundle"]["resources"]
         .as_object()
         .expect("bundle.resources must exist");
@@ -536,4 +575,44 @@ fn a_stored_rotation_is_applied_before_recognition_rasterises_the_page() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The recognition payload must not be declared in the **base** config, only the Windows overlay.
+///
+/// This is the guard for the failure that made P3.5's CI red on both commits. `tauri.conf.json` is
+/// shared by every target; `tauri.windows.conf.json` is overlaid on Windows only. Declaring
+/// `resources/ocr/*.dll` in the shared file made the *Linux* job demand a 188 MB Windows payload
+/// that a fresh checkout never has, and `tauri-build` treats an unmatched resource glob as a
+/// fatal build-script error:
+///
+/// ```text
+/// glob pattern resources/ocr/*.dll path not found or didn't match any files.
+/// ```
+///
+/// The build script runs before fmt, clippy and every test, so the whole job died with nothing
+/// measured. The lesson is the one this tree keeps relearning: a path CI exercises must be the path
+/// a user receives. Here it was worse than divergent -- CI could not build at all.
+///
+/// The rule, stated positively: a resource glob belongs in the base config only if a fresh checkout
+/// can satisfy it. `fonts/` is vendored, so it can. Everything fetched at build time is Windows-only
+/// today, so it belongs in the overlay.
+#[test]
+fn the_windows_only_payload_is_not_declared_in_the_base_config() {
+    let base = base_config();
+    let resources = base["bundle"]["resources"]
+        .as_object()
+        .expect("bundle.resources must exist");
+
+    for key in resources.keys() {
+        let fetched = key.starts_with("resources/ocr/")
+            || key.starts_with("resources/qpdf/")
+            || key.contains("pdfium");
+        assert!(
+            !fetched,
+            "`{key}` is in tauri.conf.json, which every platform builds. That payload is fetched on \
+             Windows only, so a Linux runner has no file to match and the build script fails before \
+             any test runs. Declare it in tauri.windows.conf.json. Declared in base: {:?}",
+            resources.keys().collect::<Vec<_>>()
+        );
+    }
 }

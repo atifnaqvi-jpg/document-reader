@@ -100,7 +100,13 @@ fn read(relative: &str) -> String {
 /// (the payload record, the hashes, the bundle declaration, the fetch script). The gates file is a
 /// separate integration target, so it contributes to this total exactly like the unit tests do.
 /// None of the 27 is `#[ignore]`d, so [`PLAIN_IGNORED`] moves only for the rotation gate below.
-pub const PLAIN_PASSED: usize = 1146;
+///
+/// 2026-12-07 (P3.5 CI repair): 1146 -> 1148. Two new tests, one per half of the failure that made
+/// this phase's CI red on both platforms with nothing measured:
+/// `the_windows_only_payload_is_not_declared_in_the_base_config` (`ocr_gates.rs`, the declaration
+/// half) and `every_fetched_resource_glob_has_a_fetch_step_in_both_workflows` (`ci_workflow.rs`,
+/// the fetch half). Both are cross-platform, so both reach the Linux floor as well.
+pub const PLAIN_PASSED: usize = 1148;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -126,7 +132,7 @@ pub const PLAIN_IGNORED: usize = 121;
 /// 2026-12-06 (P3.5): 1239 -> 1267, the same 27 as [`PLAIN_PASSED`] plus the one `#[ignore]`d
 /// rotation gate that this shape promotes from ignored to run. `1146 + 121 = 1267`, which is the
 /// arithmetic check that the two shapes describe the same tree.
-pub const INCLUDED_PASSED: usize = 1267;
+pub const INCLUDED_PASSED: usize = 1269;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -137,12 +143,12 @@ pub const CI_LINUX_IGNORED: usize = 121;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1146;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1148;
 
 /// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
 /// `PDFium tests ran: 1217 passed, 0 ignored`).
 ///
-/// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1267 - 20 - 3 + 3 = 1247`. The
+/// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1269 - 20 - 3 + 3 = 1249`. The
 /// difference from the Linux count is accounted for rather than absorbed, and both directions are
 /// named:
 ///
@@ -166,7 +172,13 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1146;
 /// files, the rotation gate needs PDFium on either target), so the -20 -3 +3 difference is unchanged
 /// except for the +1 rotation gate, which is `#[ignore]`d on Linux and runs on Windows where its
 /// `--include-ignored` equivalent is executed. **The first Windows run after this lands must be
-/// compared against 1247, and this comment replaced with the measured figure.**
+/// compared against 1249, and this comment replaced with the measured figure.**
+///
+/// **2026-12-07 (CI repair): 1247 -> 1249.** The two new guards (`ocr_gates.rs`'s
+/// base-config check and `ci_workflow.rs`'s fetch-step check) are cross-platform, so both reach the
+/// Windows floor as well and the -20 -3 +3 delta is unchanged. This number is still derived, and
+/// the CI run it needs is the one this repair is waiting on -- the previous two Windows runs died in
+/// the build script before a single test executed, so they measured nothing at all.
 ///
 /// **This was derived before it was measured**, and the derivation was right while the code it
 /// described was broken: row 9 had never executed on any platform. Making it execute took three
@@ -176,7 +188,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1146;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1247;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1249;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

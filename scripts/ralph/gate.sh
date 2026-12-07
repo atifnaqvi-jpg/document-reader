@@ -39,6 +39,7 @@ set -uo pipefail
 # ci-exempt: npm run build ;; covers: npx tsc --noEmit ;; `build` is `tsc --noEmit && vite build`; the typecheck is the check, the bundle is not
 # ci-exempt: ./scripts/fetch-pdfium.ps1 ;; covers: none ;; pwsh fetches the Windows DLL; this machine loads resources/libpdfium.so
 # ci-exempt: ./scripts/fetch-qpdf.ps1 ;; covers: none ;; pwsh fetches the Windows qpdf sidecar; this machine already has the payload, and tests/qpdf_bundle.rs hashes it when present
+# ci-exempt: ./scripts/fetch-tesseract.ps1 ;; covers: none ;; pwsh fetches the Windows recognition payload; the script is a build-input fetch, not a check, and this machine already has the payload. tests/ocr_gates.rs hashes it when present and reports "absent" rather than passing when it is not
 # ci-exempt: cargo check --target x86_64-pc-windows-msvc ;; covers: none ;; Windows-only target; no toolchain for it here
 # ci-exempt: cargo test --test memory -- --include-ignored --nocapture ;; covers: cargo test "$@" ;; the gate's ignored shape runs the same target with the local library
 # ci-exempt: $output = cargo test --test embed_acceptance ;; covers: cargo test "$@" ;; same, one test, same library
@@ -368,9 +369,9 @@ fi
 # installer* rather than a source path. It moves the ignored and included pins by one and the plain
 # pins by nothing: it is ignored, so it does not run in the plain shape. Windows is unaffected --
 # it is not `cfg(windows)` and both Windows runs execute the ignored shape only via its own floor.
-PIN_PLAIN_PASSED=1146
+PIN_PLAIN_PASSED=1148
 PIN_PLAIN_IGNORED=121
-PIN_IGNORED_PASSED=1267
+PIN_IGNORED_PASSED=1269
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

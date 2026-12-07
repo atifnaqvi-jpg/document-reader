@@ -9,7 +9,10 @@
       "resources/qpdf/msvcp140.dll": "qpdf/msvcp140.dll",
       "resources/qpdf/vcruntime140.dll": "qpdf/vcruntime140.dll",
       "resources/qpdf/vcruntime140_1.dll": "qpdf/vcruntime140_1.dll",
-      "resources/qpdf/PROVENANCE.md": "qpdf/PROVENANCE.md"
+      "resources/qpdf/PROVENANCE.md": "qpdf/PROVENANCE.md",
+      "resources/ocr/*.exe": "ocr/",
+      "resources/ocr/*.dll": "ocr/",
+      "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/"
     },
     "externalBin": [
       "resources/qpdf/qpdf"
