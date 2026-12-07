@@ -607,7 +607,10 @@ jobs:
           #   expected on Windows ............................ 1249
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
-          # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived -- 1218 now, one guard later.
+          # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
+          # The current figure of 1249 was measured on run 47918935886 at 66900a3, again exactly as
+          # derived -- and that is the first run in this phase that could execute at all, because the
+          # two before it died in the build script with the recognition payload never fetched.
           # Before that this was a prediction, and it was worth checking -- row 9 had never run
           # anywhere, and finding out that it did not even compile, then that compress was broken on
           # Windows, took three runs. The arithmetic held; the code underneath it did not.

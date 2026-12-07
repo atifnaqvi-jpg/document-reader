@@ -218,7 +218,9 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1249. It is not headroom: a test that stops being collected fails here.
+          # The floor is 1249, and it is MEASURED on this target: run 47918935886 at 66900a3
+          # reported "PDFium tests ran: 1249 passed, 0 ignored". It is not headroom: a test that
+          # stops being collected fails here.
           #
           # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raised it to 1218; D17's
           # installer-layout test raises it to 1219, and the
@@ -236,9 +238,11 @@ jobs:
           #   1249   (1269 - 19 - 3 + 3; P3.5's 27 tests and its rotation gate are cross-platform, so the
           #           delta is unchanged from P3.4's; the first Windows run must confirm it)
           #
-          # The first Windows run of this branch must confirm it. If it reports anything else, this
-          # floor and `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR` both move to the measured
-          # value -- that guard holds the two identical and fails on disagreement.
+          # Confirmed. The derivation was made before any Windows run could execute and predicted
+          # 1249 exactly; the first run that was able to run at all reported 1249. If a later run
+          # reports anything else, this floor and `tests/test_count_pins.rs`'s
+          # `CI_WINDOWS_PASSED_FLOOR` both move to the measured value -- that guard holds the two
+          # identical and fails on disagreement.
           #
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A

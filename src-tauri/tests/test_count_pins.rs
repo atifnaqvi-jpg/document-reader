@@ -145,8 +145,8 @@ pub const CI_LINUX_IGNORED: usize = 121;
 /// floor is for -- headroom is a floor that cannot fail.
 pub const CI_LINUX_PASSED_FLOOR: usize = 1148;
 
-/// The shipping target's floor, **measured on Windows** (run 47368926498, 2026-12-04, SHA `9a7fb78`:
-/// `PDFium tests ran: 1217 passed, 0 ignored`).
+/// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
+/// `PDFium tests ran: 1249 passed, 0 ignored`).
 ///
 /// It is [`INCLUDED_PASSED`] minus twenty, minus three, plus three: `1269 - 20 - 3 + 3 = 1249`. The
 /// difference from the Linux count is accounted for rather than absorbed, and both directions are
@@ -172,13 +172,19 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1148;
 /// files, the rotation gate needs PDFium on either target), so the -20 -3 +3 difference is unchanged
 /// except for the +1 rotation gate, which is `#[ignore]`d on Linux and runs on Windows where its
 /// `--include-ignored` equivalent is executed. **The first Windows run after this lands must be
-/// compared against 1249, and this comment replaced with the measured figure.**
+/// compared against 1249, and this comment replaced with the measured figure.** Done: see the
+/// 2026-12-07 entry below, run 47918935886.
 ///
-/// **2026-12-07 (CI repair): 1247 -> 1249.** The two new guards (`ocr_gates.rs`'s
-/// base-config check and `ci_workflow.rs`'s fetch-step check) are cross-platform, so both reach the
-/// Windows floor as well and the -20 -3 +3 delta is unchanged. This number is still derived, and
-/// the CI run it needs is the one this repair is waiting on -- the previous two Windows runs died in
-/// the build script before a single test executed, so they measured nothing at all.
+/// **2026-12-07 (CI repair): 1247 -> 1249, and now MEASURED.** The two new guards
+/// (`ocr_gates.rs`'s base-config check and `ci_workflow.rs`'s fetch-step check) are cross-platform,
+/// so both reach the Windows floor as well and the -20 -3 +3 delta is unchanged.
+///
+/// Measured on run 47918935886, SHA `66900a3`: `PDFium tests ran: 1249 passed, 0 ignored.` The
+/// derivation above predicted 1249 exactly, which is worth recording precisely because it is the
+/// weaker claim of the two: the two Windows runs before it (47911035828 and its predecessor) died in
+/// the build script having executed nothing, so they are not counter-evidence for it either. A
+/// prediction confirmed on the first run that could run at all is evidence; a prediction never
+/// exercised is not.
 ///
 /// **This was derived before it was measured**, and the derivation was right while the code it
 /// described was broken: row 9 had never executed on any platform. Making it execute took three
