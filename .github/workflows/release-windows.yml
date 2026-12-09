@@ -245,14 +245,13 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1267, derived and not yet measured on this target. It is
-          # INCLUDED_PASSED (1285, measured on Linux with a native engine) less 20 for the tests
-          # that are `cfg(unix)`: three `cfg(not(windows))` certificate-store refusals plus the
-          # `cfg(unix)` poppler render, and seventeen that need a POSIX shell to stand a stub in
-          # for qpdf. The previous 1249 was MEASURED in run 47918935886 at 66900a3, when
-          # INCLUDED_PASSED was 1269; the same subtraction gives 1249, so the formula is unchanged
-          # and only its input moved. The first Windows run of this tree must confirm 1262, and
-          # this comment must then say so and drop the derivation.
+          # The floor is 1267, MEASURED on this target in run 48421397535 at 2d30d53, which
+          # printed "PDFium tests ran: 1267 passed, 0 ignored." It is the Linux INCLUDED_PASSED
+          # (1287, measured with a native engine) less 20 for the tests that are `cfg(unix)`:
+          # three `cfg(not(windows))` certificate-store refusals plus the `cfg(unix)` poppler
+          # render, and seventeen that need a POSIX shell to stand a stub in for qpdf. The
+          # derivation and the measurement now agree exactly, so the subtraction is confirmed
+          # rather than assumed; only its input moved (1269 -> 1287).
           if ($passed -lt 1267) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
