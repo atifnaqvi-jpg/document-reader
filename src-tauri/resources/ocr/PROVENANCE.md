@@ -1,7 +1,7 @@
 # Recognition payload provenance (P3.5)
 
 P3.5 reads scanned pages by running **tesseract 5.3.0** as a subprocess, the same way P3.4 runs
-qpdf. The thirty-one files below are **fetched, not vendored** (`scripts/fetch-tesseract.ps1`), for the same
+qpdf. The thirty-two entries below are **fetched, not vendored** (`scripts/fetch-tesseract.ps1`), for the same
 reason: 188 MB of third-party binary would bloat the repository and go stale.
 
 This record *is* vendored, because a record that did not travel with the tree could not be reviewed
@@ -23,7 +23,7 @@ The installer is an NSIS package whose payload cannot be extracted without runni
 `scripts/fetch-tesseract.ps1` verifies and copies from an existing installation (`-SourceDir`) rather
 than downloading and silently executing a 53 MB third-party installer.
 
-## The thirty-one files
+## The thirty-two entries
 
 Sizes are the bytes that were measured, not copied from a manifest upstream. The total is
 196,215,086 B.
@@ -106,7 +106,7 @@ without a matching file — or a file replaced without editing its hash — both
 
 ## Why the payload is this large
 
-**This is the UB-Mannheim build, and it is the ICU-heaviest one available.** Three of the thirty-one files
+**This is the UB-Mannheim build, and it is the ICU-heaviest one available.** Three of the thirty-two entries
 account for 143 MB of the 188 MB raw, and none of them is tesseract's own recognition code:
 
 - `libtesseract-5.dll` at 111 MB is a **MinGW, statically-linked ICU** build.

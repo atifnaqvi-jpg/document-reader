@@ -238,7 +238,7 @@ fn the_recorded_total_is_the_sum_of_its_rows() {
     let sum: u64 = rows.values().sum();
     assert_eq!(
         sum, 196_215_086,
-        "the thirty-one files must total 196,215,086 B, the figure the release notes and the design both \
+        "the thirty-two entries must total 196,215,086 B, the figure the release notes and the design both \
          quote. Summed from the record: {sum}."
     );
 }

@@ -17,7 +17,7 @@
   download; it does not catch a substituted binary. The hashes below are of the bytes that were
   actually measured, not copied from a manifest.
 
-  **What is fetched, and why each file is here.** These are the thirty-one files reachable from
+  **What is fetched, and why each file is here.** These are the thirty-two entries reachable from
   `tesseract.exe` through its **static import table** in the UB-Mannheim
   `tesseract-ocr-w64-setup-v5.3.0.20221214.exe`, computed by walking the imports of every module
   and taking the transitive closure. That is a stronger rule than "the files a recognition seems
@@ -86,7 +86,7 @@
   **never executed**. See the note on extraction below.
 
 .PARAMETER SourceDir
-  A directory already containing the thirty-one files, for an offline build. Nothing is downloaded and the
+  A directory already containing the thirty-two entries, for an offline build. Nothing is downloaded and the
   same hash verification still runs -- there is no path that skips it.
 
 .PARAMETER SkipDownload
@@ -96,7 +96,7 @@
   **Extraction does not execute the installer.** An earlier version of this script refused to fetch
   at all, on the stated premise that "the installer is an NSIS package whose payload cannot be
   extracted without running it". That premise was measured and is **false**: `7z x` on the pinned
-  installer yields `tesseract.exe`, the DLLs and `tessdata/eng.traineddata`, and all thirty-one files hash
+  installer yields `tesseract.exe`, the DLLs and `tessdata/eng.traineddata`, and all thirty-two entries hash
   to the values recorded below. So the payload can be fetched on a build machine without ever
   running a 53 MB third-party binary, which is what CI needs -- the earlier design left both
   workflows with no payload and the bundler failed the build script before a single test ran.

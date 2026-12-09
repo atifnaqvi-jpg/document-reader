@@ -212,13 +212,13 @@ would need a scanned fixture this build does not ship.
 
 ### What it costs, measured
 
-The engine payload is **196,215,086 B** across thirty-one files (the UB-Mannheim 5.3.0 Windows build),
+The engine payload is **196,215,086 B** across thirty-two entries (the UB-Mannheim 5.3.0 Windows build),
 **36,468,892 B** compressed with LZMA. Against the hand-tested `DocuPro_1.5.0_x64-setup.exe`
 (**13,423,492 B**) that is **≈ +39.0 MB, ≈ +291 %**, for an installer of roughly **52 MB**. Accepted
 on measurement rather than assumed: this is what an offline engine costs, and the alternative
 shipped design — a leaner MSVC build — is **unmeasured**, so it is not claimed here.
 
-Three of those thirty-one files are large for reasons that are not tesseract's own: the ICU data
+Three of those thirty-two entries are large for reasons that are not tesseract's own: the ICU data
 (`icudt64`), the MinGW C++ runtime, and the prebuilt `libtesseract-5.dll`. The MinGW runtime is
 **GPL-3.0 with the GCC runtime exception**; the licences for tesseract and its language data
 (Apache-2.0) and Leptonica (BSD-2) are recorded with the payload.

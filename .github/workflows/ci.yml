@@ -452,7 +452,7 @@ jobs:
       # declares `resources/ocr/*.exe`, `*.dll` and `tessdata/*.traineddata`; tauri-build resolves
       # them during the build script, so a fresh checkout with no payload dies there:
       # "glob pattern resources/ocr/*.dll path not found or didn't match any files."
-      # The download is 53 MB and is *extracted*, never executed; all thirty files are then checked
+      # The download is 53 MB and is *extracted*, never executed; all thirty-two entries are then checked
       # against recorded hashes. Cache the installer so a re-run does not fetch it twice.
       - name: Fetch the recognition payload
         shell: pwsh
