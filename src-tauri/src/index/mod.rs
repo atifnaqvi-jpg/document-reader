@@ -94,6 +94,12 @@ pub struct IndexStatus {
     /// reach the pane after a remount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_only_reason: Option<String>,
+    /// Why the pages that failed were skipped, as `<code>: <message>` (D20).
+    ///
+    /// Stored for the same reason the counts are: the summary is dropped by the auto-index path, so
+    /// a reason living only in the return value could never reach the pane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_reason: Option<String>,
     /// Set when recognition could not run because the document's language is not bundled (ruled
     /// Q3). A string rather than a bool so the message can name the language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -186,6 +192,16 @@ pub struct IndexSummary {
     pub pages_indexed: u32,
     /// Pages whose extraction failed and were skipped.
     pub pages_skipped: u32,
+    /// Why the first skipped page was skipped, as `<code>: <message>`.
+    ///
+    /// This used to be nothing at all: the loop matched `Err(_) => summary.pages_skipped += 1`, so
+    /// every failure except a missing engine was discarded with no record anywhere — not in the
+    /// summary, not in the status, not in a log. Windows CI then reported `pages_skipped: 1` for a
+    /// legible scanned page and the reason was unrecoverable from the artifact, which is exactly
+    /// the "search finds nothing and nothing says why" shape P3.5 exists to end. A skipped page
+    /// without its reason is an unseen skip, and unseen skips are banned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_reason: Option<String>,
     /// Pages indexed from their own text layer.
     pub pages_text: u32,
     /// Pages indexed by on-device recognition because they had no text layer (P3.5).
@@ -295,7 +311,23 @@ pub fn run(
                 Err(error) if matches!(error, AppError::OcrUnavailable(_)) => {
                     return Err(error);
                 }
-                Err(_) => summary.pages_skipped += 1,
+                // The language pack is a property of the bundle, not of this page: `has_language`
+                // reads a file, so if `eng.traineddata` is missing every page fails identically.
+                // Counting 500 skipped pages would describe a broken install as unreadable
+                // documents, and (before D20) it did so with the reason discarded entirely.
+                Err(error) if matches!(error, AppError::OcrLanguageUnavailable(_)) => {
+                    return Err(error);
+                }
+                // Every failure is recorded, not counted and dropped. The kind comes from
+                // `AppError::code()` so a caller can act on `OCR_FAILED` versus anything else, and
+                // the message is the engine's own words — the only thing that can tell a spawn
+                // failure from a bad exit status from a timeout.
+                Err(error) => {
+                    summary.pages_skipped += 1;
+                    if summary.skipped_reason.is_none() {
+                        summary.skipped_reason = Some(format!("{}: {error}", error.code()));
+                    }
+                }
             }
         }
 
@@ -342,6 +374,7 @@ pub fn mark_complete(
                 pages_image_only: summary.pages_image_only,
                 pages_skipped: summary.pages_skipped,
                 image_only_reason: summary.image_only_reason.clone(),
+                skipped_reason: summary.skipped_reason.clone(),
                 language_unavailable: None,
             },
         )
@@ -364,6 +397,7 @@ pub fn mark_failed(db: &Db, doc_id: &str, total: u32) -> Result<(), AppError> {
                 pages_image_only: 0,
                 pages_skipped: 0,
                 image_only_reason: None,
+                skipped_reason: None,
                 language_unavailable: None,
             },
         )
@@ -385,6 +419,7 @@ pub fn mark_progress(db: &Db, progress: &IndexProgress) -> Result<(), AppError> 
                 pages_image_only: 0,
                 pages_skipped: 0,
                 image_only_reason: None,
+                skipped_reason: None,
                 language_unavailable: None,
             },
         )
@@ -1280,6 +1315,50 @@ mod tests {
             1,
             "a text-layer document is still reported once per batch; per-page events for it would \
              be pure noise"
+        );
+    }
+
+    /// D20, ruled 2026-12-09: outcome is decided per page, and a failing page keeps its reason.
+    ///
+    /// The user's contract is mixed — some pages English, some German — and the requirement is that
+    /// the English pages stay searchable regardless of what their neighbours did. The pipeline is
+    /// already per-page (`extract` is called once per page), so this row pins the two properties that
+    /// make that promise real and that nothing else asserts:
+    ///
+    /// * a page that fails is recorded with its reason, and does not stop the page after it;
+    /// * the summary never reports a skip whose cause is unknown.
+    #[test]
+    fn a_failing_page_is_recorded_with_its_reason_and_does_not_stop_the_next() {
+        let db = db();
+        let service = IndexService::new();
+
+        let summary = run_until_current(
+            &db,
+            &service,
+            "doc-1",
+            || Ok(Some(source("hash-mixed", 3))),
+            |page| {
+                if page == 1 {
+                    return Err(AppError::OcrFailed(
+                        "engine exited 1: bad_alloc".to_string(),
+                    ));
+                }
+                Ok(PageText::Recognized(format!("token page{page}")))
+            },
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(
+            summary.pages_recognized, 2,
+            "the pages either side of the failure must still be indexed: {summary:?}"
+        );
+        assert_eq!(summary.pages_skipped, 1, "{summary:?}");
+        assert_eq!(
+            summary.skipped_reason.as_deref(),
+            Some("OCR_FAILED: text recognition failed: engine exited 1: bad_alloc"),
+            "a skipped page whose reason is discarded is an unseen skip; D20's whole defect was \
+             that Windows CI reported `pages_skipped: 1` and nothing could say why. Got {summary:?}"
         );
     }
 

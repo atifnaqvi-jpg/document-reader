@@ -223,6 +223,50 @@ describe("IndexingIndicator recognition outcome", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/Indexing 1 \/ 8/i);
   });
 
+  // Ruled 2026-12-09: the notice is per document, names the reason, and must never suppress the
+  // fact that some pages DID succeed. These three rows are the sentences the ruling names.
+  it("says which pages succeeded and which did not, on a mixed document", async () => {
+    mountIndicator({
+      state: "done",
+      done: 2,
+      total: 2,
+      pagesRecognized: 1,
+      pagesImageOnly: 1,
+      imageOnlyReason: 'text recognition read 4 word(s) but none reached the 30% confidence floor (best 12%)',
+    });
+    const line = await screen.findByRole("status");
+    expect(line).toHaveTextContent(/Text recognised on 1 page/i);
+    expect(line).toHaveTextContent(/1 page had no text to recognise/i);
+    expect(line).toHaveTextContent(/confidence floor/i);
+  });
+
+  it("reports a partially recognised document rather than calling the whole run a failure", async () => {
+    mountIndicator({
+      state: "done",
+      done: 8,
+      total: 8,
+      pagesRecognized: 3,
+      pagesSkipped: 5,
+      skippedReason: "OCR_FAILED: text recognition failed: engine exited 1",
+    });
+    const line = await screen.findByRole("status");
+    expect(line).toHaveTextContent(/Text recognised on 3 pages/i);
+    expect(line).toHaveTextContent(/5 pages could not be read/i);
+    expect(line).toHaveTextContent(/OCR_FAILED/i);
+  });
+
+  it("still names a reason when only some pages failed", async () => {
+    mountIndicator({
+      state: "done",
+      done: 4,
+      total: 4,
+      pagesRecognized: 3,
+      pagesSkipped: 1,
+      skippedReason: "OCR_FAILED: text recognition failed: bad_alloc",
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(/bad_alloc/i);
+  });
+
   it("still shows progress while a run is in flight", async () => {
     // Q5, kept intact: the done-state line must not have replaced the running indicator.
     mountIndicator({ state: "running", done: 3, total: 12 });

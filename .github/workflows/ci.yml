@@ -193,8 +193,17 @@ jobs:
           # 121, not 120: P3.5 added the rotation gate in `tests/ocr_gates.rs`, `#[ignore]`d here because
           # it rasterises through a real PDFium. Like D17's `tests/installer_layout.rs` it is not
           # `cfg(windows)`, so it is collected on every platform and ignored unless run explicitly.
-          if [ "$ignored" -ne 121 ]; then
-            echo "::error::$ignored tests ignored; 121 machine-dependent tests are expected. Add the mark deliberately or fix the test."
+          # 123, not 121. D20 added TWO `#[ignore]`d rows to tests/ocr_gates.rs, both because they
+          # rasterise through a real PDFium:
+          #   * `d20_a_scanned_page_becomes_searchable_end_to_end`, the single English scan;
+          #   * `a_mixed_language_scan_stays_searchable_on_its_english_page`, the two-page document
+          #     the user actually had (English page, German page).
+          # Measured 2026-12-09 with `cargo test --no-fail-fast` on the Linux host: 123 ignored,
+          # 1156 passed. Both tests also need the fetched recognition payload, which Linux does not
+          # have, so they cannot be un-ignored here in any case. Nothing else changed its mark: the
+          # lib's 38 ignored and every other target's count are unchanged.
+          if [ "$ignored" -ne 123 ]; then
+            echo "::error::$ignored tests ignored; 123 machine-dependent tests are expected. Add the mark deliberately or fix the test."
             exit 1
           fi
           # Measured, not computed: 489 on Linux without PDFium -- 479 before the MSRV
@@ -375,7 +384,7 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1148 ]; then
+          if [ "$passed" -lt 1158 ]; then
             echo "::error::only $passed tests ran; 1148 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
@@ -617,7 +626,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1249) {
+          if ($passed -lt 1261) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

@@ -50,7 +50,30 @@ GERMAN = [
 ]
 
 
-def render(lines: list[str], path: pathlib.Path) -> None:
+MIXED_ENGLISH = [
+    "SERVICE AGREEMENT",
+    "Section 2 Invoicing",
+    "The supplier invoices quarterly and the",
+    "buyer settles within thirty days of the",
+    "invoice date. Disputes are handled in",
+    "writing before the payment deadline.",
+    "Kranichfeder documentation office.",
+]
+
+# The German page is the one the user's contract really contains. It must be *reported*, not
+# silently dropped, and it must not prevent the English page beside it from being searchable.
+MIXED_GERMAN = [
+    "ARBEITSVERTRAG",
+    "Paragraph 4 Ueberstunden",
+    "Jede ueber die vereinbarte Arbeitszeit",
+    "hinausgehende Arbeit wird als Mehrarbeit",
+    "im Quartalsjournal erfasst und vor der",
+    "Auszahlung von der Abteilungsleitung",
+    "genehmigt.",
+]
+
+
+def _page(lines: list[str]) -> Image.Image:
     image = Image.new("RGB", (1224, 1584), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype(FONT, 34)
@@ -58,14 +81,31 @@ def render(lines: list[str], path: pathlib.Path) -> None:
     for line in lines:
         draw.text((100, y), line, fill="black", font=font)
         y += 56
+    return image
+
+
+def render(lines: list[str], path: pathlib.Path) -> None:
     # resolution=144 makes the page 612x792 pt, so the raster is 2.0x as the OCR path is.
-    image.save(path, "PDF", resolution=144.0)
+    _page(lines).save(path, "PDF", resolution=144.0)
+
+
+def render_mixed(path: pathlib.Path) -> None:
+    """Two image-only pages in one document: page 0 English, page 1 German.
+
+    This is the shape the user actually had — a scanned contract with pages in two languages.
+    It is a separate fixture rather than a modification of the single-page ones because the
+    single-page fixtures answer "does recognition work at all", while this one answers the
+    harder question: does one unreadable page cost its neighbours their index?
+    """
+    pages = [_page(MIXED_ENGLISH), _page(MIXED_GERMAN)]
+    pages[0].save(path, "PDF", resolution=144.0, save_all=True, append_images=pages[1:])
 
 
 def main() -> None:
     out = pathlib.Path(__file__).resolve().parent.parent / "src-tauri/tests/fixtures"
     render(ENGLISH, out / "ocr-scan-english.pdf")
     render(GERMAN, out / "ocr-scan-german.pdf")
+    render_mixed(out / "ocr-scan-mixed.pdf")
 
 
 if __name__ == "__main__":

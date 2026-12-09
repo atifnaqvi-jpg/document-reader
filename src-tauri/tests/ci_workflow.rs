@@ -312,8 +312,9 @@ fn the_linux_job_does_not_force_pdfium_tests_without_a_library() {
         "`--include-ignored` here runs the PDFium tests with no library: measured as 27 failures"
     );
     assert!(
-        tests_step.contains("ignored") && tests_step.contains("ne 121"),
-        "the Linux job must assert exactly the 121 known machine-dependent tests: 76 from before
+        tests_step.contains("ignored") && tests_step.contains("ne 123"),
+        "the Linux job must assert exactly the 123 known machine-dependent tests (123, not 121: D20
+         added two `#[ignore]`d rows to `tests/ocr_gates.rs`, `d20_a_scanned_page_becomes_\n         searchable_end_to_end` and `a_mixed_language_scan_stays_searchable_on_its_english_\n         page`, both rasterising through a real PDFium): 76 from before
          the Form XObject walk, the three PDFium-side walk tests it added, the two that compose
          the picker path (font search; describe/edit/save/re-open), two from P2.7.7's Type0
          writer (row6a renders pixels, row6c reads the program's hmtx; row6b is not ignored),
@@ -385,8 +386,8 @@ fn the_linux_job_pins_the_measured_passed_floor() {
     let tests_step = tests_step.split("- name:").next().unwrap_or(tests_step);
 
     assert!(
-        tests_step.contains(r#"if [ "$passed" -lt 1148 ]"#),
-        "the Linux job must pin the non-PDFium baseline at the measured 1148. \
+        tests_step.contains(r#"if [ "$passed" -lt 1158 ]"#),
+        "the Linux job must pin the non-PDFium baseline at the measured 1158. \
          A floor below the current count cannot detect a test that stopped being collected."
     );
 }

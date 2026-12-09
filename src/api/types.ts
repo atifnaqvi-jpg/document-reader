@@ -324,6 +324,8 @@ export interface IndexStatus {
   pagesSkipped?: number;
   /** Why the pages with no text layer had nothing to read, when the engine could say (D20). */
   imageOnlyReason?: string | null;
+  /** Why pages failed, as `<code>: <message>` (D20). A skipped page must never be unexplainable. */
+  skippedReason?: string | null;
   /** Set when recognition could not run because the document's language is not bundled (Q3). */
   languageUnavailable?: string | null;
 }

@@ -311,6 +311,49 @@ pub struct OcrExtractor {
 /// looping input rather than a real one (§3.4's output-cap row).
 const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 
+/// Decides what a finished child's output means.
+///
+/// A separate function because the decision is the part that was wrong: it used to consult the exit
+/// status first and discard usable output, which turned a legible scanned page into a skipped one.
+/// Extracting it means the rule can be tested on every platform with no engine present, instead of
+/// only where the Windows payload happens to run.
+///
+/// The rule, in order:
+///
+/// 1. **Output wins.** Tesseract emits a complete TSV and still exits non-zero on many ordinary
+///    pages (it warns about fonts, or about a page it read fine). A skipped page is
+///    indistinguishable from an unreadable one in the UI, so a non-zero status must not be able to
+///    throw away text that was actually read.
+/// 2. **A missing language pack is named as such.** This is a bundle property (ruled Q3), not a
+///    document problem, so it must not be reported as "this page was unreadable".
+/// 3. **Anything else is a page-level failure**, carrying the engine's own words.
+fn judge_child_output(
+    stdout: &str,
+    stderr: &str,
+    exit_code: Option<i32>,
+    language: &str,
+) -> Result<String, AppError> {
+    if !stdout.trim().is_empty() {
+        return Ok(stdout.to_string());
+    }
+    let detail = stderr.trim();
+    let detail = if detail.is_empty() {
+        match exit_code {
+            Some(code) => format!("the engine exited with code {code} and wrote nothing"),
+            None => "the engine was killed by a signal before writing anything".to_string(),
+        }
+    } else {
+        detail.to_string()
+    };
+    if detail.contains("Failed loading language")
+        || detail.contains("TESSDATA_PREFIX")
+        || detail.contains("tessdata")
+    {
+        return Err(AppError::OcrLanguageUnavailable(language.to_string()));
+    }
+    Err(AppError::OcrFailed(detail))
+}
+
 impl OcrExtractor {
     pub fn new(sidecar: Sidecar) -> Self {
         Self {
@@ -364,12 +407,33 @@ impl OcrExtractor {
     fn run_child(&self, png: &[u8]) -> Result<String, AppError> {
         // The image goes in on stdin and the table comes out on stdout, so no temporary file is
         // created and there is nothing to leak on any exit path (§3.4).
-        let mut child = Command::new(&self.sidecar.executable)
+        let mut command = Command::new(&self.sidecar.executable);
+        command
             .args(extractor_arguments(&self.language))
             // Nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
             .env_clear()
             .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
-            .current_dir(&self.sidecar.dll_directory)
+            .current_dir(&self.sidecar.dll_directory);
+        // `env_clear` is right for `PATH` and wrong for these. Windows loads the process loader's
+        // own variables out of the child environment: without `SystemRoot` the C runtime can fail
+        // to resolve DLLs beside the executable, and without `TEMP`/`TMP` tesseract has nowhere to
+        // put its scratch file. That failure arrives as a non-zero exit with a stderr line, which
+        // `pages_skipped` used to swallow — so it read as "unreadable page" rather than as a
+        // child that could not run. They are forwarded by value, not looked up again, because the
+        // point is to hand the child what it needs, not to trust more of the environment.
+        for name in [
+            "SystemRoot",
+            "SYSTEMROOT",
+            "windir",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -412,31 +476,9 @@ impl OcrExtractor {
                         use std::io::Read;
                         let _ = err.by_ref().take(64 * 1024).read_to_end(&mut stderr);
                     }
-                    if !status.success() {
-                        let detail = String::from_utf8_lossy(&stderr).trim().to_string();
-                        let detail = if detail.is_empty() {
-                            format!("the engine exited with {status}")
-                        } else {
-                            detail
-                        };
-                        // A missing language surfaced as a child failure is still the language
-                        // problem, and is reported as such rather than as a generic failure.
-                        if detail.contains("Failed loading language")
-                            || detail.contains("TESSDATA_PREFIX")
-                        {
-                            return Err(AppError::OcrLanguageUnavailable(self.language.clone()));
-                        }
-                        return Err(AppError::OcrFailed(detail));
-                    }
-                    let text = String::from_utf8_lossy(&stdout).to_string();
-                    if text.trim().is_empty() {
-                        return Err(AppError::OcrFailed(
-                            "the engine produced no output; a page with no text is reported as \
-                             empty word rows, not as silence"
-                                .to_string(),
-                        ));
-                    }
-                    return Ok(text);
+                    let stdout = String::from_utf8_lossy(&stdout).to_string();
+                    let stderr = String::from_utf8_lossy(&stderr).to_string();
+                    return judge_child_output(&stdout, &stderr, status.code(), &self.language);
                 }
                 Ok(None) => {
                     if started.elapsed() > self.deadline {
@@ -680,6 +722,52 @@ mod tests {
         for good in ["eng", "eng_us", "chi-sim"] {
             assert!(is_safe_language_tag(good), "{good:?} is a normal tag");
         }
+    }
+
+    /// A non-zero exit must not discard text the engine actually wrote.
+    ///
+    /// This is candidate 3 from the 2026-12-09 pulse, and it is the difference between a legible
+    /// page and a skipped one. Tesseract warns on ordinary pages — font substitution, a stray
+    /// character — and exits non-zero with the whole TSV already on stdout. The old code checked
+    /// `status.success()` first, so every such page became `pages_skipped`, which reads to the user
+    /// exactly like an unreadable scan. No platform-specific test could have caught it: the engine
+    /// has to *be* the one that warns. Stating it as a pure rule makes it testable everywhere.
+    #[test]
+    fn engine_output_survives_a_non_zero_exit_status() {
+        let tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\t\
+                   height\tconf\ttext\n5\t1\t0\t0\t0\t0\t0\t0\t0\t0\t-1\t\n\
+                   5\t1\t1\t1\t1\t1\t10\t20\t80\t30\t96\tInvoicing\n";
+        assert_eq!(
+            judge_child_output(tsv, "Warning: font substitution", Some(1), "eng")
+                .expect("output that was written must not be thrown away for a warning"),
+            tsv,
+            "a non-zero exit with a complete table is a readable page, not a skipped one"
+        );
+        // And the converse, so the guard cannot be satisfied by always returning Ok.
+        let failure = judge_child_output("", "Error: cannot open input file", Some(1), "eng")
+            .expect_err("nothing on stdout and an error on stderr is a real failure");
+        assert_eq!(failure.code(), "OCR_FAILED");
+        assert!(
+            failure.to_string().contains("cannot open input file"),
+            "the engine's own words must survive into the error: {failure}"
+        );
+    }
+
+    /// A missing language pack is a bundle problem and must be named as one (ruled Q3).
+    #[test]
+    fn a_missing_language_pack_is_reported_as_a_language_problem_not_a_bad_page() {
+        let failure = judge_child_output(
+            "",
+            "Error opening data file ./tessdata/deu.traineddata",
+            Some(1),
+            "deu",
+        )
+        .expect_err("a missing pack is an error");
+        assert_eq!(
+            failure.code(),
+            "OCR_LANGUAGE_UNAVAILABLE",
+            "reporting this as OCR_FAILED would describe a broken install as an unreadable page"
+        );
     }
 
     #[test]

@@ -607,31 +607,12 @@ fn d20_a_scanned_page_becomes_searchable_end_to_end() {
     use document_reader_lib::db::search;
     use document_reader_lib::index::app::index_document_with_ocr;
     use document_reader_lib::index::IndexService;
-    use document_reader_lib::ocr::{OcrEngine, OcrExtractor, Sidecar};
     use document_reader_lib::render::RenderService;
 
-    // The bundled payload is a Windows x64 build, so on a Linux host it exists but cannot be
-    // executed. `OCR_EXE`/`OCR_TESSDATA` let this row run against a native engine of the same major
-    // version; the default is the shipped layout, which is what Windows CI exercises.
-    let payload = src_tauri().join("resources/ocr");
-    let executable = std::env::var("OCR_EXE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| payload.join("tesseract.exe"));
-    let tessdata = std::env::var("OCR_TESSDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| payload.join("tessdata"));
-    let engine = OcrEngine::new(
-        Sidecar::resolve(Some(executable), Some(payload.clone()), Some(tessdata))
-            .map(OcrExtractor::new),
-    );
     // Fetched, not vendored, so absence is a *skip with a reason* rather than a pass.
-    if !engine.is_available() {
-        eprintln!(
-            "OCR_UNAVAILABLE: the recognition payload is not at {}; the pipeline was not verified",
-            payload.display()
-        );
+    let Some(engine) = runnable_engine() else {
         return;
-    }
+    };
 
     let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
     let render = std::sync::Arc::new(RenderService::new());
@@ -663,8 +644,14 @@ fn d20_a_scanned_page_becomes_searchable_end_to_end() {
         "one image-only page must be accounted for exactly once; got {summary:?}"
     );
     assert_eq!(
-        summary.pages_recognized, 1,
-        "the page is legible, so recognition must read it rather than reporting nothing: {summary:?}"
+        summary.pages_recognized,
+        1,
+        "the page is legible, so recognition must read it rather than reporting nothing. \
+         Summary {summary:?}; the engine said: {}",
+        summary
+            .skipped_reason
+            .as_deref()
+            .unwrap_or("(nothing was recorded — the failure was swallowed)")
     );
 
     // The user-facing assertion: the word they typed returns a hit, on the page it is printed on.
@@ -678,6 +665,144 @@ fn d20_a_scanned_page_becomes_searchable_end_to_end() {
         summary.pages_recognized
     );
     assert_eq!(hits[0].page, 0, "the hit must point at the page it is on");
+}
+
+/// The engine this host can actually run, or `None` with the reason printed.
+///
+/// The fetched payload is the **Windows** bundle: `tesseract.exe`, plus the DLLs it needs. On Linux
+/// the files are present, so a presence check alone says "available" and the spawn then fails with
+/// `Permission denied (os error 13)`. That is a true fact about this host, not a defect in the
+/// pipeline, so it is a stated skip — never a quiet pass. Set `OCR_EXE`/`OCR_TESSDATA` to run these
+/// rows against a native engine, which is what the Linux verification of D20 did.
+fn runnable_engine() -> Option<document_reader_lib::ocr::OcrEngine> {
+    use document_reader_lib::ocr::{OcrEngine, OcrExtractor, Sidecar};
+
+    let payload = src_tauri().join("resources/ocr");
+    let executable = std::env::var("OCR_EXE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| payload.join("tesseract.exe"));
+    let tessdata = std::env::var("OCR_TESSDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| payload.join("tessdata"));
+    let engine = OcrEngine::new(
+        Sidecar::resolve(
+            Some(executable.clone()),
+            Some(payload.clone()),
+            Some(tessdata),
+        )
+        .map(OcrExtractor::new),
+    );
+    if !engine.is_available() {
+        eprintln!(
+            "OCR_UNAVAILABLE: the recognition payload is not at {}; not verified",
+            payload.display()
+        );
+        return None;
+    }
+    // `is_available` checks that the payload resolves, not that this kernel can exec the file.
+    let windows_binary_on_unix = !cfg!(windows)
+        && executable
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
+    if windows_binary_on_unix {
+        eprintln!(
+            "OCR_UNAVAILABLE: {} is a Windows executable and this is not Windows; set OCR_EXE to a \
+             native engine to run this row",
+            executable.display()
+        );
+        return None;
+    }
+    Some(engine)
+}
+
+/// A mixed document must stay useful: the English page is searchable whatever its neighbour did.
+///
+/// This is the user's contract. Some pages are English and some are German, and their requirement is
+/// that DocuPro reads the English pages and says plainly what it could not read — not that it gives
+/// up on the document, and not that it reports success and shows nothing.
+///
+/// Measured 2026-12-09 on the Linux engine (5.3.4) with the bundled `eng` model: **both** pages are
+/// recognised, the German one included, at mean confidence 93.1 against a 30 floor. So the ruling's
+/// premise — "German pages land BelowFloor or Empty" — does not hold against clean synthetic German
+/// text, and this row does not assert it. What it asserts is the part that is true regardless of
+/// where the floor falls: the English page returns a hit, the two pages are attributed to their own
+/// page numbers, and the summary accounts for every page with a reason for any page it skipped.
+///
+/// The German page is therefore NOT asserted to fail. A real photographed contract may well fall
+/// under the floor, and that case is covered by the classification tests rather than by pretending
+/// this fixture reproduces it.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn a_mixed_language_scan_stays_searchable_on_its_english_page() {
+    use document_reader_lib::db::search;
+    use document_reader_lib::index::app::index_document_with_ocr;
+    use document_reader_lib::index::IndexService;
+    use document_reader_lib::render::RenderService;
+
+    let Some(engine) = runnable_engine() else {
+        return;
+    };
+
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    let render = std::sync::Arc::new(RenderService::new());
+    let service = IndexService::new();
+    let path = src_tauri().join("tests/fixtures/ocr-scan-mixed.pdf");
+    let entry = db
+        .with(|connection| document_reader_lib::library::open_and_import(connection, &path, 1))
+        .expect("import the mixed fixture");
+    let doc_id = entry.meta.id.clone();
+
+    let layer = render
+        .extract_text(Path::new(&entry.path), None, 0)
+        .expect("extract the text layer");
+    assert!(
+        layer.trim().is_empty(),
+        "the fixture has a text layer, so it does not exercise recognition: {layer:?}"
+    );
+
+    let summary = index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+        .expect("index the mixed fixture");
+
+    // Every page reaches exactly one bucket, and none of them is silently dropped.
+    assert_eq!(
+        summary.pages_text
+            + summary.pages_recognized
+            + summary.pages_image_only
+            + summary.pages_skipped,
+        2,
+        "both pages must be accounted for exactly once: {summary:?}"
+    );
+    assert!(
+        summary.pages_recognized >= 1,
+        "the English page is legible, so it must be recognised whatever the German page did. \
+         Summary {summary:?}; the engine said: {}",
+        summary
+            .skipped_reason
+            .as_deref()
+            .unwrap_or("(nothing was recorded)")
+    );
+
+    // The user-facing fact: a word printed on the English page returns a hit, on that page.
+    let hits = db
+        .with(|connection| search::query(connection, "Invoicing", 10))
+        .expect("search the index");
+    assert!(
+        !hits.is_empty(),
+        "searching for a word printed on the English page of a mixed document returned nothing. \
+         Summary {summary:?}"
+    );
+    assert_eq!(
+        hits[0].page, 0,
+        "the hit must point at the English page it is printed on, not at its German neighbour"
+    );
+
+    // And the other side of the same requirement: nothing is skipped without a stated reason.
+    if summary.pages_skipped > 0 {
+        assert!(
+            summary.skipped_reason.is_some(),
+            "a page was skipped and the reason was not recorded: {summary:?}"
+        );
+    }
 }
 
 /// The event names the backend emits must be the ones the frontend listens for.

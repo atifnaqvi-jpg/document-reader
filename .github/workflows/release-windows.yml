@@ -218,7 +218,11 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1249, and it is MEASURED on this target: run 47918935886 at 66900a3
+          # The floor is 1261. It was 1249; D20 added twelve tests that this target can run --
+          # eight unit rows for the per-page outcome contract and four end-to-end rows that need
+          # the recognition payload, which Windows is the only platform to have. The 1249 was
+          # MEASURED on this target in run 47918935886 at 66900a3; the +12 is derived from the
+          # measured Linux delta and must be confirmed by the first Windows run of this tree.
           # reported "PDFium tests ran: 1249 passed, 0 ignored". It is not headroom: a test that
           # stops being collected fails here.
           #
@@ -247,7 +251,7 @@ jobs:
           # This comment previously said "Measured at 1141" while the line below enforced 1154
           # -- a stale note above a raised floor, which reads as a floor nobody can check. A
           # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1249) {
+          if ($passed -lt 1261) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

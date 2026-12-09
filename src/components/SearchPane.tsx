@@ -176,6 +176,7 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
       status.total,
       status.imageOnlyReason ?? null,
       status.pagesText ?? null,
+      status.skippedReason ?? null,
     );
     if (text === null) return null;
     return (
@@ -218,6 +219,7 @@ export function describeIndexOutcome(
   total = 0,
   reason: string | null = null,
   pagesText: number | null = null,
+  skippedReason: string | null = null,
 ): string | null {
   const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
@@ -249,7 +251,14 @@ export function describeIndexOutcome(
     );
   }
   if (failed > 0) {
-    parts.push(`${pages(failed)} could not be read`);
+    // The reason is attached to the count it explains: "1 page could not be read" without a cause
+    // is the sentence that let D20 ship, because "could not be read" sounds like bad paper rather
+    // than a defect the user could report.
+    parts.push(
+      skippedReason
+        ? `${pages(failed)} could not be read (${skippedReason})`
+        : `${pages(failed)} could not be read`,
+    );
   }
 
   // Every page attempted, nothing to show for any of them. Before this branch the three counts
