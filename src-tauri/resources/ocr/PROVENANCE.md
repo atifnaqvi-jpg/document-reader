@@ -1,7 +1,7 @@
 # Recognition payload provenance (P3.5)
 
 P3.5 reads scanned pages by running **tesseract 5.3.0** as a subprocess, the same way P3.4 runs
-qpdf. The thirty files below are **fetched, not vendored** (`scripts/fetch-tesseract.ps1`), for the same
+qpdf. The thirty-one files below are **fetched, not vendored** (`scripts/fetch-tesseract.ps1`), for the same
 reason: 188 MB of third-party binary would bloat the repository and go stale.
 
 This record *is* vendored, because a record that did not travel with the tree could not be reviewed
@@ -23,10 +23,10 @@ The installer is an NSIS package whose payload cannot be extracted without runni
 `scripts/fetch-tesseract.ps1` verifies and copies from an existing installation (`-SourceDir`) rather
 than downloading and silently executing a 53 MB third-party installer.
 
-## The thirty files
+## The thirty-one files
 
 Sizes are the bytes that were measured, not copied from a manifest upstream. The total is
-196,215,064 B.
+196,215,086 B.
 
 | File | Bytes | Licence |
 |---|---:|---|
@@ -61,6 +61,7 @@ Sizes are the bytes that were measured, not copied from a manifest upstream. The
 | `tesseract.exe` | 1,401,776 | Apache-2.0 |
 | `zlib1.dll` | 91,136 | zlib |
 | `tessdata/eng.traineddata` | 4,113,088 | Apache-2.0 |
+| `tessdata/configs/tsv` | 22 | Apache-2.0 |
 
 ## Hashes
 
@@ -101,10 +102,11 @@ without a matching file — or a file replaced without editing its hash — both
 | `tesseract.exe` | `294a843e691b449b68b486d4c11629fd9a0539a0832844a096bdf7149b7bf69f` |
 | `zlib1.dll` | `f562e75b9a3929f1fefd84b2a76399f7e74e6e5dbda11a7657898f41c3a673f6` |
 | `tessdata/eng.traineddata` | `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
+| `tessdata/configs/tsv` | `59d079bb75d8b3d7c839a3564580cb559e362c93a9d70f234e421c0c3e767e04` |
 
 ## Why the payload is this large
 
-**This is the UB-Mannheim build, and it is the ICU-heaviest one available.** Three of the thirty files
+**This is the UB-Mannheim build, and it is the ICU-heaviest one available.** Three of the thirty-one files
 account for 143 MB of the 188 MB raw, and none of them is tesseract's own recognition code:
 
 - `libtesseract-5.dll` at 111 MB is a **MinGW, statically-linked ICU** build.

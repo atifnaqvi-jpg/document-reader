@@ -17,7 +17,7 @@
   download; it does not catch a substituted binary. The hashes below are of the bytes that were
   actually measured, not copied from a manifest.
 
-  **What is fetched, and why each file is here.** These are the thirty files reachable from
+  **What is fetched, and why each file is here.** These are the thirty-one files reachable from
   `tesseract.exe` through its **static import table** in the UB-Mannheim
   `tesseract-ocr-w64-setup-v5.3.0.20221214.exe`, computed by walking the imports of every module
   and taking the transitive closure. That is a stronger rule than "the files a recognition seems
@@ -86,7 +86,7 @@
   **never executed**. See the note on extraction below.
 
 .PARAMETER SourceDir
-  A directory already containing the thirty files, for an offline build. Nothing is downloaded and the
+  A directory already containing the thirty-one files, for an offline build. Nothing is downloaded and the
   same hash verification still runs -- there is no path that skips it.
 
 .PARAMETER SkipDownload
@@ -96,7 +96,7 @@
   **Extraction does not execute the installer.** An earlier version of this script refused to fetch
   at all, on the stated premise that "the installer is an NSIS package whose payload cannot be
   extracted without running it". That premise was measured and is **false**: `7z x` on the pinned
-  installer yields `tesseract.exe`, the DLLs and `tessdata/eng.traineddata`, and all thirty files hash
+  installer yields `tesseract.exe`, the DLLs and `tessdata/eng.traineddata`, and all thirty-one files hash
   to the values recorded below. So the payload can be fetched on a build machine without ever
   running a 53 MB third-party binary, which is what CI needs -- the earlier design left both
   workflows with no payload and the bundler failed the build script before a single test ran.
@@ -154,6 +154,7 @@ $files = @(
     @{ Name = "tesseract.exe";            Size = 1401776; Sha256 = "294a843e691b449b68b486d4c11629fd9a0539a0832844a096bdf7149b7bf69f" },
     @{ Name = "zlib1.dll";                Size = 91136; Sha256 = "f562e75b9a3929f1fefd84b2a76399f7e74e6e5dbda11a7657898f41c3a673f6" },
     @{ Name = "tessdata/eng.traineddata"; Size = 4113088; Sha256 = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2" }
+    @{ Name = "tessdata/configs/tsv"; Size = 22; Sha256 = "59d079bb75d8b3d7c839a3564580cb559e362c93a9d70f234e421c0c3e767e04" }
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -260,4 +261,4 @@ foreach ($file in $files) {
 
 Write-Host ""
 Write-Host "Recognition payload ready in $DestDir"
-Write-Host "Raw total: 196,215,064 bytes across $($files.Count) files."
+Write-Host "Raw total: 196,215,086 bytes across $($files.Count) files."

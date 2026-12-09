@@ -12,7 +12,8 @@
       "resources/qpdf/PROVENANCE.md": "qpdf/PROVENANCE.md",
       "resources/ocr/*.exe": "ocr/",
       "resources/ocr/*.dll": "ocr/",
-      "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/"
+      "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/",
+      "resources/ocr/tessdata/configs/tsv": "ocr/tessdata/configs/tsv"
     },
     "externalBin": [
       "resources/qpdf/qpdf"

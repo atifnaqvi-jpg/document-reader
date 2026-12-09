@@ -85,6 +85,7 @@ const PAYLOAD: &[(&str, u64)] = &[
     ("tesseract.exe", 1401776),
     ("zlib1.dll", 91136),
     ("tessdata/eng.traineddata", 4_113_088),
+    ("tessdata/configs/tsv", 22),
 ];
 
 /// Every `| \`file\` | bytes | licence |` row in the record's payload table.
@@ -236,8 +237,8 @@ fn the_recorded_total_is_the_sum_of_its_rows() {
     let rows = recorded_payload(&record());
     let sum: u64 = rows.values().sum();
     assert_eq!(
-        sum, 196_215_064,
-        "the thirty files must total 196,215,064 B, the figure the release notes and the design both \
+        sum, 196_215_086,
+        "the thirty-one files must total 196,215,086 B, the figure the release notes and the design both \
          quote. Summed from the record: {sum}."
     );
 }
@@ -1205,4 +1206,90 @@ fn the_release_workflow_checks_every_file_the_payload_declares() {
          workflow that checks fewer files than are shipped reports a complete payload while the \
          installer is missing one, and the user reads the result as a broken feature."
     );
+}
+
+/// Every file `PAYLOAD` declares must be matched by one of the bundle's `resources` globs.
+///
+/// `PAYLOAD` and the bundle are separate statements of the same set, and only the second one
+/// decides what reaches the user. `tessdata/configs/tsv` is 22 bytes and was in neither: the
+/// payload list omitted it, and the bundle's `tessdata/*.traineddata` cannot recurse into
+/// `tessdata/configs/`. The engine was therefore installed without the file that makes `tsv` an
+/// output format, and tesseract fell back to plain text — with a `read_params_file: Can't open
+/// tsv` line on stderr that the reader never surfaces. The indexer parsed TSV, found no rows, and
+/// called the page image-only. That is the same shape as the missing DLLs: not a crash, a
+/// fallback that reports success.
+///
+/// The comparison is glob-against-name, written here rather than pulled from a crate so that the
+/// match is auditable: `*` matches within one path segment and does not cross `/`.
+#[test]
+fn every_payload_file_is_reachable_through_a_declared_bundle_glob() {
+    let config = windows_config();
+    let resources = config["bundle"]["resources"]
+        .as_object()
+        .expect("bundle.resources must exist");
+
+    // A file is bundled when some source pattern matches the payload name. `PAYLOAD` names are
+    // relative to `resources/ocr/`, so the patterns are stripped to the same base; the destination
+    // (right-hand side) only says where the file lands and is not part of the question.
+    let patterns: Vec<&str> = resources
+        .keys()
+        .filter_map(|key| key.strip_prefix("resources/ocr/"))
+        .collect();
+
+    let unreachable: Vec<&str> = PAYLOAD
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !patterns.iter().any(|pattern| glob_matches(pattern, name)))
+        .collect();
+
+    assert!(
+        unreachable.is_empty(),
+        "the payload ships files that bundle.resources does not copy, so they would be fetched and \
+         then silently left out of the installer: {unreachable:?}. Declared patterns: {patterns:?}. \
+         A glob does not recurse, so `tessdata/*.traineddata` cannot reach `tessdata/configs/tsv`."
+    );
+
+    // The specific regression, named, so the failure says what breaks rather than only that a set
+    // differs. `tsv` is a *config file* whose content is `tessedit_create_tsv 1`; without it the
+    // engine writes plain text and the TSV parser sees nothing.
+    let tsv = ocr_dir().join("tessdata/configs/tsv");
+    if tsv.is_file() {
+        let body = std::fs::read_to_string(&tsv).expect("read the tsv config");
+        assert!(
+            body.contains("tessedit_create_tsv"),
+            "resources/ocr/tessdata/configs/tsv exists but does not enable TSV output: {body:?}. \
+             The engine would accept the name and print plain text, which the parser reads as a \
+             page with no words."
+        );
+    }
+}
+
+/// `*` matches any run of characters except `/`; every other character is literal.
+fn glob_matches(pattern: &str, name: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(first) = parts.next() else {
+        return pattern == name;
+    };
+    if !name.starts_with(first) {
+        return false;
+    }
+    let mut rest = &name[first.len()..];
+    let tail: Vec<&str> = parts.collect();
+    for (index, part) in tail.iter().enumerate() {
+        if part.is_empty() {
+            // A trailing `*` consumes the rest, but only within one segment.
+            return index + 1 == tail.len() && !rest.contains('/');
+        }
+        match rest.find(part) {
+            Some(position) => {
+                // The skipped run must not cross a directory boundary.
+                if rest[..position].contains('/') {
+                    return false;
+                }
+                rest = &rest[position + part.len()..];
+            }
+            None => return false,
+        }
+    }
+    rest.is_empty()
 }
