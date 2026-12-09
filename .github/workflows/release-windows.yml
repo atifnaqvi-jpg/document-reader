@@ -131,7 +131,7 @@ jobs:
             "ocr\tesseract.exe",
             "ocr\zlib1.dll",
             "ocr\tessdata\eng.traineddata",
-            "ocr\tessdata\configs\tsv",
+            "ocr\tessdata\configs\tsv"
           )
           $missing = @()
           foreach ($name in $expected) {
@@ -245,7 +245,7 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1266, derived and not yet measured on this target. It is
+          # The floor is 1267, derived and not yet measured on this target. It is
           # INCLUDED_PASSED (1285, measured on Linux with a native engine) less 20 for the tests
           # that are `cfg(unix)`: three `cfg(not(windows))` certificate-store refusals plus the
           # `cfg(unix)` poppler render, and seventeen that need a POSIX shell to stand a stub in
@@ -253,7 +253,7 @@ jobs:
           # INCLUDED_PASSED was 1269; the same subtraction gives 1249, so the formula is unchanged
           # and only its input moved. The first Windows run of this tree must confirm 1262, and
           # this comment must then say so and drop the derivation.
-          if ($passed -lt 1266) {
+          if ($passed -lt 1267) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

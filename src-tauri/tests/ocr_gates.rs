@@ -1185,7 +1185,13 @@ fn the_release_workflow_checks_every_file_the_payload_declares() {
         .lines()
         .filter_map(|line| {
             let trimmed = line.trim();
-            let quoted = trimmed.strip_prefix('"')?.strip_suffix("\",")?;
+            // The last element of a PowerShell array carries no trailing comma, and PowerShell
+            // rejects one if present — so both shapes must parse. Requiring `",` silently dropped
+            // the final entry, which is the very position a newly added file occupies.
+            let quoted = trimmed
+                .strip_prefix('"')?
+                .strip_suffix("\",")
+                .or_else(|| trimmed.strip_prefix('"')?.strip_suffix('"'))?;
             // PowerShell paths use a backslash; PAYLOAD uses a forward slash for the one nested
             // file. Normalising before comparing keeps the check about *which* files, not how the
             // step happens to spell them.
@@ -1292,4 +1298,75 @@ fn glob_matches(pattern: &str, name: &str) -> bool {
         }
     }
     rest.is_empty()
+}
+
+/// A PowerShell array literal rejects a trailing comma, and a `shell: pwsh` step that fails to
+/// parse never checks anything.
+///
+/// `$expected = @( "a", "b", )` is a ParserError, not an empty third element: PowerShell reports
+/// "Missing expression after ','" and the step exits 1 before the first `Test-Path`. The release
+/// job hit exactly this at `d5049c8` — one comma after `"ocr\tessdata\eng.traineddata"`, left
+/// behind when the list grew — and the build stopped at "Verify the recognition payload is
+/// complete" with the payload itself complete and correct.
+///
+/// Nothing caught it, because the sibling test above reads the same lines as *text*: it greps for
+/// quoted names and compares sets, which a trailing comma does not disturb. A guard that never
+/// executes its subject cannot prove the subject runs. This one checks the shape the interpreter
+/// refuses, so the failure lands in CI rather than in the only job that produces an installer.
+#[test]
+fn every_powershell_array_literal_is_syntactically_valid() {
+    let root = src_tauri()
+        .parent()
+        .expect("src-tauri has a parent")
+        .to_path_buf();
+    let mut offenders: Vec<String> = Vec::new();
+
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(root.join(".github/workflows"))
+        .expect("read the workflows directory")
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        })
+        .collect();
+    if let Ok(scripts) = std::fs::read_dir(root.join("scripts")) {
+        files.extend(
+            scripts
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "ps1")),
+        );
+    }
+
+    for path in files {
+        let text = std::fs::read_to_string(&path).expect("read a workflow or PowerShell script");
+        let lines: Vec<&str> = text.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            // Only a line that ends the array entry, and only when the next thing that is not a
+            // blank or a comment is the closing parenthesis.
+            if !line.trim_end().ends_with(',') {
+                continue;
+            }
+            let Some(next) = lines[index + 1..].iter().find(|candidate| {
+                let trimmed = candidate.trim();
+                !trimmed.is_empty() && !trimmed.starts_with('#')
+            }) else {
+                continue;
+            };
+            let next = next.trim();
+            if next.starts_with(')') || next.starts_with(") ") || next == ")" {
+                offenders.push(format!(
+                    "{}:{}: trailing comma before `{next}`",
+                    path.strip_prefix(&root).unwrap_or(&path).display(),
+                    index + 1
+                ));
+            }
+        }
+    }
+
+    assert!(
+        offenders.is_empty(),
+        "a trailing comma inside `@( ... )` is a ParserError in PowerShell: the step exits before it \
+         runs a single check, so the job fails with a message about syntax while the thing it was \
+         meant to verify is fine. Offenders: {offenders:#?}"
+    );
 }
