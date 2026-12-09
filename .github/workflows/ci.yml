@@ -384,7 +384,7 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1160 ]; then
+          if [ "$passed" -lt 1162 ]; then
             echo "::error::only $passed tests ran; 1148 is the non-PDFium baseline. A test stopped being collected."
             exit 1
           fi
@@ -452,7 +452,7 @@ jobs:
       # declares `resources/ocr/*.exe`, `*.dll` and `tessdata/*.traineddata`; tauri-build resolves
       # them during the build script, so a fresh checkout with no payload dies there:
       # "glob pattern resources/ocr/*.dll path not found or didn't match any files."
-      # The download is 53 MB and is *extracted*, never executed; all ten files are then checked
+      # The download is 53 MB and is *extracted*, never executed; all thirty files are then checked
       # against recorded hashes. Cache the installer so a re-run does not fetch it twice.
       - name: Fetch the recognition payload
         shell: pwsh
@@ -626,7 +626,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1263) {
+          if ($passed -lt 1265) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

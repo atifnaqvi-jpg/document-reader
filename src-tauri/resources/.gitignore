@@ -29,9 +29,9 @@ qpdf/*.dll
 # tauri-build's externalBin input, written by scripts/fetch-qpdf.ps1
 qpdf/*.exe-*.exe
 
-# P3.5: the recognition payload is fetched, not vendored -- 188 MB of third-party binary
+# P3.5: the recognition payload is fetched, not vendored -- 196 MB of third-party binary
 # (scripts/fetch-tesseract.ps1), for the same reason PDFium and qpdf are. The *record* IS vendored:
-# it names the ten files, their sizes, all four licence families and their hashes, and
+# it names the thirty files, their sizes, their licence families and their hashes, and
 # tests/ocr_gates.rs holds it to the bytes.
 !ocr/
 !ocr/PROVENANCE.md

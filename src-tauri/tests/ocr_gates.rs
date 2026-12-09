@@ -54,15 +54,36 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// Named here as well as in the record because this is the list the *code* depends on. A file that
 /// appears on disk but not in this list, or the reverse, is a drift the record alone would not catch.
 const PAYLOAD: &[(&str, u64)] = &[
-    ("tesseract.exe", 1_401_776),
-    ("libtesseract-5.dll", 111_242_096),
-    ("liblept-5.dll", 12_166_848),
-    ("libstdc++-6.dll", 26_283_190),
-    ("libgcc_s_seh-1.dll", 609_852),
-    ("libwinpthread-1.dll", 376_596),
-    ("icudt64.dll", 27_547_648),
-    ("icuin64.dll", 2_583_059),
-    ("icuuc64.dll", 1_631_763),
+    ("iconv.dll", 33792),
+    ("icudt64.dll", 27547648),
+    ("icuin64.dll", 2583059),
+    ("icuuc64.dll", 1631763),
+    ("libarchive-13.dll", 776211),
+    ("libbz2-1.dll", 71168),
+    ("libcurl-4.dll", 570880),
+    ("libgcc_s_seh-1.dll", 609852),
+    ("libgif-7.dll", 39955),
+    ("libidn2-0.dll", 148992),
+    ("libintl-8.dll", 132608),
+    ("libjbig-2.dll", 57344),
+    ("libjpeg-8.dll", 414720),
+    ("liblept-5.dll", 12166848),
+    ("liblz4-1.dll", 124416),
+    ("liblzma-5.dll", 148480),
+    ("liblzo2-2.dll", 139795),
+    ("libnghttp2-14.dll", 140800),
+    ("libopenjp2.dll", 384000),
+    ("libpng16-16.dll", 219648),
+    ("libstdc++-6.dll", 26283190),
+    ("libtesseract-5.dll", 111242096),
+    ("libtiff-5.dll", 451072),
+    ("libunistring-2.dll", 1829888),
+    ("libwebp-7.dll", 426496),
+    ("libwinpthread-1.dll", 376596),
+    ("libxml2-2.dll", 1255424),
+    ("libzstd-1.dll", 802323),
+    ("tesseract.exe", 1401776),
+    ("zlib1.dll", 91136),
     ("tessdata/eng.traineddata", 4_113_088),
 ];
 
@@ -215,8 +236,8 @@ fn the_recorded_total_is_the_sum_of_its_rows() {
     let rows = recorded_payload(&record());
     let sum: u64 = rows.values().sum();
     assert_eq!(
-        sum, 187_955_916,
-        "the ten files must total 187,955,916 B, the figure the release notes and the design both \
+        sum, 196_215_064,
+        "the thirty files must total 196,215,064 B, the figure the release notes and the design both \
          quote. Summed from the record: {sum}."
     );
 }
@@ -952,4 +973,236 @@ fn the_windows_only_payload_is_not_declared_in_the_base_config() {
             resources.keys().collect::<Vec<_>>()
         );
     }
+}
+
+/// Every non-system DLL a PE file names in its **static** import table, lowercased.
+///
+/// Deliberately static-only. `tesseract.exe` has an empty delay-import directory (verified: RVA 0,
+/// size 0), so a file it names here is demanded by the loader before `main` runs — which is exactly
+/// the failure that produced an empty stderr and exit `0xC0000135`. A delay-loaded name would be
+/// resolved lazily and would *not* explain a pre-`main` abort, so treating the two the same would
+/// turn this guard into a false alarm generator.
+fn static_imports(bytes: &[u8]) -> Vec<String> {
+    const SYSTEM: &[&str] = &[
+        "advapi32",
+        "bcrypt",
+        "comctl32",
+        "comdlg32",
+        "crypt32",
+        "gdi32",
+        "iphlpapi",
+        "kernel32",
+        "kernelbase",
+        "msvcrt",
+        "ntdll",
+        "ole32",
+        "oleaut32",
+        "psapi",
+        "rpcrt4",
+        "secur32",
+        "shell32",
+        "shlwapi",
+        "user32",
+        "userenv",
+        "version",
+        "winmm",
+        "winspool",
+        "ws2_32",
+        "wldap32",
+        "imm32",
+        "setupapi",
+        "dbghelp",
+        "oleacc",
+        "uxtheme",
+        "dwmapi",
+    ];
+
+    let u16_at = |at: usize| -> Option<u16> {
+        bytes
+            .get(at..at + 2)
+            .map(|s| u16::from_le_bytes([s[0], s[1]]))
+    };
+    let u32_at = |at: usize| -> Option<u32> {
+        bytes
+            .get(at..at + 4)
+            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
+
+    let pe = u32_at(0x3C).expect("no DOS header") as usize;
+    assert_eq!(&bytes[pe..pe + 4], b"PE\0\0", "not a PE image");
+    let sections = u16_at(pe + 6).expect("no section count") as usize;
+    let optional = pe + 24;
+    let magic = u16_at(optional).expect("no optional header");
+    // Data directory 1 (the import table) sits after 112 bytes of PE32+ header, or 96 of PE32.
+    let directories = optional + if magic == 0x20B { 112 } else { 96 };
+    let import_rva = u32_at(directories + 8).expect("no import directory") as usize;
+    if import_rva == 0 {
+        return Vec::new();
+    }
+
+    let table = optional + if magic == 0x20B { 240 } else { 216 };
+    let section_at = |index: usize| -> (usize, usize, usize) {
+        let at = table + index * 40;
+        let virtual_size = u32_at(at + 8).expect("truncated section") as usize;
+        let virtual_address = u32_at(at + 12).expect("truncated section") as usize;
+        let raw = u32_at(at + 20).expect("truncated section") as usize;
+        (virtual_address, virtual_size, raw)
+    };
+    let to_offset = |rva: usize| -> Option<usize> {
+        (0..sections).find_map(|index| {
+            let (virtual_address, virtual_size, raw) = section_at(index);
+            (rva >= virtual_address && rva < virtual_address + virtual_size.max(1))
+                .then(|| raw + (rva - virtual_address))
+        })
+    };
+
+    let mut names = Vec::new();
+    let mut entry = to_offset(import_rva).expect("import directory is not mapped");
+    loop {
+        // A descriptor is 20 bytes; an all-zero one terminates the table.
+        if bytes.get(entry..entry + 20).is_none_or(|d| d == [0u8; 20]) {
+            break;
+        }
+        let name_rva = u32_at(entry + 12).expect("truncated import descriptor") as usize;
+        if name_rva == 0 {
+            break;
+        }
+        let at = to_offset(name_rva).expect("import name is not mapped");
+        let end = bytes[at..]
+            .iter()
+            .position(|&b| b == 0)
+            .map(|offset| at + offset)
+            .expect("import name is not terminated");
+        let name = String::from_utf8_lossy(&bytes[at..end]).to_ascii_lowercase();
+        let stem = name.trim_end_matches(".dll");
+        if !SYSTEM.contains(&stem) && !stem.starts_with("api-ms-") && !stem.starts_with("ext-ms-") {
+            names.push(name);
+        }
+        entry += 20;
+    }
+    names
+}
+
+/// The payload must be import-closed: every non-system DLL its binaries name must be shipped.
+///
+/// This is the guard the previous payload needed and did not have. A pinned list of filenames can
+/// only prove that the files *on* the list are present — it is silent about a file that was never
+/// on the list, and a list missing an entry is exactly as self-consistent as one that is complete.
+/// The payload shipped eight DLLs while `tesseract.exe` and `libtesseract-5.dll` both statically
+/// import `libarchive-13.dll` and `libcurl-4.dll`; both were absent, so the engine could never start
+/// on Windows and every scanned page reported "unreadable". Nothing in the suite could see it,
+/// because nothing asked the binaries what they need.
+///
+/// Reading the imports makes the *binaries* the source of truth and the file list a thing to check
+/// against them, which is the only arrangement that can notice an omission.
+#[test]
+fn every_dll_the_payload_binaries_import_is_shipped() {
+    let directory = ocr_dir();
+    let present: Vec<&str> = PAYLOAD
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| directory.join(name).is_file())
+        .collect();
+    if present.is_empty() {
+        println!(
+            "ocr: payload absent ({} files fetched on Windows); import closure NOT checked",
+            PAYLOAD.len()
+        );
+        return;
+    }
+
+    let shipped: BTreeMap<String, ()> = PAYLOAD
+        .iter()
+        .filter(|(name, _)| name.ends_with(".dll") || name.ends_with(".exe"))
+        .map(|(name, _)| (name.to_ascii_lowercase(), ()))
+        .collect();
+
+    let mut unsatisfied: Vec<String> = Vec::new();
+    for (name, _) in PAYLOAD {
+        if !(name.ends_with(".dll") || name.ends_with(".exe")) {
+            continue;
+        }
+        let path = directory.join(name);
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {name}: {e}"));
+        for imported in static_imports(&bytes) {
+            if !shipped.contains_key(&imported) {
+                unsatisfied.push(format!("{name} imports {imported}"));
+            }
+        }
+    }
+
+    unsatisfied.sort();
+    unsatisfied.dedup();
+    assert!(
+        unsatisfied.is_empty(),
+        "the payload is not import-closed, so the engine cannot start on Windows and every page \
+         will be reported unreadable. These imports have no file in the payload:\n  {}\n\
+         Add the missing files to PAYLOAD, to the record's tables, and to \
+         scripts/fetch-tesseract.ps1 — all three, or the drift simply moves.",
+        unsatisfied.join("\n  ")
+    );
+}
+
+/// The release workflow's payload check must name exactly the files `PAYLOAD` declares.
+///
+/// This list is a *third* copy of the same facts, after `PAYLOAD` and the record, and it is the one
+/// that actually ships: it runs on the Windows job, where the payload is real and the installer is
+/// built. A stale copy here is therefore the most expensive kind of drift — the two upstream
+/// copies can be right while the workflow checks a smaller set and passes.
+///
+/// It is also the copy that this defect went through. `$expected` listed ten files, the fetch
+/// script fetched ten, and `tesseract.exe` needed thirty; every check agreed and the installer was
+/// broken. Comparison runs over both directions, so an addition upstream and an addition here are
+/// each caught.
+#[test]
+fn the_release_workflow_checks_every_file_the_payload_declares() {
+    let path = src_tauri()
+        .parent()
+        .expect("src-tauri has a parent")
+        .join(".github/workflows/release-windows.yml");
+    let workflow = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+
+    let start = workflow
+        .find("- name: Verify the recognition payload is complete")
+        .expect("the workflow no longer verifies the recognition payload; the guard it provided is gone");
+    let tail = &workflow[start..];
+    // Skip this step's own `- name:` line, or the region collapses to nothing and the test passes
+    // on an empty list — which is what a first version of this test did.
+    let end = tail[1..]
+        .find("- name:")
+        .expect("the payload step is the last step in the workflow")
+        + 1;
+    let step = &tail[..end];
+
+    // Entries are written `"ocr\name.dll",` — backslash paths, because the step runs in PowerShell
+    // on Windows. Quoted, so a bare mention in a comment cannot satisfy the check.
+    let mut named: Vec<String> = step
+        .lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            let quoted = trimmed.strip_prefix('"')?.strip_suffix("\",")?;
+            // PowerShell paths use a backslash; PAYLOAD uses a forward slash for the one nested
+            // file. Normalising before comparing keeps the check about *which* files, not how the
+            // step happens to spell them.
+            quoted
+                .strip_prefix("ocr\\")
+                .map(|name| name.replace('\\', "/"))
+        })
+        .collect();
+    named.sort();
+
+    let mut declared: Vec<String> = PAYLOAD.iter().map(|(name, _)| name.to_string()).collect();
+    declared.sort();
+
+    assert_eq!(
+        named, declared,
+        "the release workflow does not check the same files the payload declares. On the left, \
+         what the Windows job would verify; on the right, what the gate says is shipped. A \
+         workflow that checks fewer files than are shipped reports a complete payload while the \
+         installer is missing one, and the user reads the result as a broken feature."
+    );
 }

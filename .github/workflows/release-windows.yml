@@ -88,23 +88,49 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-tesseract.ps1
 
-      # The ten files are checked by name. A partial payload is the failure a single existence check
+      # The thirty files are checked by name. A partial payload is the failure a single existence check
       # hides: tesseract.exe launches, then dies loading a DLL that is not there, and the user reads
       # that as "search finds nothing" rather than as a broken install.
       - name: Verify the recognition payload is complete
         shell: pwsh
         run: |
+          # The list is generated from the import closure recorded in
+          # `src-tauri/resources/ocr/PROVENANCE.md`; tests/ocr_gates.rs holds that table to the
+          # binaries. A hand-written list here is what let the engine ship without libcurl and
+          # libarchive: the list and the payload agreed with each other and disagreed with
+          # `tesseract.exe`. Adding a file means adding it upstream, not here.
           $expected = @(
-            "ocr\tesseract.exe",
-            "ocr\libtesseract-5.dll",
-            "ocr\liblept-5.dll",
-            "ocr\libstdc++-6.dll",
-            "ocr\libgcc_s_seh-1.dll",
-            "ocr\libwinpthread-1.dll",
+            "ocr\iconv.dll",
             "ocr\icudt64.dll",
             "ocr\icuin64.dll",
             "ocr\icuuc64.dll",
-            "ocr\tessdata\eng.traineddata"
+            "ocr\libarchive-13.dll",
+            "ocr\libbz2-1.dll",
+            "ocr\libcurl-4.dll",
+            "ocr\libgcc_s_seh-1.dll",
+            "ocr\libgif-7.dll",
+            "ocr\libidn2-0.dll",
+            "ocr\libintl-8.dll",
+            "ocr\libjbig-2.dll",
+            "ocr\libjpeg-8.dll",
+            "ocr\liblept-5.dll",
+            "ocr\liblz4-1.dll",
+            "ocr\liblzma-5.dll",
+            "ocr\liblzo2-2.dll",
+            "ocr\libnghttp2-14.dll",
+            "ocr\libopenjp2.dll",
+            "ocr\libpng16-16.dll",
+            "ocr\libstdc++-6.dll",
+            "ocr\libtesseract-5.dll",
+            "ocr\libtiff-5.dll",
+            "ocr\libunistring-2.dll",
+            "ocr\libwebp-7.dll",
+            "ocr\libwinpthread-1.dll",
+            "ocr\libxml2-2.dll",
+            "ocr\libzstd-1.dll",
+            "ocr\tesseract.exe",
+            "ocr\zlib1.dll",
+            "ocr\tessdata\eng.traineddata",
           )
           $missing = @()
           foreach ($name in $expected) {
@@ -218,15 +244,15 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1263, derived and not yet measured on this target. It is
-          # INCLUDED_PASSED (1283, measured on Linux with a native engine) less 20 for the tests
+          # The floor is 1265, derived and not yet measured on this target. It is
+          # INCLUDED_PASSED (1285, measured on Linux with a native engine) less 20 for the tests
           # that are `cfg(unix)`: three `cfg(not(windows))` certificate-store refusals plus the
           # `cfg(unix)` poppler render, and seventeen that need a POSIX shell to stand a stub in
           # for qpdf. The previous 1249 was MEASURED in run 47918935886 at 66900a3, when
           # INCLUDED_PASSED was 1269; the same subtraction gives 1249, so the formula is unchanged
           # and only its input moved. The first Windows run of this tree must confirm 1262, and
           # this comment must then say so and drop the derivation.
-          if ($passed -lt 1263) {
+          if ($passed -lt 1265) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
@@ -358,7 +384,7 @@ jobs:
             page yet. Ruled out of 1.6.0 and recorded rather than left to be discovered.
 
             This release costs about **+36.5 MB, +272 %** on the installer: the engine payload is
-            187,955,916 B across ten files, 36,468,892 B compressed, for an installer of roughly
+            196,215,064 B across thirty files, 54,670,793 B compressed, for an installer of roughly
             50 MB. Accepted on measurement; the smaller alternative was never built and is not
             claimed.
 

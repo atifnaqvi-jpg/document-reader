@@ -374,9 +374,9 @@ fi
 # `#[ignore]`d rows and two plain unit rows since these pins were last set, which is the whole of
 # the drift; nothing was removed. Raising rather than leaving headroom is what makes a test that
 # stops being collected fail here instead of passing quietly.
-PIN_PLAIN_PASSED=1160
+PIN_PLAIN_PASSED=1162
 PIN_PLAIN_IGNORED=123
-PIN_IGNORED_PASSED=1283
+PIN_IGNORED_PASSED=1285
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts
