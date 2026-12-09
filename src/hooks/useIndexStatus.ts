@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getIndexStatus, indexDocument, toAppError } from "../api/invoke";
-import { INDEX_PROGRESS_EVENT } from "../api/types";
-import type { AppError, IndexProgress, IndexStatus } from "../api/types";
+import { INDEX_PROGRESS_EVENT, INDEX_STATUS_EVENT } from "../api/types";
+import type {
+  AppError,
+  IndexProgress,
+  IndexStatus,
+  IndexStatusEvent,
+} from "../api/types";
 
 /**
  * A document's indexing status (P1-D6).
@@ -37,6 +42,17 @@ export function useIndexStatus(docId: string | null) {
       });
     });
 
+    // The terminal event is what replaces "running" with the outcome. Without it the pane above
+    // would sit at the last fraction forever: the progress event can never say "done", and the
+    // read-back below has already happened by the time most runs finish.
+    const unlistenStatus = listen<IndexStatusEvent>(
+      INDEX_STATUS_EVENT,
+      (event) => {
+        if (cancelled || event.payload.docId !== docId) return;
+        setStatus(event.payload.status);
+      },
+    );
+
     // Read-back after subscribing: indexing starts at import, so by the time the viewer
     // mounts the work may already be in progress or finished.
     getIndexStatus(docId)
@@ -52,6 +68,7 @@ export function useIndexStatus(docId: string | null) {
     return () => {
       cancelled = true;
       void unlisten.then((stop) => stop());
+      void unlistenStatus.then((stop) => stop());
     };
   }, [docId]);
 

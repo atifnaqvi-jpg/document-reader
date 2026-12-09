@@ -110,7 +110,11 @@ describe("IndexingIndicator recognition outcome", () => {
   it("says nothing at all for a document whose text layer was complete", async () => {
     // The other half of Q4, and the easy one to get wrong: a notice on every document trains the
     // user to ignore the notice, which would then hide the case the notice exists for.
+    //
+    // `pagesText` is what makes this silence *earned*. Before D20 every counter was zero for this
+    // document and for a scanned one whose run counted nothing, and the pane was silent for both.
     const backend = mountIndicator({
+      pagesText: 10,
       pagesRecognized: 0,
       pagesImageOnly: 0,
       pagesSkipped: 0,
@@ -119,6 +123,49 @@ describe("IndexingIndicator recognition outcome", () => {
     expect(backend.callsTo("get_index_status")).toHaveLength(1);
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText(/recognis|no text|could not be read/i)).toBeNull();
+  });
+
+  it("never stays silent when a document had pages but nothing was counted", async () => {
+    // D20 itself. Ten pages, every counter zero, no text layer claimed: this is the status a run
+    // that failed to account for its pages leaves behind, and on 1.6.0 it rendered nothing at all —
+    // no bar, no notice — while the user searched a scanned contract for a word printed on it.
+    // Silence here is indistinguishable from a born-digital document, so it is banned.
+    const backend = mountIndicator({
+      pagesText: 0,
+      pagesRecognized: 0,
+      pagesImageOnly: 0,
+      pagesSkipped: 0,
+    });
+    await settle(backend);
+    expect(backend.callsTo("get_index_status")).toHaveLength(1);
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/No searchable text was found on 10 pages/i);
+  });
+
+  it("speaks when the record predates the text-layer count", async () => {
+    // A status written by an older build has no `pagesText`. Guessing "text layer" from an absent
+    // field is exactly how the silence shipped, so the unknown case is reported rather than assumed.
+    const backend = mountIndicator({
+      pagesRecognized: 0,
+      pagesImageOnly: 0,
+      pagesSkipped: 0,
+    });
+    await settle(backend);
+    expect(backend.callsTo("get_index_status")).toHaveLength(1);
+    expect(await screen.findByRole("status")).toHaveTextContent(/No searchable text/i);
+  });
+
+  it("gives the engine's own reason when recognition read words it could not trust", async () => {
+    // The confidence floor is where D20's German page could plausibly have gone: words read, none
+    // reaching 30%, so nothing indexed. "Nothing to recognise" would be the wrong sentence.
+    mountIndicator({
+      pagesImageOnly: 1,
+      imageOnlyReason:
+        "text recognition read 12 word(s) but none reached the 30% confidence floor (best 21%)",
+    });
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/1 page had no text to recognise/i);
+    expect(notice).toHaveTextContent(/30% confidence floor/i);
   });
 
   it("names the language problem instead of pretending the pages were empty", async () => {
@@ -135,6 +182,45 @@ describe("IndexingIndicator recognition outcome", () => {
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent(/2 pages|Text recognised on 2 pages/i);
     expect(notice).toHaveTextContent(/4 pages could not be read/i);
+  });
+
+  it("replaces the progress line with the outcome when the run finishes", async () => {
+    // D20's other half. Indexing starts from `open_document`, so the pane is already mounted by the
+    // time the last page is recognised: a run that only *stored* its terminal status was never seen,
+    // and the bar sat at "Indexing 8 / 8" indefinitely. The `index://status` event is what turns the
+    // stored status into a visible line, and it must be routed by document so a terminal event for
+    // another document cannot overwrite this pane.
+    const backend = mountIndicator({ state: "running", done: 3, total: 8 });
+    expect(await screen.findByRole("status")).toHaveTextContent(/Indexing 3 \/ 8/i);
+    const before = backend.eventListenCount();
+    expect(before).toBeGreaterThanOrEqual(2);
+
+    await act(async () => {
+      backend.emitEvent("index://status", {
+        docId: "doc-1",
+        status: { state: "done", done: 8, total: 8, pagesRecognized: 8 },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/Text recognised on 8 pages/i),
+    );
+    expect(screen.queryByText(/Indexing 8 \/ 8/i)).toBeNull();
+  });
+
+  it("ignores a terminal event for a different document", async () => {
+    // Two documents can be indexing at once; a pane showing one must not be told about the other.
+    const backend = mountIndicator({ state: "running", done: 1, total: 8 });
+    expect(await screen.findByRole("status")).toHaveTextContent(/Indexing 1 \/ 8/i);
+
+    await act(async () => {
+      backend.emitEvent("index://status", {
+        docId: "doc-2",
+        status: { state: "done", done: 99, total: 99, pagesRecognized: 99 },
+      });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(/Indexing 1 \/ 8/i);
   });
 
   it("still shows progress while a run is in flight", async () => {

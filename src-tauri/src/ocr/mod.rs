@@ -220,6 +220,81 @@ pub fn is_safe_language_tag(language: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// Turns the words the engine returned into the outcome the index records.
+///
+/// Split from [`OcrExtractor::recognize_page`] so the three-way classification is testable without a
+/// child process. It matters that "no words at all" and "words, all below the floor" stay distinct:
+/// collapsing them makes a noisy scan indistinguishable from a blank page, and the user is told
+/// their document has no text when it in fact has text this build cannot read confidently.
+fn classify(words: &[RecognizedWord]) -> Recognition {
+    if words.is_empty() {
+        return Recognition::Empty;
+    }
+    match words_to_text(words) {
+        Some(text) => Recognition::Text(text),
+        None => Recognition::BelowFloor {
+            words: words.len(),
+            best: words
+                .iter()
+                .map(|word| word.confidence)
+                .fold(f32::MIN, f32::max),
+        },
+    }
+}
+
+/// The arguments the engine is always given.
+///
+/// **Options come before the positional arguments.** Tesseract stops option parsing at the first
+/// non-option argument: given `stdin stdout tsv -l eng` it treats `-l` and `eng` as *config file
+/// names*, prints `read_params_file: Can't open -l`, and silently falls back to its built-in default
+/// language. Measured 2026-12-09 on 5.3.4, and the old order produced that message on every page of
+/// every run. It stayed invisible only because the default is already `eng` — the one language 1.6.0
+/// ships — so the defect would have surfaced as "recognition is broken, no error" the moment a
+/// second language or a non-default segmentation mode mattered. That is D20's symptom exactly.
+///
+/// Extracted rather than inlined so the ordering is asserted without spawning a child: a real child
+/// passes on any host whose default happens to be `eng`, which is the false green this bug already
+/// produced once.
+fn extractor_arguments(language: &str) -> Vec<String> {
+    vec![
+        "-l".to_string(),
+        language.to_string(),
+        // `--psm 3` (fully automatic page segmentation) is tesseract's default, stated explicitly so
+        // a default change in a future build cannot silently alter output.
+        "--psm".to_string(),
+        "3".to_string(),
+        "stdin".to_string(),
+        "stdout".to_string(),
+        "tsv".to_string(),
+    ]
+}
+
+/// What recognition found on one page image.
+///
+/// `Empty` and `BelowFloor` are both "no indexable text" and produce the same one-line notice, but
+/// they are different facts about the document. Keeping them apart is what lets the outcome name a
+/// reason instead of being silent about a page the engine *did* read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Recognition {
+    /// At least one word cleared the floor; this is the text to index.
+    Text(String),
+    /// The engine ran and found words, but every one was below [`MIN_CONFIDENCE`]. A noisy scan, a
+    /// rotated scan, and a language mismatch all look like this.
+    BelowFloor { words: usize, best: f32 },
+    /// The engine ran and found no words at all: blank paper, or nothing it could segment.
+    Empty,
+}
+
+impl Recognition {
+    /// The indexable text, if any.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+}
+
 /// Recognises text on an already-rendered page image.
 ///
 /// Takes the encoded page **image**, not the document: rendering is the caller's job so this type
@@ -274,24 +349,23 @@ impl OcrExtractor {
         Ok(parse_tsv(&output))
     }
 
-    /// Recognises one page image into indexable text (D-C4's `Option` contract).
-    pub fn recognize_text(&self, png: &[u8]) -> Result<Option<String>, AppError> {
-        Ok(words_to_text(&self.recognize_image(png)?))
+    /// Recognises one page image into indexable text, saying **why** there is none when there is
+    /// none.
+    ///
+    /// The confidence floor is not a silent drop. A page whose words were all below
+    /// [`MIN_CONFIDENCE`] is [`Recognition::BelowFloor`] and reports the best score it saw, which
+    /// is the difference between "this scan is too noisy for this engine" and "this page is blank".
+    /// Both render as the same sentence today, but they are different facts and D20 was the cost
+    /// of not having the distinction: the outcome could not say which had happened.
+    pub fn recognize_page(&self, png: &[u8]) -> Result<Recognition, AppError> {
+        Ok(classify(&self.recognize_image(png)?))
     }
 
     fn run_child(&self, png: &[u8]) -> Result<String, AppError> {
         // The image goes in on stdin and the table comes out on stdout, so no temporary file is
         // created and there is nothing to leak on any exit path (§3.4).
         let mut child = Command::new(&self.sidecar.executable)
-            .arg("stdin")
-            .arg("stdout")
-            .arg("tsv")
-            .arg("-l")
-            .arg(&self.language)
-            // Recognition only: `--psm 3` (fully automatic page segmentation) is tesseract's default
-            // and is stated here so a default change in a future build cannot silently alter output.
-            .arg("--psm")
-            .arg("3")
+            .args(extractor_arguments(&self.language))
             // Nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
             .env_clear()
             .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
@@ -647,6 +721,88 @@ mod tests {
         assert_eq!(error.code(), "OCR_UNAVAILABLE");
 
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The engine must be given its options **before** the positional arguments.
+    ///
+    /// Tesseract stops option parsing at the first non-option argument, so `stdin stdout tsv -l eng`
+    /// makes it treat `-l` and `eng` as config-file names, print `read_params_file: Can't open -l`,
+    /// and fall back to its built-in default language. Measured 2026-12-09 on 5.3.4. It stayed
+    /// invisible because the default *is* `eng`, so the one language this build ships looked fine —
+    /// the defect would only surface as "recognition is broken" once a second language or a
+    /// non-default `--psm` mattered, with no error a user could report.
+    ///
+    /// This asserts the constructed argument vector rather than running a child: the contract is
+    /// about ordering, and a real child would pass on any host whose default happens to be `eng`,
+    /// which is exactly the false green the bug already produced once.
+    /// A page the engine read but could not trust is **not** a blank page.
+    ///
+    /// This is the distinction D20 needed: the German page could plausibly have gone this way — many
+    /// words, all under the confidence floor — and the outcome would then have said "nothing to
+    /// recognise" when the truth was "read 40 words, best 21%". Mutation: reporting
+    /// `Recognition::Empty` for this case SURVIVED every other test in the crate before this one
+    /// existed.
+    #[test]
+    fn words_below_the_floor_are_below_floor_not_empty() {
+        let words = vec![
+            RecognizedWord {
+                text: "Mehrarbeit".into(),
+                left: 0,
+                top: 0,
+                width: 10,
+                height: 10,
+                confidence: 12.0,
+            },
+            RecognizedWord {
+                text: "vermerkt".into(),
+                left: 0,
+                top: 0,
+                width: 10,
+                height: 10,
+                confidence: MIN_CONFIDENCE - 2.0,
+            },
+        ];
+        assert_eq!(
+            super::classify(&words),
+            Recognition::BelowFloor {
+                words: 2,
+                best: MIN_CONFIDENCE - 2.0
+            },
+            "two readable-but-untrusted words must be reported as below the floor, naming the best \
+             score, not as an empty page"
+        );
+        assert_eq!(
+            super::classify(&[]),
+            Recognition::Empty,
+            "no rows at all is the only shape that means empty"
+        );
+    }
+
+    #[test]
+    fn a_word_at_the_floor_is_indexed() {
+        let words = vec![RecognizedWord {
+            text: "Mehrarbeit".into(),
+            left: 0,
+            top: 0,
+            width: 10,
+            height: 10,
+            confidence: MIN_CONFIDENCE,
+        }];
+        assert_eq!(
+            super::classify(&words),
+            Recognition::Text("Mehrarbeit".to_string()),
+            "the floor is inclusive; a word exactly at it is trusted"
+        );
+    }
+
+    #[test]
+    fn engine_options_precede_the_positional_arguments() {
+        assert_eq!(
+            super::extractor_arguments("eng"),
+            ["-l", "eng", "--psm", "3", "stdin", "stdout", "tsv"],
+            "options must precede the positional arguments; putting `-l eng` after `tsv` makes \
+             tesseract treat them as config files and silently use its default language"
+        );
     }
 
     #[test]

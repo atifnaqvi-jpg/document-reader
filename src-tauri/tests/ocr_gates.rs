@@ -26,6 +26,13 @@ fn src_tauri() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+fn repo_root() -> PathBuf {
+    src_tauri()
+        .parent()
+        .expect("src-tauri has a parent")
+        .to_path_buf()
+}
+
 fn ocr_dir() -> PathBuf {
     src_tauri().join("resources/ocr")
 }
@@ -577,8 +584,213 @@ fn a_stored_rotation_is_applied_before_recognition_rasterises_the_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The recognition payload must not be declared in the **base** config, only the Windows overlay.
+/// D20: the shipped pipeline, end to end, on an image-only page whose text is known.
 ///
+/// **This is the test that did not exist when 1.6.0 shipped.** Every other test in this file reads
+/// files and asserts facts *about* them; none indexed a scanned page and searched it. The result
+/// was a release whose central claim had never been executed on any platform.
+///
+/// It drives `index_document_with_ocr` — the entry point the command layer calls — with a real
+/// `OcrEngine` built from a real `Sidecar`, over a committed image-only fixture, and then searches
+/// the real FTS5 index for a word printed on the page. Nothing is stubbed: the engine is a
+/// tesseract child process, the raster comes from PDFium, and the assertion is on what
+/// `search::query` returns.
+///
+/// **Why the fixture is English.** The bundled engine is `eng` (ruled Q3), so a German fixture would
+/// prove only what a language mismatch does. `ocr-scan-english.pdf` carries the word *Mehrarbeit*
+/// inside English body text — the exact string the user typed. If this test cannot find it the
+/// defect is in this tree; if it can, then the German document is a language-coverage question and
+/// the outcome must say so out loud instead of saying nothing.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn d20_a_scanned_page_becomes_searchable_end_to_end() {
+    use document_reader_lib::db::search;
+    use document_reader_lib::index::app::index_document_with_ocr;
+    use document_reader_lib::index::IndexService;
+    use document_reader_lib::ocr::{OcrEngine, OcrExtractor, Sidecar};
+    use document_reader_lib::render::RenderService;
+
+    // The bundled payload is a Windows x64 build, so on a Linux host it exists but cannot be
+    // executed. `OCR_EXE`/`OCR_TESSDATA` let this row run against a native engine of the same major
+    // version; the default is the shipped layout, which is what Windows CI exercises.
+    let payload = src_tauri().join("resources/ocr");
+    let executable = std::env::var("OCR_EXE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| payload.join("tesseract.exe"));
+    let tessdata = std::env::var("OCR_TESSDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| payload.join("tessdata"));
+    let engine = OcrEngine::new(
+        Sidecar::resolve(Some(executable), Some(payload.clone()), Some(tessdata))
+            .map(OcrExtractor::new),
+    );
+    // Fetched, not vendored, so absence is a *skip with a reason* rather than a pass.
+    if !engine.is_available() {
+        eprintln!(
+            "OCR_UNAVAILABLE: the recognition payload is not at {}; the pipeline was not verified",
+            payload.display()
+        );
+        return;
+    }
+
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    let render = std::sync::Arc::new(RenderService::new());
+    let service = IndexService::new();
+
+    let path = src_tauri().join("tests/fixtures/ocr-scan-english.pdf");
+    let entry = db
+        .with(|connection| document_reader_lib::library::open_and_import(connection, &path, 1))
+        .expect("import the image-only fixture");
+    let doc_id = entry.meta.id.clone();
+
+    // The fixture must genuinely have no text layer, or this row measures extraction and reports
+    // it as recognition.
+    let layer = render
+        .extract_text(Path::new(&entry.path), None, 0)
+        .expect("extract the text layer");
+    assert!(
+        layer.trim().is_empty(),
+        "the fixture has a text layer, so it does not exercise recognition: {layer:?}"
+    );
+
+    let summary = index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+        .expect("index the scanned fixture");
+
+    // The accounting invariant: one image-only page reaches exactly one bucket.
+    let counted = summary.pages_recognized + summary.pages_image_only + summary.pages_skipped;
+    assert_eq!(
+        counted, 1,
+        "one image-only page must be accounted for exactly once; got {summary:?}"
+    );
+    assert_eq!(
+        summary.pages_recognized, 1,
+        "the page is legible, so recognition must read it rather than reporting nothing: {summary:?}"
+    );
+
+    // The user-facing assertion: the word they typed returns a hit, on the page it is printed on.
+    let hits = db
+        .with(|connection| search::query(connection, "Mehrarbeit", 10))
+        .expect("search the index");
+    assert!(
+        !hits.is_empty(),
+        "searching for a word printed on the scanned page returned nothing. Summary {summary:?} \
+         claims {} page(s) were recognised.",
+        summary.pages_recognized
+    );
+    assert_eq!(hits[0].page, 0, "the hit must point at the page it is on");
+}
+
+/// The event names the backend emits must be the ones the frontend listens for.
+///
+/// These cross a process boundary as bare strings with nothing type-checking them, which is the
+/// P3.4 defect shape exactly: `getIndexStatus` existed, was correct, and had no consumer, so nothing
+/// noticed. D20 is the same failure one level down — the run *stored* the outcome that explains an
+/// empty search, and no event ever carried it to the pane.
+///
+/// Reading the TypeScript source is deliberate: a Rust constant asserting against itself proves
+/// nothing, and a test that imported the TS would need a bundler in the Rust test binary.
+#[test]
+fn the_terminal_status_event_name_matches_what_the_frontend_listens_for() {
+    let backend = std::fs::read_to_string(src_tauri().join("src/index/app.rs"))
+        .expect("the backend event constants live here");
+    let frontend = std::fs::read_to_string(repo_root().join("src/api/types.ts"))
+        .expect("the frontend event constants live here");
+    let hook = std::fs::read_to_string(repo_root().join("src/hooks/useIndexStatus.ts"))
+        .expect("the hook is where an event becomes visible");
+
+    for (name, listener) in [
+        ("PROGRESS_EVENT", "INDEX_PROGRESS_EVENT"),
+        ("STATUS_EVENT", "INDEX_STATUS_EVENT"),
+    ] {
+        let value = backend
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix(&format!("pub const {name}: &str = "))
+            })
+            .unwrap_or_else(|| panic!("{name} is not declared in the backend"));
+        let (quoted, _) = value
+            .split_once(';')
+            .expect("a constant ends with a semicolon");
+        assert!(
+            frontend.contains(&format!("export const {listener} = {quoted};")),
+            "{listener} in src/api/types.ts does not mirror the backend's {name} ({quoted})"
+        );
+        assert!(
+            hook.contains("listen<") && hook.contains(listener),
+            "{listener} is defined but useIndexStatus.ts does not listen for it, so the event nothing \
+             carries would be replaced by an event nothing reads"
+        );
+    }
+}
+
+/// D20's counting invariant, stated without an engine: a page with no text layer reaches exactly
+/// one of the three outcomes on **every** path through the decision, including the failing one.
+///
+/// `absorb_page` has one arm per variant, so this is a property of the types today. It is asserted
+/// anyway because the failure it prevents is silent and was reported by a user: a summary of all
+/// zeroes renders as *nothing at all* in the pane, which is indistinguishable from a born-digital
+/// document that correctly says nothing.
+#[test]
+fn every_page_reaches_exactly_one_outcome() {
+    use document_reader_lib::index::{run, PageText};
+    use document_reader_lib::model::AppError;
+
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    let descriptions = [
+        "text layer",
+        "recognition",
+        "nothing to recognise",
+        "per-page failure",
+    ];
+    let pages = 3u32;
+
+    for description in descriptions {
+        // Built per call rather than cloned: `AppError` is not `Clone`, and reusing one would mean
+        // the failure path was never constructed twice.
+        let outcome = || match description {
+            "text layer" => Ok(PageText::Text("text".into())),
+            "recognition" => Ok(PageText::Recognized("word".into())),
+            "nothing to recognise" => Ok(PageText::ImageOnly { reason: None }),
+            _ => Err(AppError::OcrFailed("engine exited 1".into())),
+        };
+        let summary = run(
+            &db,
+            &format!("d20-{description}"),
+            pages,
+            |_| outcome(),
+            || false,
+            |_| {},
+        )
+        .expect("a per-page outcome must not abort the run");
+        let counted = summary.pages_text
+            + summary.pages_recognized
+            + summary.pages_image_only
+            + summary.pages_skipped;
+        assert_eq!(
+            counted, pages,
+            "{description}: {counted} of {pages} pages were counted. An uncounted page is \
+             invisible to every surface, which is the silence reported on 1.6.0. Summary: {summary:?}"
+        );
+    }
+
+    // All three counters zero must be unreachable for a document that had pages, because the pane
+    // renders nothing at all for that shape.
+    let scanned = run(
+        &db,
+        "d20-all-image-only",
+        pages,
+        |_| Ok(PageText::ImageOnly { reason: None }),
+        || false,
+        |_| {},
+    )
+    .expect("run");
+    assert!(
+        scanned.pages_recognized + scanned.pages_image_only + scanned.pages_skipped > 0,
+        "a scan that produced nothing must still say so; all-zero counts render as silence"
+    );
+}
+
 /// This is the guard for the failure that made P3.5's CI red on both commits. `tauri.conf.json` is
 /// shared by every target; `tauri.windows.conf.json` is overlaid on Windows only. Declaring
 /// `resources/ocr/*.dll` in the shared file made the *Linux* job demand a 188 MB Windows payload

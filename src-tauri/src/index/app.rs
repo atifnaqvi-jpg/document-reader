@@ -16,12 +16,20 @@ use crate::index::{
     run_until_current, IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
 };
 use crate::model::{AppError, Format, LibraryEntry};
-use crate::ocr::OcrEngine;
+use crate::ocr::{OcrEngine, Recognition};
 use crate::provider::{ReaderProvider, TextProvider};
 use crate::render::RenderService;
 
 /// Tauri event carrying [`IndexProgress`] (P1-D6).
 pub const PROGRESS_EVENT: &str = "index://progress";
+
+/// Emitted once when a run reaches a terminal state, carrying the stored [`IndexStatus`].
+///
+/// Without it a pane that is already mounted learns "done" only by remounting and reading back. The
+/// progress event cannot carry that: its payload is a fraction, and the one caller that sets state
+/// from it always sets `running`. Measured 2026-12-09: after the final page the indicator would sit
+/// at "Indexing 8 / 8" indefinitely, because no later event ever corrected it.
+pub const STATUS_EVENT: &str = "index://status";
 
 /// Resolves what a run needs to index a document: its current hash and page count.
 ///
@@ -122,14 +130,14 @@ pub fn extract_page_for_index(
     // one path where "no text" is genuinely all we can say, and it is why the run still works on a
     // build without the payload.
     let Some(engine) = ocr else {
-        return Ok(PageText::ImageOnly);
+        return Ok(PageText::ImageOnly { reason: None });
     };
     // A configured-but-broken bundle raises here, on the page that actually needed it, rather than
     // being reported as an empty page (D-C5). `OcrUnavailable` aborts the run inside `index::run`.
     let ocr = engine.extractor()?;
     // Only a PDF has a page image to recognise. A text format that extracted nothing is empty.
     if entry.meta.format != Format::Pdf {
-        return Ok(PageText::ImageOnly);
+        return Ok(PageText::ImageOnly { reason: None });
     }
 
     // Rendering for recognition uses the provider directly rather than `RenderService::render`, for
@@ -141,9 +149,22 @@ pub fn extract_page_for_index(
         page,
         OCR_RENDER_SCALE,
     )?;
-    match ocr.recognize_text(&raster.bytes)? {
-        Some(text) => Ok(PageText::Recognized(text)),
-        None => Ok(PageText::ImageOnly),
+    // The reason travels with the page rather than being collapsed into "nothing". A page the
+    // engine read at confidence 12 and a blank page are the same *outcome* and different *facts*;
+    // without this, the notice cannot tell a user whose scan was too noisy from one whose page was
+    // empty, and D20's silence was partly that collapse.
+    match ocr.recognize_page(&raster.bytes)? {
+        Recognition::Text(text) => Ok(PageText::Recognized(text)),
+        Recognition::BelowFloor { words, best } => Ok(PageText::ImageOnly {
+            reason: Some(format!(
+                "text recognition read {words} word(s) but none reached the {:.0}% confidence \
+                 floor (best {best:.0}%)",
+                crate::ocr::MIN_CONFIDENCE
+            )),
+        }),
+        Recognition::Empty => Ok(PageText::ImageOnly {
+            reason: Some("text recognition found no words on the page".to_string()),
+        }),
     }
 }
 
@@ -211,6 +232,22 @@ pub fn index_document_with_ocr(
     if summary.is_err() {
         if let Ok(Some(source)) = resolve_source(db, render, doc_id) {
             let _ = mark_failed(db, doc_id, source.page_count);
+        }
+    }
+
+    // Terminal state is announced, not merely stored. The pane is usually mounted by now (indexing
+    // starts from `open_document`, long before the last page), and the progress event's payload is a
+    // fraction that always means "running". So the outcome line — the one D20 says must always
+    // appear for a scanned document — would only ever be seen after a remount without this.
+    if let Some(app) = app {
+        if let Ok(Some(status)) = read_status(db, doc_id) {
+            let _ = app.emit(
+                STATUS_EVENT,
+                crate::index::IndexStatusEvent {
+                    doc_id: doc_id.to_string(),
+                    status,
+                },
+            );
         }
     }
 

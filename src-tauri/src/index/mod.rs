@@ -45,6 +45,18 @@ pub enum IndexState {
     Failed,
 }
 
+/// Payload of the `index://status` event: which document, and how its run ended.
+///
+/// The document id is here rather than on [`IndexStatus`] for two reasons: the status is also stored
+/// in `AppState` under a key that already names the document, and a pane must be able to ignore a
+/// terminal event for a document it is not showing. A bare status would have to be trusted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexStatusEvent {
+    pub doc_id: String,
+    pub status: IndexStatus,
+}
+
 /// Status written to `AppState` under [`status_key`], so the viewer still knows a
 /// document is indexing after a pane remount (P1-D6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +65,14 @@ pub struct IndexStatus {
     pub state: IndexState,
     pub done: u32,
     pub total: u32,
+    /// Pages that were read from their own text layer.
+    ///
+    /// `Option`, not a bare count, because it is what separates the two meanings of "every
+    /// recognition counter is zero": every page had a text layer (correctly silent), or nothing was
+    /// counted at all (D20's silence). `None` is a record written before this field existed, and the
+    /// pane treats it as unknown rather than guessing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages_text: Option<u32>,
     /// Pages indexed by on-device recognition (P3.5).
     ///
     /// Stored with the status rather than only returned, because the summary is consumed by whoever
@@ -67,6 +87,13 @@ pub struct IndexStatus {
     /// Pages that failed extraction or recognition.
     #[serde(default)]
     pub pages_skipped: u32,
+    /// Why the pages that had no text layer had nothing to read (P3.5 D-C4, D20).
+    ///
+    /// Stored beside the counts for the same reason the counts are stored: the run's summary is
+    /// dropped by the auto-index path, so a reason that lived only in the return value could never
+    /// reach the pane after a remount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_only_reason: Option<String>,
     /// Set when recognition could not run because the document's language is not bundled (ruled
     /// Q3). A string rather than a bool so the message can name the language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,10 +123,26 @@ pub enum PageText {
     Text(String),
     /// The page had no text layer, and on-device recognition produced this.
     Recognized(String),
-    /// The page had no text layer and recognition found nothing confident. Row 13 of the design's
+    /// The page had no text layer and recognition found nothing indexable. Row 13 of the design's
     /// acceptance table: this is a *successful* answer, not a failure — it must never be counted as
     /// one, and never silently.
-    ImageOnly,
+    ///
+    /// `reason` is why, when the engine could say: words it read but could not trust, or nothing it
+    /// could find at all. `None` covers the paths where nothing ran (no engine configured, a
+    /// non-PDF), which is also a fact worth distinguishing from a blank page.
+    ImageOnly { reason: Option<String> },
+}
+
+impl PageText {
+    /// True when this outcome came from the recognition engine rather than a text layer.
+    ///
+    /// Used to report progress per *page*: a batch is 32 pages, and a scanned page costs seconds of
+    /// recognition, so reporting only at the batch boundary leaves the bar frozen for minutes on a
+    /// short scan. Measured 2026-12-09: an 8-page scan emitted exactly one event, at the very end,
+    /// which is why no progress bar ever appeared for the user who reported D20.
+    pub fn used_recognition(&self) -> bool {
+        matches!(self, Self::Recognized(_)) || matches!(self, Self::ImageOnly { reason: Some(_) })
+    }
 }
 
 impl From<String> for PageText {
@@ -127,7 +170,12 @@ fn absorb_page(
             batch.push((page, text));
             summary.pages_recognized += 1;
         }
-        PageText::ImageOnly => summary.pages_image_only += 1,
+        PageText::ImageOnly { reason } => {
+            summary.pages_image_only += 1;
+            if summary.image_only_reason.is_none() {
+                summary.image_only_reason = reason;
+            }
+        }
     }
 }
 
@@ -147,6 +195,14 @@ pub struct IndexSummary {
     /// Reported rather than dropped: without this count a scanned document indexes "successfully"
     /// with zero rows and nothing anywhere says so.
     pub pages_image_only: u32,
+    /// Why the first image-only page had nothing to read, when the engine could say.
+    ///
+    /// One reason rather than a list: the notice is a single sentence per document, and eight pages
+    /// of the same cause is the same fact. `None` means no image-only page, or a cause that was not
+    /// recognised, and the notice then says only that there was nothing to read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_only_reason: Option<String>,
+
     /// True when a newer request superseded this run before it finished.
     pub cancelled: bool,
 }
@@ -207,10 +263,29 @@ pub fn run(
 
         let batch_end = (processed + PAGES_PER_BATCH).min(page_count);
         let mut batch: Vec<(u32, String)> = Vec::with_capacity(PAGES_PER_BATCH as usize);
+        // Every page in this batch reported for itself, so the batch-boundary event below would be
+        // a duplicate of the last one. Suppressing it keeps "one report per page, plus one per batch
+        // for pages that did not report" true instead of double-counting completion.
+        let mut reported_every_page = true;
 
         for page in processed..batch_end {
             match extract(page) {
-                Ok(outcome) => absorb_page(outcome, page, &mut batch, &mut summary),
+                Ok(outcome) => {
+                    // Per-page progress on the recognition path only. A born-digital page is
+                    // milliseconds of extraction and batching is right for it; a recognised page is
+                    // seconds, and the bar has to move during it or the run looks dead.
+                    let recognised = outcome.used_recognition();
+                    absorb_page(outcome, page, &mut batch, &mut summary);
+                    if !recognised {
+                        reported_every_page = false;
+                    } else {
+                        on_progress(IndexProgress {
+                            doc_id: doc_id.to_string(),
+                            done: page + 1,
+                            total: page_count,
+                        });
+                    }
+                }
                 Err(error) if matches!(error, AppError::PdfiumUnavailable(_)) => {
                     return Err(error);
                 }
@@ -228,11 +303,13 @@ pub fn run(
         summary.pages_indexed += written as u32;
         processed = batch_end;
 
-        on_progress(IndexProgress {
-            doc_id: doc_id.to_string(),
-            done: processed,
-            total: page_count,
-        });
+        if !reported_every_page {
+            on_progress(IndexProgress {
+                doc_id: doc_id.to_string(),
+                done: processed,
+                total: page_count,
+            });
+        }
     }
 
     Ok(summary)
@@ -260,9 +337,11 @@ pub fn mark_complete(
                 // The counts are recorded here, not only returned, because the caller that started
                 // the run drops the summary: the UI would otherwise have no way to explain a
                 // document whose search returns nothing (D-C7).
+                pages_text: Some(summary.pages_text),
                 pages_recognized: summary.pages_recognized,
                 pages_image_only: summary.pages_image_only,
                 pages_skipped: summary.pages_skipped,
+                image_only_reason: summary.image_only_reason.clone(),
                 language_unavailable: None,
             },
         )
@@ -280,9 +359,11 @@ pub fn mark_failed(db: &Db, doc_id: &str, total: u32) -> Result<(), AppError> {
                 state: IndexState::Failed,
                 done: 0,
                 total,
+                pages_text: Some(0),
                 pages_recognized: 0,
                 pages_image_only: 0,
                 pages_skipped: 0,
+                image_only_reason: None,
                 language_unavailable: None,
             },
         )
@@ -299,9 +380,11 @@ pub fn mark_progress(db: &Db, progress: &IndexProgress) -> Result<(), AppError> 
                 state: IndexState::Running,
                 done: progress.done,
                 total: progress.total,
+                pages_text: Some(0),
                 pages_recognized: 0,
                 pages_image_only: 0,
                 pages_skipped: 0,
+                image_only_reason: None,
                 language_unavailable: None,
             },
         )
@@ -368,8 +451,20 @@ pub fn run_until_current(
     mut on_progress: impl FnMut(IndexProgress),
 ) -> Result<IndexSummary, AppError> {
     // Someone else owns this document's rows; they will finish the job.
+    //
+    // Returning an empty summary here was a silent failure. `IndexSummary::default()` is all zeroes
+    // with `cancelled: false`, which every caller reads as "finished, nothing to report", and the
+    // pane renders *nothing at all* for all-zero counts. A user who opens a document while another
+    // run is still working therefore sees no bar and no notice — indistinguishable from a
+    // born-digital document. Measured 2026-12-09: the second run reports all zeroes and writes no
+    // status, so `get_index_status` answers `None`. The run it is deferring to is still recorded as
+    // `running`, so the pane now has something to show, and this returns `cancelled: true` so a
+    // caller cannot mistake it for a completed run.
     let Some(mut ticket) = service.try_begin(doc_id) else {
-        return Ok(IndexSummary::default());
+        return Ok(IndexSummary {
+            cancelled: true,
+            ..IndexSummary::default()
+        });
     };
 
     let outcome = (|| -> Result<IndexSummary, AppError> {
@@ -585,7 +680,7 @@ mod tests {
             &db,
             "doc-1",
             3,
-            |_| Ok(PageText::ImageOnly),
+            |_| Ok(PageText::ImageOnly { reason: None }),
             || false,
             |_| {},
         )
@@ -687,7 +782,7 @@ mod tests {
             |page| match page {
                 0 => Ok(PageText::Text("layer".to_string())),
                 1 => Ok(PageText::Recognized("read".to_string())),
-                _ => Ok(PageText::ImageOnly),
+                _ => Ok(PageText::ImageOnly { reason: None }),
             },
             || false,
             |_| {},
@@ -794,7 +889,7 @@ mod tests {
             &db,
             "doc-1",
             0,
-            |_| Ok(PageText::ImageOnly),
+            |_| Ok(PageText::ImageOnly { reason: None }),
             || false,
             |p| progress.lock().unwrap().push(p),
         )
@@ -1120,6 +1215,110 @@ mod tests {
             content_hash: Some(hash.to_string()),
             page_count: pages,
         }
+    }
+
+    /// A short scan must report progress **per page**, not per batch.
+    ///
+    /// `PAGES_PER_BATCH` is 32, so an 8-page scan used to emit exactly one event — at the very end —
+    /// and the bar never appeared at all. Measured 2026-12-09 against the reported D20: the user saw
+    /// no progress indicator at any point on an 8-page document, because there was nothing to see
+    /// until after the last page had already been recognised. Recognition is seconds per page, so
+    /// batching it is the difference between a moving bar and a run that looks dead.
+    ///
+    /// The second half of the assertion is that this does **not** change born-digital behaviour: a
+    /// text-layer page is milliseconds and must still be reported once per batch.
+    #[test]
+    fn a_short_scan_reports_progress_per_page() {
+        use std::sync::{Arc, Mutex};
+
+        let db = db();
+        let progress = Arc::new(Mutex::new(Vec::new()));
+        let summary = run(
+            &db,
+            "doc-scan",
+            8,
+            |_| Ok(PageText::Recognized("word".to_string())),
+            || false,
+            |p| progress.lock().unwrap().push(p),
+        )
+        .unwrap();
+        assert_eq!(summary.pages_recognized, 8);
+        let seen: Vec<(u32, u32)> = progress
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|p| (p.done, p.total))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (1, 8),
+                (2, 8),
+                (3, 8),
+                (4, 8),
+                (5, 8),
+                (6, 8),
+                (7, 8),
+                (8, 8)
+            ],
+            "an 8-page recognition run must report each page as it completes; one event at the \
+             end leaves the bar invisible for the whole run"
+        );
+
+        let progress = Arc::new(Mutex::new(Vec::new()));
+        run(
+            &db,
+            "doc-born-digital",
+            8,
+            |_| Ok(PageText::Text("layer".to_string())),
+            || false,
+            |p| progress.lock().unwrap().push(p),
+        )
+        .unwrap();
+        assert_eq!(
+            progress.lock().unwrap().len(),
+            1,
+            "a text-layer document is still reported once per batch; per-page events for it would \
+             be pure noise"
+        );
+    }
+
+    /// A run that defers to one already in flight must not report a silent success.
+    ///
+    /// `IndexSummary::default()` is all zeroes with `cancelled: false`, which reads as "finished,
+    /// nothing to report". The pane renders *nothing at all* for all-zero counts, so a second run
+    /// over a document another task is already indexing left the user with no bar and no notice —
+    /// measured 2026-12-09 against the reported D20, where the deferred run reported all zeroes and
+    /// wrote no status at all. `cancelled: true` is the honest shape: this run did not do the work.
+    #[test]
+    fn a_run_that_defers_to_one_in_flight_does_not_claim_success() {
+        let db = db();
+        let service = IndexService::new();
+        let owner = service.try_begin("doc-1").expect("first claim");
+
+        let summary = run_until_current(
+            &db,
+            &service,
+            "doc-1",
+            || Ok(Some(source("hash-a", 3))),
+            |page| Ok(PageText::Text(format!("token page{page}"))),
+            |_| {},
+        )
+        .unwrap();
+
+        assert!(
+            summary.cancelled,
+            "a deferred run must not report itself as completed: {summary:?}"
+        );
+        assert_eq!(
+            summary.pages_text
+                + summary.pages_recognized
+                + summary.pages_image_only
+                + summary.pages_skipped,
+            0,
+            "the deferred run indexed nothing, and must say so rather than reporting page counts"
+        );
+        assert!(!service.is_running("doc-1") || service.is_current("doc-1", owner));
     }
 
     #[test]

@@ -308,12 +308,22 @@ export interface IndexStatus {
   state: IndexState;
   done: number;
   total: number;
+  /**
+   * Pages read from their own text layer (D20).
+   *
+   * `undefined` on a record written before this field existed. It is what distinguishes "every
+   * recognition counter is zero because the whole document had a text layer" — correctly silent —
+   * from "every counter is zero because nothing was counted", which must never be silent.
+   */
+  pagesText?: number;
   /** Pages indexed by on-device recognition (P3.5). Absent on an older record. */
   pagesRecognized?: number;
   /** Pages with no text layer and nothing recognisable (P3.5 D-C4). */
   pagesImageOnly?: number;
   /** Pages that failed extraction or recognition. */
   pagesSkipped?: number;
+  /** Why the pages with no text layer had nothing to read, when the engine could say (D20). */
+  imageOnlyReason?: string | null;
   /** Set when recognition could not run because the document's language is not bundled (Q3). */
   languageUnavailable?: string | null;
 }
@@ -376,6 +386,22 @@ export function indexNotice(summary: IndexSummary): IndexNotice | null {
 
 /** Event name emitted by the backend while indexing (P1-D6). */
 export const INDEX_PROGRESS_EVENT = "index://progress";
+
+/**
+ * Emitted once when a run reaches a terminal state, with the stored `IndexStatus` (D20).
+ *
+ * The progress event cannot carry the outcome: its payload is a fraction, and its consumer always
+ * sets `state: "running"`. Without this event a mounted pane stayed at "Indexing 8 / 8" after the
+ * run had finished, and the outcome line — the one that must always appear for a scanned document —
+ * was only ever visible after a remount.
+ */
+export const INDEX_STATUS_EVENT = "index://status";
+
+/** Payload of `INDEX_STATUS_EVENT`: which document ended, and how. */
+export interface IndexStatusEvent {
+  docId: string;
+  status: IndexStatus;
+}
 
 /**
  * Payload of the `annotation://changed` event (P2-D11).

@@ -162,10 +162,25 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
     const recognised = status.pagesRecognized ?? 0;
     const imageOnly = status.pagesImageOnly ?? 0;
     const failed = status.pagesSkipped ?? 0;
-    if (recognised === 0 && imageOnly === 0 && failed === 0) return null;
+    // Silence is reserved for a document whose pages had a text layer: there is nothing to say
+    // about recognition that never had to run, and a notice on every document is noise the user
+    // learns to ignore. A document whose pages were *all* attempted and none of which produced
+    // text — every counter zero because the run recorded nothing — must not join that silence.
+    // That shape is what a user saw on 1.6.0: a scanned contract, a search for a word printed on
+    // it, "No matches", and no line anywhere. `describeIndexOutcome` therefore gets the page total
+    // and decides; it never returns null for a document that had pages.
+    const text = describeIndexOutcome(
+      recognised,
+      imageOnly,
+      failed,
+      status.total,
+      status.imageOnlyReason ?? null,
+      status.pagesText ?? null,
+    );
+    if (text === null) return null;
     return (
       <div className="index-status notice" role="status">
-        <span>{describeIndexOutcome(recognised, imageOnly, failed)}</span>
+        <span>{text}</span>
       </div>
     );
   }
@@ -200,8 +215,28 @@ export function describeIndexOutcome(
   recognised: number,
   imageOnly: number,
   failed: number,
-): string {
+  total = 0,
+  reason: string | null = null,
+  pagesText: number | null = null,
+): string | null {
   const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
+
+  // Every recognition counter zero has two meanings and they must not be conflated:
+  //
+  // * the whole document came from a text layer — nothing to say, and saying it on every document
+  //   trains the user to ignore the line (ruled Q4); and
+  // * nothing was counted at all — which is the shape that produced D20's silence and must always
+  //   speak.
+  //
+  // `pagesText` is what makes them distinguishable. A record written before that field existed is
+  // `null`, and the conservative reading is taken: if the document has pages and nothing explains
+  // them, say so. Under-reporting is how the defect shipped; over-reporting is a line the user can
+  // see and we can fix.
+  if (recognised === 0 && imageOnly === 0 && failed === 0) {
+    const explainedByTextLayer = pagesText !== null && pagesText > 0;
+    if (explainedByTextLayer || total === 0) return null;
+  }
+
   const parts: string[] = [];
   if (recognised > 0) {
     parts.push(`Text recognised on ${pages(recognised)}`);
@@ -216,5 +251,21 @@ export function describeIndexOutcome(
   if (failed > 0) {
     parts.push(`${pages(failed)} could not be read`);
   }
+
+  // Every page attempted, nothing to show for any of them. Before this branch the three counts
+  // could all be zero *with pages present* and the sentence degraded to a bare ".", or to nothing
+  // at all, which is what the pane did on 1.6.0. A user must never be left without a line.
+  if (parts.length === 0) {
+    parts.push(
+      `No searchable text was found on ${pages(total)}; the pages may be images without a text layer`,
+    );
+  }
+
+  // The engine's own reason, when it had one: "read 12 words below the floor" is actionable where
+  // "nothing to recognise" is not.
+  if (reason) {
+    parts.push(reason);
+  }
+
   return `${parts.join(". ")}.`;
 }
