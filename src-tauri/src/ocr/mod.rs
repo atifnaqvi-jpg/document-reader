@@ -311,6 +311,49 @@ pub struct OcrExtractor {
 /// looping input rather than a real one (§3.4's output-cap row).
 const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 
+/// The exact environment the engine is given, as a pure function of one directory.
+///
+/// `env_clear` is right for `PATH` and wrong for these: Windows reads the loader's own
+/// variables out of the child environment. Without `SystemRoot` the C runtime can fail to resolve a DLL
+/// beside the executable; without `TEMP`/`TMP` the engine has nowhere to put its scratch file;
+/// the engine's OpenMP runtime sizes itself from `NUMBER_OF_PROCESSORS`. A failure from any of
+/// them arrives as a non-zero exit, which `pages_skipped` used to swallow, so it read as
+/// "unreadable page" rather than "child that could not run".
+///
+/// `PATH` is not forwarded verbatim. The engine's directory goes at its front, because the
+/// payload's DLLs are its own dependencies and the loader must find *them*, not whatever a user
+/// happens to have installed. The rest is kept so the child still finds system libraries this
+/// function cannot enumerate. On 2026-12-09 the Windows job reported `0xC0000135`
+/// (`STATUS_DLL_NOT_FOUND`) with empty stderr -- a loader failure before `main` -- which no
+/// amount of stderr parsing could ever have described.
+///
+/// Pure, so the rule can be asserted on a host that cannot run the engine at all.
+fn child_environment(
+    payload_directory: &Path,
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(String, std::ffi::OsString)> {
+    let mut environment: Vec<(String, std::ffi::OsString)> = [
+        "SystemRoot",
+        "SYSTEMROOT",
+        "windir",
+        "WINDIR",
+        "TEMP",
+        "TMP",
+        "NUMBER_OF_PROCESSORS",
+    ]
+    .into_iter()
+    .filter_map(|name| lookup(name).map(|value| (name.to_string(), value)))
+    .collect();
+
+    let mut paths = vec![payload_directory.to_path_buf()];
+    if let Some(inherited) = lookup("PATH") {
+        paths.extend(std::env::split_paths(&inherited));
+    }
+    let joined = std::env::join_paths(paths).unwrap_or_default();
+    environment.push(("PATH".to_string(), joined));
+    environment
+}
+
 /// Decides what a finished child's output means.
 ///
 /// A separate function because the decision is the part that was wrong: it used to consult the exit
@@ -327,6 +370,8 @@ const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 /// 2. **A missing language pack is named as such.** This is a bundle property (ruled Q3), not a
 ///    document problem, so it must not be reported as "this page was unreadable".
 /// 3. **Anything else is a page-level failure**, carrying the engine's own words.
+const STATUS_DLL_NOT_FOUND: u32 = 0xC000_0135;
+
 fn judge_child_output(
     stdout: &str,
     stderr: &str,
@@ -339,6 +384,17 @@ fn judge_child_output(
     let detail = stderr.trim();
     let detail = if detail.is_empty() {
         match exit_code {
+            // `0xC0000135` is `STATUS_DLL_NOT_FOUND`. Naming it matters because this is the one
+            // failure that is *not* about the page: the loader failed before the engine's `main`
+            // ran, so there is no stderr to read and nothing the document could have done about
+            // it. Reported as a bare code it reads exactly like bad paper, which is how the
+            // Windows job's 2026-12-09 failure was first mistaken for the user's bug.
+            Some(code) if code == STATUS_DLL_NOT_FOUND as i32 => {
+                "the recognition engine could not start: a library it needs is missing \
+                 (Windows status 0xC0000135, STATUS_DLL_NOT_FOUND). This is an installation \
+                 problem, not a problem with the page"
+                    .to_string()
+            }
             Some(code) => format!("the engine exited with code {code} and wrote nothing"),
             None => "the engine was killed by a signal before writing anything".to_string(),
         }
@@ -414,24 +470,13 @@ impl OcrExtractor {
             .env_clear()
             .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
             .current_dir(&self.sidecar.dll_directory);
-        // `env_clear` is right for `PATH` and wrong for these. Windows loads the process loader's
-        // own variables out of the child environment: without `SystemRoot` the C runtime can fail
-        // to resolve DLLs beside the executable, and without `TEMP`/`TMP` tesseract has nowhere to
-        // put its scratch file. That failure arrives as a non-zero exit with a stderr line, which
-        // `pages_skipped` used to swallow — so it read as "unreadable page" rather than as a
-        // child that could not run. They are forwarded by value, not looked up again, because the
-        // point is to hand the child what it needs, not to trust more of the environment.
-        for name in [
-            "SystemRoot",
-            "SYSTEMROOT",
-            "windir",
-            "WINDIR",
-            "TEMP",
-            "TMP",
-        ] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
+        // `env_clear` above removed the environment wholesale, so every variable the engine or the
+        // loader needs has to be put back here by name. The rule lives in `child_environment` so
+        // that it is asserted on every platform, not only where the engine can run.
+        for (name, value) in
+            child_environment(&self.sidecar.dll_directory, |name| std::env::var_os(name))
+        {
+            command.env(name, value);
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -750,6 +795,76 @@ mod tests {
         assert!(
             failure.to_string().contains("cannot open input file"),
             "the engine's own words must survive into the error: {failure}"
+        );
+    }
+
+    /// The engine's directory must be first on its own `PATH`, and the loader's variables survive
+    /// `env_clear`.
+    ///
+    /// Asserted on a pure function because the failure it prevents (`STATUS_DLL_NOT_FOUND`) can
+    /// only be provoked on Windows, and a guard that needs the shipping platform to run is a guard
+    /// that is never run. The second half of this test is the one that matters: `env_clear` is
+    /// still in place, so an omission here is silent -- the child gets an environment without
+    /// `SystemRoot` and fails inside the loader with no stderr at all.
+    #[test]
+    fn the_engine_is_given_its_own_directory_first_and_the_loaders_variables() {
+        let payload = Path::new("/payload/ocr");
+        let environment = child_environment(payload, |name| match name {
+            "SystemRoot" => Some(std::ffi::OsString::from("C:\\Windows")),
+            "TEMP" => Some(std::ffi::OsString::from("C:\\Temp")),
+            "PATH" => Some(std::ffi::OsString::from("/usr/bin:/bin")),
+            _ => None,
+        });
+
+        let path = environment
+            .iter()
+            .find(|(name, _)| name == "PATH")
+            .map(|(_, value)| value.clone())
+            .expect("PATH must be set explicitly, because env_clear removed it");
+        let entries: Vec<_> = std::env::split_paths(&path).collect();
+        assert_eq!(
+            entries.first(),
+            Some(&payload.to_path_buf()),
+            "the payload directory must be first, or the engine loads a DLL from wherever the \
+             user's PATH happens to point: {entries:?}"
+        );
+        assert!(
+            entries.len() > 1,
+            "the inherited PATH must be kept, or the child loses libraries this code cannot name"
+        );
+
+        for required in ["SystemRoot", "TEMP"] {
+            assert!(
+                environment.iter().any(|(name, _)| name == required),
+                "{required} must survive env_clear, or the child fails inside the loader"
+            );
+        }
+        assert!(
+            !environment.iter().any(|(name, _)| name == "windir"),
+            "a variable the parent does not have must not be invented"
+        );
+    }
+
+    /// A loader failure must not be dressed up as an unreadable page.
+    ///
+    /// This is the Windows job's failure of 2026-12-09, exactly: the engine exited `0xC0000135`
+    /// (`STATUS_DLL_NOT_FOUND`) and wrote nothing to stderr, because it never reached `main`. The
+    /// code used to be reported as "the engine exited with code -1073741515 and wrote nothing",
+    /// which is truthful and unreadable, and which sent the investigation after the user's
+    /// document instead of after the payload. Naming the status is the difference between a bug
+    /// report about a scan and a bug report about an installation.
+    #[test]
+    fn a_loader_failure_is_named_as_a_missing_library_not_a_bad_page() {
+        let failure = judge_child_output("", "", Some(-1073741515), "eng")
+            .expect_err("a loader failure is an error");
+        let text = failure.to_string();
+        assert!(
+            text.contains("STATUS_DLL_NOT_FOUND"),
+            "the status must be named, not printed as a bare negative number: {text}"
+        );
+        assert!(
+            text.contains("not a problem with the page"),
+            "the user must be told this is an installation problem: {text}"
         );
     }
 

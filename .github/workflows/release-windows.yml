@@ -218,40 +218,15 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1261. It was 1249; D20 added twelve tests that this target can run --
-          # eight unit rows for the per-page outcome contract and four end-to-end rows that need
-          # the recognition payload, which Windows is the only platform to have. The 1249 was
-          # MEASURED on this target in run 47918935886 at 66900a3; the +12 is derived from the
-          # measured Linux delta and must be confirmed by the first Windows run of this tree.
-          # reported "PDFium tests ran: 1249 passed, 0 ignored". It is not headroom: a test that
-          # stops being collected fails here.
-          #
-          # 1168 was measured on dispatch 46097010978 at c23f47d. P3.4 raised it to 1218; D17's
-          # installer-layout test raises it to 1219, and the
-          # number is **derived rather than measured**, because Windows cannot be built on this
-          # host. The derivation, from the measured Linux count:
-          #
-          #   1269  Linux `--include-ignored`, measured on the P3.5 tree
-          #     -3  compiled out off Linux already: two `cfg(not(windows))` certificate-store
-          #         refusals and the `cfg(unix)` poppler render
-          #    -19  P3.4's `cfg(unix)` compress tests: 13 in `editor::compress`'s
-          #         `with_a_stub_engine` module plus 6 acceptance rows (`row_2` x3, `row_3` x2,
-          #         `row_4` x1). They need a POSIX shell to stand a stub in for qpdf.
-          #     +3  P3.4's `cfg(windows)` `row_9_*` rows, which need the real bundled sidecar.
-          #   ----
-          #   1249   (1269 - 19 - 3 + 3; P3.5's 27 tests and its rotation gate are cross-platform, so the
-          #           delta is unchanged from P3.4's; the first Windows run must confirm it)
-          #
-          # Confirmed. The derivation was made before any Windows run could execute and predicted
-          # 1249 exactly; the first run that was able to run at all reported 1249. If a later run
-          # reports anything else, this floor and `tests/test_count_pins.rs`'s
-          # `CI_WINDOWS_PASSED_FLOOR` both move to the measured value -- that guard holds the two
-          # identical and fails on disagreement.
-          #
-          # This comment previously said "Measured at 1141" while the line below enforced 1154
-          # -- a stale note above a raised floor, which reads as a floor nobody can check. A
-          # guard in `tests/test_count_pins.rs` now holds this comment to the number.
-          if ($passed -lt 1261) {
+          # The floor is 1263, derived and not yet measured on this target. It is
+          # INCLUDED_PASSED (1283, measured on Linux with a native engine) less 20 for the tests
+          # that are `cfg(unix)`: three `cfg(not(windows))` certificate-store refusals plus the
+          # `cfg(unix)` poppler render, and seventeen that need a POSIX shell to stand a stub in
+          # for qpdf. The previous 1249 was MEASURED in run 47918935886 at 66900a3, when
+          # INCLUDED_PASSED was 1269; the same subtraction gives 1249, so the formula is unchanged
+          # and only its input moved. The first Windows run of this tree must confirm 1262, and
+          # this comment must then say so and drop the derivation.
+          if ($passed -lt 1263) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
