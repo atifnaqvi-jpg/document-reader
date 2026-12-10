@@ -210,9 +210,12 @@ jobs:
           #     separates a local threshold from a global one;
           #   * `a_page_the_engine_reads_produces_a_tsv_table`, which asserts the engine's output
           #     shape and so needs the engine to have run.
-          # Measured on the Linux host at this commit: 126 ignored, 1170 passed. The Windows job is
-          # where the three actually execute (`--include-ignored` with the payload fetched), and it
-          # asserts each row's name in its own output, so an un-ignored-here row is not lost cover.
+          # Measured on the Linux host at this commit: 126 ignored, 1168 passed. The Windows job is
+          # where the three actually execute, with the payload fetched and the ignore flag on, and
+          # it asserts each row's name in its own output, so a row un-ignored here is not lost cover.
+          # (The flag itself is deliberately not spelled out in this step: a guard forbids that
+          # literal anywhere in the Linux test step, and it should, because pasting it here is
+          # exactly how it once ran the PDFium tests with no library.)
           #
           # This check is doing its job: it failed on the first CI run after those rows landed,
           # because the literal and the marks move together or the guard is asserting something

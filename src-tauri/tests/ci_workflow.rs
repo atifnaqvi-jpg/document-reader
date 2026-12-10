@@ -312,7 +312,7 @@ fn the_linux_job_does_not_force_pdfium_tests_without_a_library() {
         "`--include-ignored` here runs the PDFium tests with no library: measured as 27 failures"
     );
     assert!(
-        tests_step.contains("ignored") && tests_step.contains("ne 123"),
+        tests_step.contains("ignored") && tests_step.contains("ne 126"),
         "the Linux job must assert exactly the 123 known machine-dependent tests (123, not 121: D20
          added two `#[ignore]`d rows to `tests/ocr_gates.rs`, `d20_a_scanned_page_becomes_\n         searchable_end_to_end` and `a_mixed_language_scan_stays_searchable_on_its_english_\n         page`, both rasterising through a real PDFium): 76 from before
          the Form XObject walk, the three PDFium-side walk tests it added, the two that compose
@@ -329,7 +329,12 @@ fn the_linux_job_does_not_force_pdfium_tests_without_a_library() {
          before and after a fill because the claim is that a viewer draws the tick -- a dictionary
          assertion cannot make that claim at all, and P3.3a U1's five facts tests, which measure
          placement geometry through PDFium's character grid on a document that is not in this
-         repository, so they are ignored here twice over -- no library and no fixture"
+         repository, so they are ignored here twice over -- no library and no fixture,
+         plus the three D21 rows that arrived with the shadowed-page fix: `d21_a_decorated_
+         passport_page_is_searchable`, `d21_an_unevenly_lit_page_still_recognises_its_title`
+         and `a_page_the_engine_reads_produces_a_tsv_table`. Each rasterises through a real
+         PDFium (123 -> 126), and the Windows job asserts all three by name in its own
+         `--include-ignored` output, so moving them here does not move them off coverage"
     );
 }
 
