@@ -178,6 +178,74 @@ on for this tree.
 
 ---
 
+## 1.6.1 — Search finds the words on a scanned page
+
+**DocuPro 1.6.1 — the fix for a search that returned "No matches" on a page you can
+plainly read.** 1.6.0 added on-device recognition. On some real scans it ran, reported
+success, and still put no words in the index, so searching for a word printed in front
+of you returned nothing and offered no explanation. This release fixes two independent
+causes of that, and fixes the silence that let both of them pass unremarked.
+
+### What was wrong
+
+**Cause 1 — one threshold for the whole page.** The engine cut ink from paper using a
+single global threshold. On a page whose left edge is darker than its right, that cut
+separates nothing: the page was filed as "no text" and the user was told, in effect,
+that their legible document had none. Measured on a passport data page across eight
+degraded rasters, the searched word was found on **6 of 8** under the old default and
+**8 of 8** under a local (Sauvola) threshold. The two old failures produced **zero**
+words, not a few. The cost of the local method is real and is on the low-resolution
+row (8 -> 3 words at half scale), which is why the render scale was **not** lowered to
+buy speed.
+
+**Cause 2 — a config file that was reported as a format.** `tsv` is the name of a
+config file, not an output format. When the engine could not read it, it printed a
+warning, exited **0**, and wrote plain text. The parser then found no table rows and
+recorded an empty page — a successful-looking run with nothing in it. The reply is now
+checked for its table header at runtime, and a page that comes back in the wrong shape
+fails loudly instead of quietly counting as empty.
+
+### What was wrong with the testing
+
+The 1.6.0 gate did run its end-to-end recognition test and the test did pass — it was
+not skipped and it did not return early. It could not fail for this defect: its fixture
+is a clean, evenly lit page of body text, which is the one input a global threshold
+handles perfectly, and it still passed with the old threshold restored. A test whose
+fixture is the best case can only prove the best case.
+
+Three things changed so that a green run means what it says. A scan whose own engine
+is unusable now **fails** the test rather than returning early into a pass. Both jobs
+assert the end-to-end test's own result line **by name**, because a pass count does not
+name which tests passed. And the per-page record now keeps an outcome for every page,
+with words seen and best confidence, so "the ink was never segmented" is distinguishable
+from "it was read and rejected".
+
+### New fixtures
+
+Four committed fixtures back the new tests: a shadowed passport data page (PNG and PDF),
+and an unevenly lit page whose title only survives a local threshold. They are generated
+deterministically by `scripts/make-ocr-fixtures.py`.
+
+### What this release does not claim
+
+**The installer has been built, not hand-tested.** A corrected installer was produced from
+this tree; whether it installs and reads the user's own scans on the user's machine has
+not been confirmed yet at the time these notes were written. That confirmation is the
+gate for calling this release done, and it is still open.
+
+**No measured accuracy improvement on ordinary scans.** The threshold change is measured
+on deliberately hard, unevenly lit pages. On a clean page it should change nothing, and
+nothing here claims it improves one.
+
+**Still no invisible text layer, still English only, still Windows only**, unchanged from
+1.6.0.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the
+pinned toolchain in `rust-toolchain.toml`, which is the toolchain every gate ran on for
+this release.
+
+---
+
 ## 1.6.0 — Text from scans (on-device OCR)
 
 **DocuPro 1.6.0 — search the pages that have no text in them.** A scanned page is a picture. Until

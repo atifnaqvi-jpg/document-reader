@@ -385,6 +385,29 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.6.1** — Search finds the words on a scanned page.
+
+            The fix for a search that returned "No matches" on a page you can plainly read. Two
+            independent causes, both silent: the engine cut ink from paper with one threshold for
+            the whole page, which finds nothing on a page lit unevenly; and `tsv` is a config file
+            name, not a format, so when it could not be read the engine exited 0 and wrote plain
+            text that parsed as an empty page. Both are fixed, and a page that comes back in the
+            wrong shape now fails loudly instead of counting as empty.
+
+            **The old test could not fail for this.** Its fixture was a clean, evenly lit page of
+            body text -- the one input a global threshold handles perfectly -- and it still passed
+            with the old threshold restored. A test whose fixture is the best case can only prove
+            the best case. Four new fixtures, including a shadowed passport page, now do.
+
+            **This installer has been built, not hand-tested.** Whether it installs and reads your
+            own scans on your machine has not been confirmed yet. That is the open gate, and 1.6.1
+            is not being called done until it closes.
+
+            [The release notes](https://github.com/atifnaqvi-jpg/document-reader/blob/${{ github.ref_name }}/docs/RELEASE-NOTES.md)
+            §1.6.1 has the measurements.
+
+            ---
+
             **DocuPro 1.6.0** — Text from scans.
 
             Search the pages that have no text in them. A scanned page used to index "successfully"
