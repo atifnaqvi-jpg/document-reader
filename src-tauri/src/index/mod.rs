@@ -222,11 +222,7 @@ fn absorb_page(
 pub(crate) fn parse_below_floor_counts(reason: &str) -> (Option<u32>, Option<u32>) {
     let number_before = |marker: &str| -> Option<u32> {
         let index = reason.find(marker)?;
-        reason[..index]
-            .split_whitespace()
-            .next_back()?
-            .parse()
-            .ok()
+        reason[..index].split_whitespace().next_back()?.parse().ok()
     };
     let best = reason
         .find("(best ")

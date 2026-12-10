@@ -1122,18 +1122,25 @@ mod tests {
             .iter()
             .position(|argument| argument.starts_with("thresholding_method="))
             .expect("the engine must be told which thresholding method to use");
-        assert_eq!(arguments[position - 1], "-c", "the setting must follow `-c`");
+        assert_eq!(
+            arguments[position - 1],
+            "-c",
+            "the setting must follow `-c`"
+        );
         assert_eq!(
             arguments[position],
             format!("thresholding_method={}", super::THRESHOLDING_METHOD),
             "the key and value must be a single argument; `-c key value` is a hard error"
         );
         assert!(
-            !arguments.iter().any(|argument| argument == "thresholding_method"),
+            !arguments
+                .iter()
+                .any(|argument| argument == "thresholding_method"),
             "a bare key means the setting was split across arguments"
         );
         assert_eq!(
-            super::THRESHOLDING_METHOD, "2",
+            super::THRESHOLDING_METHOD,
+            "2",
             "method 2 is Sauvola, the only local method; 0 is Otsu and 1 is Leptonica's adaptive \
              variant, and Otsu is what cannot read a shadow"
         );

@@ -704,7 +704,9 @@ fn a_page_the_engine_reads_produces_a_tsv_table() {
     let Some(engine) = runnable_engine() else {
         return;
     };
-    let extractor = engine.extractor().expect("the engine must build an extractor");
+    let extractor = engine
+        .extractor()
+        .expect("the engine must build an extractor");
 
     // A raster with unambiguous text, so the row is about the *format* of the reply and not about
     // whether this particular page is legible.
@@ -761,11 +763,11 @@ fn d21_an_unevenly_lit_page_still_recognises_its_title() {
     let Some(engine) = runnable_engine() else {
         return;
     };
-    let extractor = engine.extractor().expect("the engine must build an extractor");
-    let png = std::fs::read(src_tauri().join(
-        "tests/fixtures/ocr-scan-passport-shadow.png",
-    ))
-    .expect("the shadowed passport raster must be committed");
+    let extractor = engine
+        .extractor()
+        .expect("the engine must build an extractor");
+    let png = std::fs::read(src_tauri().join("tests/fixtures/ocr-scan-passport-shadow.png"))
+        .expect("the shadowed passport raster must be committed");
 
     let words = extractor
         .recognize_image(&png)
@@ -1219,7 +1221,11 @@ fn each_page_records_its_own_outcome() {
         summary.page_outcomes
     );
     // In page order, so a report can name the page that failed.
-    let pages: Vec<u32> = summary.page_outcomes.iter().map(PageOutcome::page).collect();
+    let pages: Vec<u32> = summary
+        .page_outcomes
+        .iter()
+        .map(PageOutcome::page)
+        .collect();
     assert_eq!(pages, vec![0, 1, 2, 3], "outcomes must be in page order");
 
     match &summary.page_outcomes[2] {
@@ -1228,8 +1234,16 @@ fn each_page_records_its_own_outcome() {
             best_confidence,
             ..
         } => {
-            assert_eq!(*words_seen, Some(40), "the word count must reach the record");
-            assert_eq!(*best_confidence, Some(22), "the best score must reach the record");
+            assert_eq!(
+                *words_seen,
+                Some(40),
+                "the word count must reach the record"
+            );
+            assert_eq!(
+                *best_confidence,
+                Some(22),
+                "the best score must reach the record"
+            );
         }
         other => panic!("page 2 was read but rejected, so it must be Nothing: {other:?}"),
     }
@@ -1249,7 +1263,6 @@ fn each_page_records_its_own_outcome() {
         other => panic!("page 3 had nothing to read: {other:?}"),
     }
 }
-
 
 /// This is the guard for the failure that made P3.5's CI red on both commits. `tauri.conf.json` is
 /// shared by every target; `tauri.windows.conf.json` is overlaid on Windows only. Declaring
