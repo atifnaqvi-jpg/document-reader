@@ -106,7 +106,7 @@ fn read(relative: &str) -> String {
 /// `the_windows_only_payload_is_not_declared_in_the_base_config` (`ocr_gates.rs`, the declaration
 /// half) and `every_fetched_resource_glob_has_a_fetch_step_in_both_workflows` (`ci_workflow.rs`,
 /// the fetch half). Both are cross-platform, so both reach the Linux floor as well.
-pub const PLAIN_PASSED: usize = 1164;
+pub const PLAIN_PASSED: usize = 1166;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -137,7 +137,7 @@ pub const PLAIN_IGNORED: usize = 126;
 /// 2026-12-06 (P3.5): 1239 -> 1267, the same 27 as [`PLAIN_PASSED`] plus the one `#[ignore]`d
 /// rotation gate that this shape promotes from ignored to run. `1146 + 121 = 1267`, which is the
 /// arithmetic check that the two shapes describe the same tree.
-pub const INCLUDED_PASSED: usize = 1287;
+pub const INCLUDED_PASSED: usize = 1298;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -152,7 +152,7 @@ pub const CI_LINUX_IGNORED: usize = 126;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1164;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1166;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -203,7 +203,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1164;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1267;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1277;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -464,9 +464,20 @@ fn the_windows_count_is_the_linux_count_less_the_tests_that_are_linux_only() {
     // shipping platform and nowhere else. They are `cfg(windows)` rather than `#[ignore]`d so that a
     // Linux `--include-ignored` run cannot report them as passing.
     let p34_windows_only = 3;
+    // P3.5: `ocr_gates::plain_text_from_the_engine_fails_the_page_instead_of_emptying_it` is
+    // `cfg(unix)` because it stands a stub `tesseract` shell script in for the engine to prove the
+    // tsv fallback is refused rather than silently emptying the page. Windows has no POSIX shell,
+    // so the test does not compile there at all.
+    //
+    // This term was missing until the OCR proof step was added, and the omission is *why* the
+    // arithmetic drifted: the guard was reading INCLUDED_PASSED at 1287, a number the tree had
+    // already left at 1296, so a one-test error stayed invisible underneath a nine-test staleness.
+    // A floor that is wrong in both directions can still compare equal to a wrong constant.
+    let p35_unix_only = 1;
 
     assert_eq!(
-        INCLUDED_PASSED - pre_existing_linux_only - p34_unix_only + p34_windows_only,
+        INCLUDED_PASSED - pre_existing_linux_only - p34_unix_only + p34_windows_only
+            - p35_unix_only,
         CI_WINDOWS_PASSED_FLOOR,
         "the Windows floor must be the Linux include-ignored count, less the tests compiled out \
          off Linux, plus the tests that only the shipping platform can run -- and each term must \

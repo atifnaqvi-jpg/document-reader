@@ -885,3 +885,157 @@ fn the_release_body_discloses_that_vector_drawing_survives_redaction() {
         );
     }
 }
+
+/// The OCR proofs need a step that can actually fail the job.
+///
+/// `the_pdfium_assertion_is_bounded_and_cannot_hold_the_release` requires
+/// `continue-on-error: true` on `Assert the PDFium tests actually ran`, and that is correct for
+/// what that step does: it runs the whole `--include-ignored` suite, where an undiagnosed K20 hang
+/// has cancelled three runs. But the property is transitive in a way nobody wrote down: a step
+/// that cannot fail cannot *prove* anything either, and the OCR rows were only ever asserted
+/// inside it. So between 0.9.0 and 1.6.1 the release went green twice while the recognition
+/// pipeline was broken -- 1.6.0 shipped an engine that could not start, and 1.6.1 shipped with
+/// `d20`/`d21` asserted by a step whose failure would have been downgraded to an annotation.
+///
+/// Measured on run 48575156386: the assertion step's `$output` did contain the results (its
+/// `$passed` summed to 1275 = the plain run's 1150 passed + 125 ignored, and it printed
+/// `PDFium tests ran: 1275 passed, 0 ignored`), so the regexes matched. That is luck, not a gate:
+/// an empty or differently-shaped `$output` would have taken the same green path through
+/// `Write-Error; exit 1` and shipped anyway.
+///
+/// The fix is a narrower step with no `continue-on-error`, running only `ocr_gates`, so the flake
+/// it must not be exposed to stays in the forgiven step. This asserts the three properties that
+/// make it a gate rather than a log line, plus that it precedes `Build installer` -- the same
+/// reasoning that put the widened step before the build.
+///
+/// Mutation-verified: adding `continue-on-error: true` to the new step, moving it after
+/// `Build installer`, dropping `OCR_REQUIRE_ENGINE`, dropping `--include-ignored`, and deleting
+/// one name from the `$proofs` list each fail this test.
+#[test]
+fn the_ocr_proof_step_is_blocking_and_runs_the_gated_rows() {
+    let text = workflow();
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| {
+            line.trim_start()
+                .starts_with("- name: Prove recognition ran")
+        })
+        .expect(
+            "the release workflow must contain the blocking `Prove recognition ran on a scanned \
+             page` step; if it was renamed, rename this guard's needle rather than deleting it. \
+             Without it the OCR proofs are asserted only inside a `continue-on-error` step, \
+             which cannot fail the job",
+        );
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let mut block: Vec<&str> = vec![lines[start]];
+    block.extend(lines[start + 1..].iter().take_while(|line| {
+        line.trim().is_empty() || (line.len() - line.trim_start().len()) > indent
+    }));
+    let step = block.join("\n");
+
+    assert!(
+        !step.contains("continue-on-error"),
+        "the OCR proof step must NOT be `continue-on-error`: a step whose failure is downgraded \
+         to an annotation is a log line, not a gate. It runs one binary of 25 rows in ~20 s, so \
+         the K20 hang it would otherwise be exposed to lives in the *other* ~125 gated tests, \
+         which keep the forgiven step. Step block was: {step:?}"
+    );
+    // Checked on the `cargo test` line itself, not on the step text: the step also prints a banner
+    // containing the flag (`----- ocr_gates --include-ignored, full output -----`), so a whole-step
+    // `contains` is satisfied while the command that matters has dropped it. Mutation M3 proved
+    // exactly that: the step kept its banner, lost the flag, and this test stayed green.
+    let command = step
+        .lines()
+        .find(|line| line.contains("cargo test"))
+        .unwrap_or_else(|| panic!("no `cargo test` line in the OCR proof step: {step:?}"));
+    assert!(
+        command.contains("--include-ignored"),
+        "the OCR proof step's `cargo test` invocation must pass `--include-ignored`, or every row \
+         it asserts carries an `#[ignore]` and the step proves nothing while looking green. The \
+         command was: {command:?}"
+    );
+    assert!(
+        command.contains("--test ocr_gates"),
+        "the OCR proof step must run `--test ocr_gates` on the command line, not merely mention \
+         it: running everything would re-import the K20 flake this step exists to avoid. The \
+         command was: {command:?}"
+    );
+    assert!(
+        step.contains("OCR_REQUIRE_ENGINE"),
+        "the OCR proof step must set `OCR_REQUIRE_ENGINE=1`; without it `runnable_engine` returns \
+         `None` on an unresolvable payload, libtest reports the row as `ok`, and the step's \
+         `... ok` assertion is satisfied by a test that never ran. Step block was: {step:?}"
+    );
+    for name in [
+        "d20_a_scanned_page_becomes_searchable_end_to_end",
+        "d21_a_decorated_passport_page_is_searchable",
+        "d21_an_unevenly_lit_page_still_recognises_its_title",
+        "a_page_the_engine_reads_produces_a_tsv_table",
+    ] {
+        assert!(
+            step.contains(name),
+            "the OCR proof step must assert `{name}` by name; a pass count cannot name which \
+             test passed, which is the shape that let 1.6.0 through"
+        );
+    }
+
+    let build = lines
+        .iter()
+        .position(|line| line.trim() == "- name: Build installer")
+        .expect("the release workflow must still have a `Build installer` step");
+    assert!(
+        start < build,
+        "the OCR proof step must run *before* `Build installer`; after it, a failed proof leaves \
+         an artifact built from unproven code. `start`={start}, `build`={build}"
+    );
+}
+
+/// The named-row regexes must match libtest's actual line shape, not a guess at it.
+///
+/// The first version of this step anchored on `^\s*<name> \.\.\. ok` and could never match:
+/// libtest prefixes every result line with `test `, so the name never sits at the start of a
+/// line. Caught by running the pattern against real `--include-ignored` output rather than by
+/// reading it. `^\s*test\s+` is the shape that does match, and the `... ignored` alternative is
+/// what turns a skip into a failure instead of an absence.
+///
+/// Mutation-verified: dropping `test\s+` fails this test, and so does reverting the `ok` pattern
+/// to a bare `-match` on the name.
+#[test]
+fn the_ocr_proof_regexes_match_libtests_line_shape() {
+    let text = workflow();
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| {
+            line.trim_start()
+                .starts_with("- name: Prove recognition ran")
+        })
+        .expect("the blocking OCR proof step must exist");
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let mut block: Vec<&str> = vec![lines[start]];
+    block.extend(lines[start + 1..].iter().take_while(|line| {
+        line.trim().is_empty() || (line.len() - line.trim_start().len()) > indent
+    }));
+    let step = block.join("\n");
+
+    assert!(
+        step.contains("(?m)^\\s*test\\s+"),
+        "the per-name assertion must anchor on libtest's `test <name> ... ok` line. Without the \
+         `test\\s+` prefix the pattern can never match a real result line and the step fails \
+         every run -- or, if paired with a fallback, passes every run. Step block was: {step:?}"
+    );
+    // The step writes the dots escaped (`\\.\\.\\.`) because they are regex metacharacters, so the
+    // needle has to carry the backslashes the file actually holds.
+    assert!(
+        step.contains("\\.\\.\\. ignored"),
+        "the step must match `... ignored` too, so a skipped row is a named failure rather \
+         than a missing match. Step block was: {step:?}"
+    );
+    assert!(
+        !step.contains("$output -notmatch \"d20_a_scanned_page"),
+        "the assertion must not fall back to a bare `-notmatch` on the test name: the name also \
+         appears in the `running N tests` list and in libtest's failure summary, so a substring \
+         test is satisfied by a skipped test. Step block was: {step:?}"
+    );
+}

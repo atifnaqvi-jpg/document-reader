@@ -379,9 +379,9 @@ fi
 # `tests/ocr_gates.rs` and all rasterising through a real PDFium: the decorated passport page, the
 # unevenly lit page, and the TSV-shape row. Measured on this host at 1168 plain passed / 126 plain
 # ignored; the passed floor is left at its measured value rather than raised to the exact count.
-PIN_PLAIN_PASSED=1164
+PIN_PLAIN_PASSED=1166
 PIN_PLAIN_IGNORED=126
-PIN_IGNORED_PASSED=1287
+PIN_IGNORED_PASSED=1298
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

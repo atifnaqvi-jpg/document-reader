@@ -269,18 +269,98 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1267, MEASURED on this target in run 48421397535 at 2d30d53, which
-          # printed "PDFium tests ran: 1267 passed, 0 ignored." It is the Linux INCLUDED_PASSED
+          # The floor is 1277. It was 1267, measured on this target in run 48421397535 at
+          # 2d30d53; run 48575156386 measured 1275 on the same target at `99ca6d2`, and the two
+          # guards added with the blocking OCR proof step make 1277. It is the Linux INCLUDED_PASSED
           # (1287, measured with a native engine) less 20 for the tests that are `cfg(unix)`:
           # three `cfg(not(windows))` certificate-store refusals plus the `cfg(unix)` poppler
           # render, and seventeen that need a POSIX shell to stand a stub in for qpdf. The
           # derivation and the measurement now agree exactly, so the subtraction is confirmed
           # rather than assumed; only its input moved (1269 -> 1287).
-          if ($passed -lt 1267) {
+          # Raised by 2 with the two guards added in the same commit as the blocking OCR step, on
+          # the same reasoning the derivation below records: the floor tracks the suite, and the
+          # measured Windows count was 1275 before those guards existed.
+          if ($passed -lt 1277) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
           Write-Output "PDFium tests ran: $passed passed, 0 ignored."
+
+      # The step above is `continue-on-error: true`, so it *cannot* fail this job: its
+      # `Write-Error; exit 1` on a missing `d20 ... ok` produces an annotation and a green job.
+      # It therefore proves nothing on its own, and the reason it is forgiven -- the undiagnosed
+      # K20 hang in the full `--include-ignored` suite -- does not apply to this step, which runs
+      # one test binary of 25 rows in ~16 s against a 20 min bound on the whole suite.
+      #
+      # So the OCR proofs get their own step with no `continue-on-error`. Narrow on purpose: the
+      # flake it must not be exposed to lives in the other ~125 gated tests, and those keep the
+      # forgiven step. What the release cannot survive is shipping an installer whose recognition
+      # path was never executed -- twice now, 1.6.0 and 1.6.1, the pipeline was broken while the
+      # job was green, and both times the evidence was a count rather than a named result line.
+      #
+      # `$ErrorActionPreference = "Stop"` is load-bearing: without it a failed `cargo` invocation
+      # can be absorbed and the script continues to a passing exit.
+      - name: Prove recognition ran on a scanned page
+        working-directory: src-tauri
+        timeout-minutes: 20
+        env:
+          PDFIUM_LIBRARY_PATH: ${{ github.workspace }}/src-tauri/resources/pdfium.dll
+          # Turns `runnable_engine`'s silent `return None` into a panic. Without it a test whose
+          # engine did not resolve is reported by libtest as `ok`, which is how a green run came
+          # to mean nothing.
+          OCR_REQUIRE_ENGINE: "1"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = cargo test --test ocr_gates -- --include-ignored 2>&1 | Out-String
+          $code = $LASTEXITCODE
+
+          # Printed unconditionally, before any assertion. A gate that only shows its input when
+          # it fails cannot be audited from a green run, and the point of this step is to be
+          # auditable *from the log* by whoever reads the release afterwards.
+          Write-Output "----- ocr_gates --include-ignored, full output -----"
+          Write-Output $output
+          Write-Output "----- end ocr_gates output (cargo exit $code) -----"
+
+          if ($code -ne 0) {
+            Write-Error "ocr_gates exited $code; the recognition suite did not pass against the real payload"
+            exit 1
+          }
+
+          # A whole-word match on a `... ok` line, not a `-match` anywhere in the file: the name
+          # appears three more times in this output -- in the `running N tests` list as `...
+          # ignored`, and inside libtest's failure summary -- so a bare substring test passes on a
+          # skip. This is the same shape as the guard that let 1.6.0 ship.
+          $proofs = @(
+            "d20_a_scanned_page_becomes_searchable_end_to_end",
+            "d21_a_decorated_passport_page_is_searchable",
+            "d21_an_unevenly_lit_page_still_recognises_its_title",
+            "a_page_the_engine_reads_produces_a_tsv_table"
+          )
+          foreach ($name in $proofs) {
+            $ok = [regex]::IsMatch($output, "(?m)^\s*test\s+$([regex]::Escape($name)) \.\.\. ok\s*$")
+            $skipped = [regex]::IsMatch($output, "(?m)^\s*test\s+$([regex]::Escape($name)) \.\.\. ignored")
+            if ($skipped) {
+              Write-Error "$name was IGNORED, not run. The engine did not resolve in this step, so the installer would ship with recognition unproven"
+              exit 1
+            }
+            if (-not $ok) {
+              Write-Error "$name did not report ok; the recognition path is not proven for this build"
+              exit 1
+            }
+            Write-Output "PROVEN: $name ... ok"
+          }
+
+          # An ignored row anywhere in this binary means a gate the suite declares did not execute.
+          # `--include-ignored` should make that impossible, so a non-zero count is itself a defect.
+          $ignored = 0
+          foreach ($match in [regex]::Matches($output, "(\d+) ignored")) {
+            $ignored += [int]$match.Groups[1].Value
+          }
+          if ($ignored -gt 0) {
+            Write-Error "$ignored tests stayed ignored under --include-ignored; the gate did not run them"
+            exit 1
+          }
 
       - name: Build installer
         run: npm run tauri build
