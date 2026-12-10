@@ -324,3 +324,79 @@ describe("App: organize is reachable with a document open (D19)", () => {
     expect(screen.getByText(/does not delete/i)).toBeInTheDocument();
   });
 });
+
+/**
+ * D21, correction 2: **the line a user is told to read has to be in the column they are reading.**
+ *
+ * The defect this exists for, exactly as the user met it: a scanned passport page, a word printed
+ * on it, a search that returned nothing, and under the search box only the static hint — "Text is
+ * indexed when a document is opened, so a document added before now may still be indexing". That
+ * sentence invites the user to wait. The run had already finished. The outcome line that explained
+ * the empty list existed, and was rendered in `.content`, above the viewer.
+ *
+ * So this is a *reachability* test in the D18 sense: not "does the sentence exist" — it did, and it
+ * was tested — but "does the pane that shows the empty result carry it". `SearchPane`'s own tests
+ * prove the component renders the reason when given `docId`; this proves `App` gives it the open
+ * document. Measured: with `docId={null}` hardcoded at the call site, every other frontend test
+ * stayed green, because no test went through `App` to the search box.
+ */
+describe("App: the search pane explains an empty result with the open document's outcome (D21)", () => {
+  const scanned: LibraryEntry = {
+    id: "passport",
+    title: "scanned-passport.pdf",
+    author: null,
+    pages: 1,
+    format: "pdf",
+    path: "/books/passport.pdf",
+    missing: false,
+    addedAt: 1,
+    lastOpenedAt: 2,
+    encrypted: false,
+  };
+
+  it("shows the recognition reason under the search box, not only the indexing hint", async () => {
+    const fake = installFakeBackend();
+    fake.on("list_library", () => [scanned]);
+    fake.on("get_app_state", () => null);
+    fake.on("set_app_state", () => null);
+    fake.on("plugin:window|is_fullscreen", () => false);
+    fake.on("list_annotations", () => []);
+    fake.on("list_form_fields", () => []);
+    fake.on("get_document_page_count", () => 1);
+    fake.on("get_document_page_render", () => ({
+      page: 0,
+      width: 612,
+      height: 792,
+      pngBase64: "",
+    }));
+    // The shape the failing run left behind: one page, recognised, zero words.
+    fake.on("get_index_status", () => ({
+      state: "done",
+      done: 1,
+      total: 1,
+      pagesText: 0,
+      pagesRecognized: 0,
+      pagesImageOnly: 1,
+      pagesSkipped: 0,
+      imageOnlyReason: "text recognition found no words on the page",
+    }));
+    fake.on("search", () => []);
+    backend = fake;
+
+    render(<Root />);
+    fireEvent.click(await screen.findByText("scanned-passport.pdf"));
+    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: "Passport" } });
+
+    // Scoped to the search sidebar: the phrase also appears in `.content`, and a document-wide
+    // query would pass on the very defect this test exists for.
+    const sidebar = document.querySelector(".search-sidebar");
+    expect(sidebar).not.toBeNull();
+    await waitFor(() => {
+      expect(sidebar).toHaveTextContent(/1 page had no text to recognise/i);
+    });
+    expect(sidebar).toHaveTextContent(/found no words on the page/i);
+  });
+});

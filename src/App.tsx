@@ -248,7 +248,7 @@ function Workspace() {
           />
         </aside>
         <aside className="search-sidebar">
-          <SearchPane entries={entries} onOpenHit={handleOpenHit} />
+          <SearchPane entries={entries} onOpenHit={handleOpenHit} docId={selected?.id ?? null} />
         </aside>
         <section className="content">
           <IndexingIndicator docId={selected?.id ?? null} />

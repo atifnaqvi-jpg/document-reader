@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { search, toAppError } from "../api/invoke";
-import type { AppError, LibraryEntry, SearchHit } from "../api/types";
+import type { AppError, IndexStatus, LibraryEntry, SearchHit } from "../api/types";
 import { useIndexStatus } from "../hooks/useIndexStatus";
 
 interface Props {
@@ -11,17 +11,30 @@ interface Props {
    * caller selects that row so the hit resolves to the mark, not merely to its page.
    */
   onOpenHit: (entry: LibraryEntry, page: number, annotationId: string | null) => void;
+  /**
+   * The document currently open in the viewer, or null.
+   *
+   * Why the search pane needs it: a zero-hit search used to show only the static hint, which talks
+   * about indexing still being in progress. On 1.6.0 that hint was the *only* thing under the box
+   * while the page in front of the user had been recognised, found to contain no separable ink,
+   * and filed image-only — so the one sentence that explained the empty result was rendered in a
+   * different pane, and the user read "No matches. ... may still be indexing" instead. The reason
+   * has to appear where the question was asked.
+   */
+  docId: string | null;
 }
 
 /** Debounce for the search box: typing should not fire a query per keystroke. */
 const SEARCH_DEBOUNCE_MS = 200;
 const RESULT_LIMIT = 50;
 
-export function SearchPane({ entries, onOpenHit }: Props) {
+export function SearchPane({ entries, onOpenHit, docId }: Props) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<AppError | null>(null);
   const [searching, setSearching] = useState(false);
+  const { status: openStatus } = useIndexStatus(docId);
+  const openReason = openStatus ? outcomeLine(openStatus) : null;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -78,10 +91,25 @@ export function SearchPane({ entries, onOpenHit }: Props) {
       ) : null}
 
       {query.trim() !== "" && !searching && hits.length === 0 && !error ? (
-        <p className="muted">
-          No matches. Text is indexed when a document is opened, so a document added
-          before now may still be indexing.
-        </p>
+        openReason ? (
+          <>
+            {/* The document's own reason, first, because it is an answer and the hint is not:
+                "1 page had no text to recognise" explains the empty list, while "may still be
+                indexing" invites the user to wait for something that already finished. */}
+            <p className="muted" role="status">
+              No matches. {openReason}
+            </p>
+            <p className="muted">
+              Text is indexed when a document is opened, so a document added before now may
+              still be indexing.
+            </p>
+          </>
+        ) : (
+          <p className="muted">
+            No matches. Text is indexed when a document is opened, so a document added
+            before now may still be indexing.
+          </p>
+        )
       ) : null}
 
       {hits.length > 0 ? (
@@ -149,35 +177,7 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
     // nothing when there is nothing to say. A born-digital document produces no message, because a
     // notice on every document is noise the user learns to ignore — which would then hide the one
     // case that matters.
-    if (status.languageUnavailable) {
-      return (
-        <div className="index-status notice" role="status">
-          <span>
-            This document&apos;s language is not bundled, so its pages were not recognised. This
-            build recognises English only.
-          </span>
-        </div>
-      );
-    }
-    const recognised = status.pagesRecognized ?? 0;
-    const imageOnly = status.pagesImageOnly ?? 0;
-    const failed = status.pagesSkipped ?? 0;
-    // Silence is reserved for a document whose pages had a text layer: there is nothing to say
-    // about recognition that never had to run, and a notice on every document is noise the user
-    // learns to ignore. A document whose pages were *all* attempted and none of which produced
-    // text — every counter zero because the run recorded nothing — must not join that silence.
-    // That shape is what a user saw on 1.6.0: a scanned contract, a search for a word printed on
-    // it, "No matches", and no line anywhere. `describeIndexOutcome` therefore gets the page total
-    // and decides; it never returns null for a document that had pages.
-    const text = describeIndexOutcome(
-      recognised,
-      imageOnly,
-      failed,
-      status.total,
-      status.imageOnlyReason ?? null,
-      status.pagesText ?? null,
-      status.skippedReason ?? null,
-    );
+    const text = outcomeLine(status);
     if (text === null) return null;
     return (
       <div className="index-status notice" role="status">
@@ -202,6 +202,28 @@ export function IndexingIndicator({ docId }: { docId: string | null }) {
         <progress value={status.done} max={status.total} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The outcome line for a stored status, or null when there is nothing worth saying.
+ *
+ * Extracted from `IndexingIndicator` so the search pane can render the *same* sentence next to the
+ * box that produced the empty result. Two copies of this logic would drift, and the pane a user
+ * reads is exactly where drift is invisible: the copy on screen would be the one nothing tested.
+ */
+export function outcomeLine(status: IndexStatus): string | null {
+  if (status.languageUnavailable) {
+    return "This document's language is not bundled, so its pages were not recognised. This build recognises English only.";
+  }
+  return describeIndexOutcome(
+    status.pagesRecognized ?? 0,
+    status.pagesImageOnly ?? 0,
+    status.pagesSkipped ?? 0,
+    status.total,
+    status.imageOnlyReason ?? null,
+    status.pagesText ?? null,
+    status.skippedReason ?? null,
   );
 }
 

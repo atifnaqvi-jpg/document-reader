@@ -37,12 +37,13 @@ const ENTRY: LibraryEntry = {
   encrypted: false,
 };
 
-function mount(hits: SearchHit[]) {
+function mount(hits: SearchHit[], docId: string | null = null) {
   const backend = installFakeBackend();
   const opened: { page: number; annotationId: string | null }[] = [];
   backend.on("search", () => hits);
   render(
     <SearchPane
+      docId={docId}
       entries={[ENTRY]}
       onOpenHit={(entry, page, annotationId) => {
         opened.push({ page, annotationId });
@@ -319,5 +320,75 @@ describe("SearchPane", () => {
 
     await waitFor(() => expect(opened).toHaveLength(1));
     expect(opened[0]).toEqual({ page: 2, annotationId: null });
+  });
+});
+
+/**
+ * The search pane's own answer to an empty result (D21, correction 2 of 2026-12-10).
+ *
+ * On 1.6.0 the line under the search box was *only* the static hint — "No matches. Text is indexed
+ * when a document is opened, so a document added before now may still be indexing" — while the page
+ * in front of the user had been recognised, found to contain no separable ink, and filed image-only.
+ * The sentence that explained the empty list was rendered in the content pane, a different column.
+ * The user read the hint, waited for an index that had already finished, and reported the product
+ * as having told them nothing, twice.
+ *
+ * So the assertion is not "the outcome line exists somewhere in the application" — it already did.
+ * It is that the *search pane* carries it, next to the box whose empty result it explains.
+ */
+describe("SearchPane answers an empty result with the document's own reason", () => {
+  function mountWithStatus(status: Partial<IndexStatus> | null) {
+    const backend = installFakeBackend();
+    backend.on("search", () => []);
+    backend.on("get_index_status", () => (status === null ? null : {
+      state: "done",
+      done: 1,
+      total: 1,
+      ...status,
+    }));
+    render(
+      <SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />,
+    );
+    return backend;
+  }
+
+  it("says the page had no text to recognise, not merely that nothing matched", async () => {
+    // The exact shape my probe produced for a shadowed passport page under the default threshold:
+    // one page, recognised, zero words. Before this change the pane said only "may still be
+    // indexing", which is false — the run had finished.
+    mountWithStatus({
+      pagesText: 0,
+      pagesRecognized: 0,
+      pagesImageOnly: 1,
+      pagesSkipped: 0,
+      imageOnlyReason: "text recognition found no words on the page",
+    });
+    await userEvent.type(screen.getByRole("searchbox"), "Passport");
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/1 page had no text to recognise/i);
+    expect(notice).toHaveTextContent(/found no words on the page/i);
+    // The static hint may stay as a second paragraph, but it must no longer be the whole answer.
+    expect(notice).not.toHaveTextContent(/may still be indexing/i);
+  });
+
+  it("keeps the static hint when the open document is born-digital", async () => {
+    // The hint is still the honest answer when the document has a text layer and the query simply
+    // is not in it. Suppressing it there would replace one wrong silence with another.
+    mountWithStatus({ pagesText: 1, pagesRecognized: 0, pagesImageOnly: 0, pagesSkipped: 0 });
+    await userEvent.type(screen.getByRole("searchbox"), "Passport");
+    expect(await screen.findByText(/may still be indexing/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no text to recognise/i)).toBeNull();
+    // The reason paragraph carries `role="status"`. Asserting the role is gone, rather than that one
+    // phrase is, is what makes this a test of the Q4 silence rule: measured, a mutant that emitted
+    // *any* fallback sentence here slipped past a phrase-only assertion.
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("falls back to the hint when nothing is open", async () => {
+    // A search over a library with no document selected has no per-document outcome to report, and
+    // inventing one would be worse than the hint.
+    mountWithStatus(null);
+    await userEvent.type(screen.getByRole("searchbox"), "Passport");
+    expect(await screen.findByText(/may still be indexing/i)).toBeInTheDocument();
   });
 });
