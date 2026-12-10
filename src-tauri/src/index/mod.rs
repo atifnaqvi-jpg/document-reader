@@ -169,17 +169,103 @@ fn absorb_page(
 ) {
     match outcome {
         PageText::Text(text) => {
+            summary.page_outcomes.push(PageOutcome::TextLayer { page });
             batch.push((page, text));
             summary.pages_text += 1;
         }
         PageText::Recognized(text) => {
+            summary.page_outcomes.push(PageOutcome::Recognised { page });
             batch.push((page, text));
             summary.pages_recognized += 1;
         }
         PageText::ImageOnly { reason } => {
+            let (words_seen, best_confidence) = reason
+                .as_deref()
+                .map(parse_below_floor_counts)
+                .unwrap_or((None, None));
+            summary.page_outcomes.push(PageOutcome::Nothing {
+                page,
+                reason: reason.clone(),
+                words_seen,
+                best_confidence,
+            });
             summary.pages_image_only += 1;
             if summary.image_only_reason.is_none() {
                 summary.image_only_reason = reason;
+            }
+        }
+    }
+}
+
+/// What happened on one page, kept per page rather than only as a document total.
+///
+/// **The totals are not enough to act on.** `image_only_reason` carries the *first* image-only
+/// page's reason, so a document whose pages failed in two different ways reports one of them and
+/// silently drops the rest — eight pages of a mixed scan become one sentence about page 0. That is
+/// the same collapse D20 was: the fact existed and the surface flattened it.
+///
+/// D21 is why this exists. The report was "searching Passport returns No matches" with nothing
+/// else; from that alone it is impossible to tell which page failed, whether the engine saw zero
+/// words or low-confidence words, or whether recognition ran at all. One record per page makes the
+/// report answerable without a debugger, and the detail it carries is what separates "the ink was
+/// never segmented" from "the ink was read and then rejected" — a distinction that changes the fix
+/// entirely.
+/// Pulls the word count and best confidence out of a below-floor reason sentence.
+///
+/// The reason is built by `extract_page_for_index` as "text recognition read {words} word(s) but
+/// none reached the {floor}% confidence floor (best {best}%)". Parsing a sentence back into numbers
+/// is not pretty, and it is the honest option available here: the numbers are already computed where
+/// the engine's output is parsed, and threading them through `PageText` would widen a type whose
+/// meaning is deliberately "text or nothing". The parse is total — an unrecognised shape yields
+/// `None` rather than a zero, because a zero would read as a measured "no words" and that is the one
+/// distinction this record exists to preserve.
+pub(crate) fn parse_below_floor_counts(reason: &str) -> (Option<u32>, Option<u32>) {
+    let number_before = |marker: &str| -> Option<u32> {
+        let index = reason.find(marker)?;
+        reason[..index]
+            .split_whitespace()
+            .next_back()?
+            .parse()
+            .ok()
+    };
+    let best = reason
+        .find("(best ")
+        .and_then(|start| reason[start + 6..].split('%').next())
+        .and_then(|digits| digits.trim().parse().ok());
+    (number_before("word(s)"), best)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum PageOutcome {
+    /// Read from the page's own text layer. Recognition never ran.
+    TextLayer { page: u32 },
+    /// No text layer; recognition produced indexable text.
+    Recognised { page: u32 },
+    /// No text layer and nothing indexable, with why the engine could say.
+    Nothing {
+        page: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+        /// Words the engine returned before the confidence floor was applied, and the best score
+        /// among them. `None` when the engine returned no words at all.
+        ///
+        /// These two numbers are the whole of D21's diagnosis: `words: 0` means the ink was never
+        /// segmented (a thresholding or layout problem), while `words: 40, best: 22` means the page
+        /// was read and then rejected by the floor (a floor or language problem). The old record
+        /// could not distinguish them, so both arrived as "No matches" and neither was actionable.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        words_seen: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        best_confidence: Option<u32>,
+    },
+}
+
+impl PageOutcome {
+    pub fn page(&self) -> u32 {
+        match self {
+            Self::TextLayer { page } | Self::Recognised { page } | Self::Nothing { page, .. } => {
+                *page
             }
         }
     }
@@ -218,6 +304,12 @@ pub struct IndexSummary {
     /// recognised, and the notice then says only that there was nothing to read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_only_reason: Option<String>,
+    /// One record per page, in page order, saying what happened there.
+    ///
+    /// Serialised so the status a caller reads back after a remount carries the same detail as the
+    /// run that produced it. Bounded by the page count, which the document already imposes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub page_outcomes: Vec<PageOutcome>,
 
     /// True when a newer request superseded this run before it finished.
     pub cancelled: bool,

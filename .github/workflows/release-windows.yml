@@ -227,6 +227,10 @@ jobs:
           PDFIUM_LIBRARY_PATH: ${{ github.workspace }}/src-tauri/resources/pdfium.dll
           QPDF_EXE: ${{ github.workspace }}/src-tauri/resources/qpdf/qpdf.exe
           QPDF_DLL_DIR: ${{ github.workspace }}/src-tauri/resources/qpdf
+          # Makes the OCR tests fail instead of silently returning early when the payload is not
+          # usable. Without it a skip is reported as `ok` and counts toward the floor, which is how
+          # 1.6.0 shipped an installer whose central claim never executed anywhere.
+          OCR_REQUIRE_ENGINE: "1"
         shell: pwsh
         run: |
           $output = cargo test -- --include-ignored 2>&1 | Out-String
@@ -238,6 +242,26 @@ jobs:
           }
           if ($ignored -gt 0) {
             Write-Error "PDFium tests were ignored ($ignored) despite --include-ignored; the installer would ship unvalidated"
+            exit 1
+          }
+
+          # A count of passing tests does not name *which* tests passed, and the row that matters
+          # most here is the one that opens a scanned page and searches it. Asserting its own result
+          # line is the difference between "1267 things passed" and "the end-to-end proof passed".
+          # `--include-ignored` runs it; `--exact` would still let a future edit rename it, so the
+          # name is asserted as a whole word on a `... ok` line.
+          if ($output -notmatch "d20_a_scanned_page_becomes_searchable_end_to_end \.\.\. ok") {
+            Write-Output $output
+            Write-Error "the end-to-end OCR proof (d20_a_scanned_page_becomes_searchable_end_to_end) did not report ok; the installer must not ship without it"
+            exit 1
+          }
+
+          # The TSV contract, proved at runtime rather than by the payload's file list: the engine
+          # must emit a real table. `has_tsv_header` fails the page loudly when it does not, and that
+          # failure appears as this test failing rather than as an empty index.
+          if ($output -notmatch "a_page_the_engine_reads_produces_a_tsv_table \.\.\. ok") {
+            Write-Output $output
+            Write-Error "the TSV-header check did not report ok; the engine may be writing plain text"
             exit 1
           }
 

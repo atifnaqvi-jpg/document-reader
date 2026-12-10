@@ -689,6 +689,220 @@ fn d20_a_scanned_page_becomes_searchable_end_to_end() {
     assert_eq!(hits[0].page, 0, "the hit must point at the page it is on");
 }
 
+/// D21 cause 5: the engine must emit a real TSV table, proved at **runtime**.
+///
+/// File presence cannot answer this. `tsv` is a config file name, so a missing or unreadable
+/// `tessdata/configs/tsv` makes the engine log `read_params_file: Can't open tsv` and write plain
+/// text — exit status 0, no error, and the parser downstream finds zero `level == 5` rows and files
+/// a perfectly legible page as image-only. That was D20's second cause, shipped twice.
+///
+/// This row reads the engine's actual first line and asserts the header, so it fails on the
+/// fallback instead of reporting an empty page.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn a_page_the_engine_reads_produces_a_tsv_table() {
+    let Some(engine) = runnable_engine() else {
+        return;
+    };
+    let extractor = engine.extractor().expect("the engine must build an extractor");
+
+    // A raster with unambiguous text, so the row is about the *format* of the reply and not about
+    // whether this particular page is legible.
+    let png = render_fixture_page("ocr-scan-english.pdf");
+    let words = extractor
+        .recognize_image(&png)
+        .expect("the engine must return a TSV table, not plain text");
+
+    assert!(
+        !words.is_empty(),
+        "the engine produced a header but no words for a page of clean body text; the tsv config \
+         is present but is not producing a word-level table"
+    );
+    // Every word the parser returns came from a `level == 5` row, which only exists in a real table.
+    let confident = words.iter().any(|word| word.confidence >= 30.0);
+    assert!(
+        confident,
+        "no word cleared the floor on a clean raster; the table was parsed but the confidences are \
+         wrong"
+    );
+}
+
+/// D21 cause 2, the failing class: a decorated colour passport page is searchable.
+///
+/// The two older fixtures are clean white pages of uniform body text, and that is precisely why
+/// they passed while the user's document did not: a clean synthetic render exercises the one input
+/// the pipeline is best at. This page is 125x88 mm, tinted, bordered, rosetted, with a large
+/// tracked title and an MRZ — the document the user actually opened.
+///
+/// It drives the same entry point `d20` does, so a failure here is the product's, not the test's.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn d21_a_decorated_passport_page_is_searchable() {
+    let hits = search_passport_fixture("ocr-scan-passport.pdf");
+    assert!(
+        hits >= 1,
+        "searching for PASSPORT on a legible passport data page returned nothing"
+    );
+}
+
+/// D21, the measured regression: the same page under a directional shadow.
+///
+/// Under the engine's default thresholding this raster yields **zero words** — not a degraded
+/// reading, none at all — because a single global cut cannot separate ink from paper when one edge
+/// of the page is darker than the other. The product then reports the page as blank, which is the
+/// "search returns nothing and nothing says why" shape D20 and D21 share.
+///
+/// With `thresholding_method=2` (Sauvola, local) the same raster yields 27 words including the
+/// title. This row is the guard on that setting: revert [`THRESHOLDING_METHOD`] to the default and
+/// it fails.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn d21_an_unevenly_lit_page_still_recognises_its_title() {
+    let Some(engine) = runnable_engine() else {
+        return;
+    };
+    let extractor = engine.extractor().expect("the engine must build an extractor");
+    let png = std::fs::read(src_tauri().join(
+        "tests/fixtures/ocr-scan-passport-shadow.png",
+    ))
+    .expect("the shadowed passport raster must be committed");
+
+    let words = extractor
+        .recognize_image(&png)
+        .expect("recognition must run on the shadowed raster");
+    assert!(
+        !words.is_empty(),
+        "the shadowed page produced no words at all. This is the default global threshold \
+         failing: ink and paper are not separable by one cut across a gradient"
+    );
+    let kept = words
+        .iter()
+        .filter(|word| word.confidence >= 30.0)
+        .map(|word| word.text.to_uppercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        kept.contains("PASSPORT"),
+        "the title was not read on the shadowed page; kept words were {kept:?}"
+    );
+}
+
+/// When the engine answers in plain text, the page must fail loudly rather than read as empty.
+///
+/// **This is the row the D21 investigation was missing.** The header check existed and the unit test
+/// proved the predicate, but nothing drove the *page* path with a fallback reply, so removing the
+/// enforcement left every test green (measured: mutation M39b, `if false && !has_tsv_header(..)`,
+/// not caught). A predicate that is never consulted is not a guard.
+///
+/// A stub engine stands in for tesseract so the case runs on any platform with a POSIX shell: it
+/// prints the plain-text reply the real engine produces when `tessdata/configs/tsv` cannot be read.
+/// The correct outcome is `OcrFailed` naming the fallback — never `Empty`, which is the silent
+/// version that shipped.
+#[cfg(unix)]
+#[test]
+fn plain_text_from_the_engine_fails_the_page_instead_of_emptying_it() {
+    use document_reader_lib::ocr::{OcrEngine, OcrExtractor, Sidecar};
+
+    let directory = std::env::temp_dir().join(format!("ocr-tsv-fallback-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(directory.join("tessdata")).expect("create tessdata");
+    // `has_language` reads this file, so the engine must be considered runnable before the reply
+    // can be judged. Empty is fine: the stub answers, so its contents are never parsed.
+    std::fs::write(directory.join("tessdata/eng.traineddata"), b"stub").expect("eng file");
+
+    let stub = directory.join("tesseract-stub.sh");
+    {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let mut file = std::fs::File::create(&stub).expect("create stub");
+        // The real fallback: words, no header.
+        writeln!(file, "#!/bin/sh\nprintf 'PASSPORT\\nSurname MUELLER\\n'").expect("write");
+        file.flush().expect("flush");
+        let mut permissions = std::fs::metadata(&stub).expect("stat").permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&stub, permissions).expect("chmod");
+    }
+
+    let engine = OcrEngine::new(
+        Sidecar::resolve(
+            Some(stub.clone()),
+            Some(directory.clone()),
+            Some(directory.join("tessdata")),
+        )
+        .map(OcrExtractor::new),
+    );
+    let extractor = engine.extractor().expect("the stub resolves as an engine");
+
+    let error = extractor
+        .recognize_image(b"not a real png; the stub ignores stdin")
+        .expect_err("a plain-text reply must not be accepted as a TSV table");
+    let message = format!("{error}");
+    assert!(
+        message.contains("TSV"),
+        "the failure must name what went wrong, not read as a page problem: {message}"
+    );
+    assert!(
+        message.contains("PASSPORT"),
+        "the first bytes of the reply must be quoted so the cause is diagnosable: {message}"
+    );
+
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// Rasterises a fixture page the way the product does: through PDFium at `OCR_RENDER_SCALE`.
+fn render_fixture_page(name: &str) -> Vec<u8> {
+    document_reader_lib::provider::PdfProvider::render_page_at(
+        &src_tauri().join("tests/fixtures").join(name),
+        0,
+        document_reader_lib::index::app::OCR_RENDER_SCALE,
+    )
+    .expect("render the fixture page")
+    .bytes
+}
+
+/// Imports, indexes and searches a fixture, returning the number of hits for "PASSPORT".
+///
+/// Shared so the two passport rows differ only in the document, not in how they drive the pipeline.
+fn search_passport_fixture(name: &str) -> usize {
+    use document_reader_lib::db::search;
+    use document_reader_lib::index::app::index_document_with_ocr;
+    use document_reader_lib::index::IndexService;
+    use document_reader_lib::render::RenderService;
+
+    let Some(engine) = runnable_engine() else {
+        return 0;
+    };
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    let render = std::sync::Arc::new(RenderService::new());
+    let service = IndexService::new();
+    let path = src_tauri().join("tests/fixtures").join(name);
+    let entry = db
+        .with(|connection| document_reader_lib::library::open_and_import(connection, &path, 1))
+        .expect("import the fixture");
+    let doc_id = entry.meta.id.clone();
+
+    // Image-only, or this measures extraction and reports it as recognition.
+    let layer = render
+        .extract_text(Path::new(&entry.path), None, 0)
+        .expect("extract the text layer");
+    assert!(
+        layer.trim().is_empty(),
+        "{name} has a text layer, so it does not exercise recognition: {layer:?}"
+    );
+
+    let summary = index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+        .expect("index the fixture");
+    assert_eq!(
+        summary.pages_recognized, 1,
+        "the page is legible, so recognition must read it. Summary {summary:?}; per page: {:?}",
+        summary.page_outcomes
+    );
+
+    db.with(|connection| search::query(connection, "PASSPORT", 10))
+        .expect("search the index")
+        .len()
+}
+
 /// The engine this host can actually run, or `None` with the reason printed.
 ///
 /// The fetched payload is the **Windows** bundle: `tesseract.exe`, plus the DLLs it needs. On Linux
@@ -715,6 +929,17 @@ fn runnable_engine() -> Option<document_reader_lib::ocr::OcrEngine> {
         .map(OcrExtractor::new),
     );
     if !engine.is_available() {
+        // A skip that returns `None` is reported by libtest as `ok`, so on a job whose whole purpose
+        // is to prove the pipeline works this reads as a pass and the evidence is a lie. Setting
+        // `OCR_REQUIRE_ENGINE=1` turns the skip into a failure, and the release job sets it: that
+        // is what makes "the artifact was tested end to end" a checked claim rather than a hope.
+        if std::env::var("OCR_REQUIRE_ENGINE").is_ok_and(|value| value == "1") {
+            panic!(
+                "OCR_REQUIRE_ENGINE=1 but the recognition payload is not usable at {}. The \
+                 installer would ship without the end-to-end proof having run.",
+                payload.display()
+            );
+        }
         eprintln!(
             "OCR_UNAVAILABLE: the recognition payload is not at {}; not verified",
             payload.display()
@@ -727,6 +952,13 @@ fn runnable_engine() -> Option<document_reader_lib::ocr::OcrEngine> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
     if windows_binary_on_unix {
+        if std::env::var("OCR_REQUIRE_ENGINE").is_ok_and(|value| value == "1") {
+            panic!(
+                "OCR_REQUIRE_ENGINE=1 but {} is a Windows executable and this is not Windows; the \
+                 end-to-end proof cannot run here",
+                executable.display()
+            );
+        }
         eprintln!(
             "OCR_UNAVAILABLE: {} is a Windows executable and this is not Windows; set OCR_EXE to a \
              native engine to run this row",
@@ -938,6 +1170,87 @@ fn every_page_reaches_exactly_one_outcome() {
     );
 }
 
+/// D21: the run records an outcome **per page**, not only a document total.
+///
+/// Before this, `image_only_reason` kept only the *first* such page, so a document whose pages failed
+/// in two different ways reported one of them and dropped the rest — eight pages of a mixed scan
+/// became a sentence about page 0. A user reporting "search finds nothing" cannot say which page or
+/// why, and neither could we.
+///
+/// The counts carried with each page are the point: `words: 0` means the ink was never segmented,
+/// while `words: 40, best: 22` means it was read and rejected by the floor. Those need different
+/// fixes, and this row is what makes the record able to tell them apart.
+#[test]
+fn each_page_records_its_own_outcome() {
+    use document_reader_lib::index::{run, PageOutcome, PageText};
+
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    // Page 0: a text layer. Page 1: a legible scanned page. Page 2: read, all below the floor.
+    // Page 3: the engine found nothing at all. Four distinct outcomes, one document.
+    let summary = run(
+        &db,
+        "d21-per-page",
+        4,
+        |page| {
+            Ok(match page {
+                0 => PageText::Text("born digital".into()),
+                1 => PageText::Recognized("legible".into()),
+                2 => PageText::ImageOnly {
+                    reason: Some(
+                        "text recognition read 40 word(s) but none reached the 30% confidence \
+                         floor (best 22%)"
+                            .into(),
+                    ),
+                },
+                _ => PageText::ImageOnly {
+                    reason: Some("text recognition found no words on the page".into()),
+                },
+            })
+        },
+        || false,
+        |_| {},
+    )
+    .expect("run the index");
+
+    assert_eq!(
+        summary.page_outcomes.len(),
+        4,
+        "every page must record an outcome; got {:?}",
+        summary.page_outcomes
+    );
+    // In page order, so a report can name the page that failed.
+    let pages: Vec<u32> = summary.page_outcomes.iter().map(PageOutcome::page).collect();
+    assert_eq!(pages, vec![0, 1, 2, 3], "outcomes must be in page order");
+
+    match &summary.page_outcomes[2] {
+        PageOutcome::Nothing {
+            words_seen,
+            best_confidence,
+            ..
+        } => {
+            assert_eq!(*words_seen, Some(40), "the word count must reach the record");
+            assert_eq!(*best_confidence, Some(22), "the best score must reach the record");
+        }
+        other => panic!("page 2 was read but rejected, so it must be Nothing: {other:?}"),
+    }
+    match &summary.page_outcomes[3] {
+        PageOutcome::Nothing {
+            words_seen,
+            best_confidence,
+            ..
+        } => {
+            assert_eq!(
+                *words_seen, None,
+                "the engine saw no words, so the count must be absent rather than zero: a zero \
+                 would read as a measured 'no words' and hide the difference from a parse failure"
+            );
+            assert_eq!(*best_confidence, None);
+        }
+        other => panic!("page 3 had nothing to read: {other:?}"),
+    }
+}
+
+
 /// This is the guard for the failure that made P3.5's CI red on both commits. `tauri.conf.json` is
 /// shared by every target; `tauri.windows.conf.json` is overlaid on Windows only. Declaring
 /// `resources/ocr/*.dll` in the shared file made the *Linux* job demand a 188 MB Windows payload
@@ -1144,6 +1457,78 @@ fn every_dll_the_payload_binaries_import_is_shipped() {
          Add the missing files to PAYLOAD, to the record's tables, and to \
          scripts/fetch-tesseract.ps1 — all three, or the drift simply moves.",
         unsatisfied.join("\n  ")
+    );
+}
+
+/// The release job must **prove** the end-to-end OCR path ran, not merely count passes.
+///
+/// D21 was shipped by a job that reported `1267 passed, 0 ignored` and never executed the one test
+/// that opens a scanned page and searches it. Two separate mechanisms allowed that, and this guard
+/// covers both because each is invisible on its own:
+///
+/// 1. `runnable_engine()` returns `None` when the payload is unusable, and a test body that returns
+///    early is reported by libtest as **ok** — a skip that counts toward the floor. `OCR_REQUIRE_ENGINE=1`
+///    makes that a failure, so the flag must be present in the job that builds the installer.
+/// 2. A pass *count* never names which tests passed. The job must therefore assert `d20`'s own
+///    result line, or a rename or a filter can silently drop it while the count stays satisfied.
+///
+/// Both assertions are anchored on the step that carries `--include-ignored`; the plain `cargo test`
+/// step above it legitimately ignores these rows.
+#[test]
+fn the_release_job_requires_the_end_to_end_ocr_proof() {
+    let path = repo_root().join(".github/workflows/release-windows.yml");
+    let workflow = std::fs::read_to_string(&path).expect("read the release workflow");
+
+    // The step that runs the included suite, sliced whole. The slice must start at the step's
+    // `- name:` line, not at the `run:` line: the `env:` block sits *above* `run:`, so starting at
+    // `run:` hides exactly the setting this guard exists to find. Measured 2026-12-10 — the first
+    // version of this guard did that and reported the flag missing when it was present.
+    let anchor = workflow
+        .find("cargo test -- --include-ignored")
+        .expect("the release workflow must run the included suite");
+    let step_start = workflow[..anchor]
+        .rfind("\n      - name:")
+        .expect("the included-suite run must be inside a step");
+    let after = &workflow[anchor..];
+    let step_end = after.find("\n      - name:").unwrap_or(after.len());
+    let step = &workflow[step_start..anchor + step_end];
+
+    assert!(
+        step.contains("OCR_REQUIRE_ENGINE"),
+        "the step that runs --include-ignored must set OCR_REQUIRE_ENGINE, or a test whose engine \
+         is unavailable returns early and is reported as ok, counting toward the floor. That is \
+         exactly how 1.6.0 shipped an installer whose OCR never ran."
+    );
+    // The *assertion*, as one contiguous string, not a bare mention of the test name.
+    //
+    // `d20_a_scanned...` also appears in the assertion's failure message, so `contains(name)` stayed
+    // true when the check was disabled: measured twice, first as `$true` and then as `-notmatch`
+    // satisfied by the unrelated TSV check. Both are the vacuous-guard failure this codebase has
+    // already paid for twice, so the anchor is the whole expression the step must contain.
+    assert!(
+        step.contains("-notmatch \"d20_a_scanned_page_becomes_searchable_end_to_end"),
+        "the step must assert d20's own result line as a -notmatch on the test name; a bare \
+         mention of the name, or a pass count, does not prove the row ran"
+    );
+    assert!(
+        step.contains("-notmatch \"a_page_the_engine_reads_produces_a_tsv_table"),
+        "the step must assert the runtime TSV-header row the same way"
+    );
+    // CI carries the same claim and must carry the same proof. `both_windows_workflows_run_the_tests
+    // _with_the_same_environment` forces the flag into both jobs, but the *result-line* assertions
+    // are not symmetric — and it was `ci.yml` that reported this suite green while D21 reproduced,
+    // so the job that got it wrong is the one that must be pinned.
+    let ci = std::fs::read_to_string(repo_root().join(".github/workflows/ci.yml"))
+        .expect("read the ci workflow");
+    assert!(
+        ci.contains("OCR_REQUIRE_ENGINE"),
+        "ci.yml must set OCR_REQUIRE_ENGINE too: it is the job that reported the OCR suite green \
+         while a legible scanned page was unsearchable"
+    );
+    assert!(
+        ci.contains("d20_a_scanned_page_becomes_searchable_end_to_end")
+            && ci.contains("a_page_the_engine_reads_produces_a_tsv_table"),
+        "ci.yml must assert the OCR rows by name; a pass count does not prove they ran"
     );
 }
 

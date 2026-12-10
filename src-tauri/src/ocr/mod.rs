@@ -259,14 +259,89 @@ fn extractor_arguments(language: &str) -> Vec<String> {
     vec![
         "-l".to_string(),
         language.to_string(),
-        // `--psm 3` (fully automatic page segmentation) is tesseract's default, stated explicitly so
-        // a default change in a future build cannot silently alter output.
         "--psm".to_string(),
-        "3".to_string(),
+        PAGE_SEGMENTATION_MODE.to_string(),
+        // One argument, `key=value`. Split into three, tesseract prints `Missing = in configvar
+        // assignment`, then treats the remaining positionals as config file names -- the same
+        // failure mode as putting `-l eng` after `tsv`, and it silently produces no words at all.
+        // Measured 2026-12-10: `-c thresholding_method 2` yields `Can't open stdout`.
+        "-c".to_string(),
+        format!("thresholding_method={THRESHOLDING_METHOD}"),
         "stdin".to_string(),
         "stdout".to_string(),
         "tsv".to_string(),
     ]
+}
+
+/// The page-segmentation mode handed to the engine.
+///
+/// **Measured 2026-12-10, and 3 is kept.** `--psm 6` ("assume a single uniform block") was tried as
+/// the variant a rotated or oddly-laid-out scan might need: across eight degraded rasters of a
+/// passport data page it found the title on exactly the same six of eight as `--psm 3` did, and
+/// losing on none — so the variant is not the lever. The lever was [`THRESHOLDING_METHOD`].
+const PAGE_SEGMENTATION_MODE: &str = "3";
+
+/// The engine's binarisation method, chosen because the default cannot read a shadow.
+///
+/// Measured 2026-12-10 on a passport data page (125x88 mm) rendered at `OCR_RENDER_SCALE` and then
+/// degraded the way a real scan or phone photograph is:
+///
+/// | raster | default (Otsu) | `thresholding_method=2` (Sauvola) |
+/// |---|---|---|
+/// | clean | 14 words | 13 words |
+/// | gaussian blur 1 px | 13 | 12 |
+/// | gaussian blur 2 px | **0** | 1 |
+/// | directional shadow | **0** | **14** |
+/// | JPEG q25 | 14 | 14 |
+/// | sensor noise +/-28 | 13 | 13 |
+/// | perspective skew | 14 | 14 |
+/// | half-resolution | 8 | 3 |
+///
+/// The word the user searched for was found on **6 of 8** rasters under the default and **8 of 8**
+/// under Sauvola. The two failures under the default are the interesting ones, and both produce
+/// **zero words**: a global threshold computed across a page whose left edge is darker than its
+/// right finds no separable ink at all, so the page is reported `Empty` and the user is told their
+/// legible document has no text.
+///
+/// Otsu is a single global cut, which is exactly the assumption uneven illumination breaks;
+/// Sauvola is local, so a gradient across the page costs it nothing. The cost is real and is on the
+/// low-resolution row (8 -> 3 words): local statistics need enough pixels per stroke. That is why
+/// [`OCR_RENDER_SCALE`](crate::index::app::OCR_RENDER_SCALE) is not lowered, and why the
+/// low-resolution case is in the fixture set rather than being tuned away.
+const THRESHOLDING_METHOD: &str = "2";
+
+/// Extracted rather than inlined so the ordering is asserted without spawning a child: a real child
+/// passes on any host whose default happens to be `eng`, which is the false green this bug already
+/// produced once.
+
+/// The first fields of the TSV header, which every real table starts with.
+///
+/// Checked at runtime rather than inferred from the payload's file list. `tsv` is a *config file
+/// name*, not a format name: when `tessdata/configs/tsv` is missing the engine does not fail, it
+/// logs `read_params_file: Can't open tsv`, writes **plain text**, and the parser downstream finds
+/// zero `level == 5` rows and files the page as image-only. That was D20's second cause, and file
+/// presence cannot detect it because the file can be present and the *runtime* still fall back
+/// (a different `TESSDATA_PREFIX`, a copied tessdata directory, a config shadowed by a local one).
+const TSV_HEADER_FIELDS: [&str; 3] = ["level", "page_num", "block_num"];
+
+/// True when the output is a TSV table rather than a plain-text fallback.
+///
+/// Deliberately checks the header line only: a page with no text still emits the full header and
+/// zero rows, which is a legitimate empty page. An empty string is *not* judged here — the
+/// engine-wrote-nothing case is [`judge_child_output`]'s, and conflating the two would report a
+/// crashed engine as "wrong output format".
+fn has_tsv_header(stdout: &str) -> bool {
+    match stdout.lines().next() {
+        Some(header) => {
+            let fields: Vec<&str> = header.split('\t').map(str::trim).collect();
+            fields.len() >= TSV_HEADER_FIELDS.len()
+                && TSV_HEADER_FIELDS
+                    .iter()
+                    .zip(fields.iter())
+                    .all(|(expected, actual)| expected == actual)
+        }
+        None => false,
+    }
 }
 
 /// What recognition found on one page image.
@@ -445,6 +520,22 @@ impl OcrExtractor {
             return Err(AppError::OcrLanguageUnavailable(self.language.clone()));
         }
         let output = self.run_child(png)?;
+        if !has_tsv_header(&output) {
+            // Not a page problem and not an empty page: the engine did not emit the table it was
+            // asked for. Reporting `Empty` here is the exact silent failure D20 shipped twice --
+            // once from a missing DLL and once from a missing `tsv` config -- so this is a loud
+            // error naming what was seen instead.
+            return Err(AppError::OcrFailed(format!(
+                "the recognition engine did not produce a TSV table; it wrote {} instead. The \
+                 bundled `tsv` config may be missing or unreadable. First 200 bytes: {:?}",
+                if output.trim().is_empty() {
+                    "nothing".to_string()
+                } else {
+                    "text that is not TSV".to_string()
+                },
+                output.chars().take(200).collect::<String>()
+            )));
+        }
         Ok(parse_tsv(&output))
     }
 
@@ -1002,9 +1093,99 @@ mod tests {
     fn engine_options_precede_the_positional_arguments() {
         assert_eq!(
             super::extractor_arguments("eng"),
-            ["-l", "eng", "--psm", "3", "stdin", "stdout", "tsv"],
+            [
+                "-l",
+                "eng",
+                "--psm",
+                "3",
+                "-c",
+                "thresholding_method=2",
+                "stdin",
+                "stdout",
+                "tsv"
+            ],
             "options must precede the positional arguments; putting `-l eng` after `tsv` makes \
              tesseract treat them as config files and silently use its default language"
+        );
+    }
+
+    /// `-c` takes **one** argument of the form `key=value`.
+    ///
+    /// Measured 2026-12-10: splitting it into `-c`, `key`, `value` makes tesseract print
+    /// `Missing = in configvar assignment` and then read the rest of the command line as config file
+    /// names, so the whole page silently produces no words. The split form looks perfectly
+    /// plausible, which is why this is asserted on the argument vector rather than trusted.
+    #[test]
+    fn the_thresholding_option_is_one_key_equals_value_argument() {
+        let arguments = super::extractor_arguments("eng");
+        let position = arguments
+            .iter()
+            .position(|argument| argument.starts_with("thresholding_method="))
+            .expect("the engine must be told which thresholding method to use");
+        assert_eq!(arguments[position - 1], "-c", "the setting must follow `-c`");
+        assert_eq!(
+            arguments[position],
+            format!("thresholding_method={}", super::THRESHOLDING_METHOD),
+            "the key and value must be a single argument; `-c key value` is a hard error"
+        );
+        assert!(
+            !arguments.iter().any(|argument| argument == "thresholding_method"),
+            "a bare key means the setting was split across arguments"
+        );
+        assert_eq!(
+            super::THRESHOLDING_METHOD, "2",
+            "method 2 is Sauvola, the only local method; 0 is Otsu and 1 is Leptonica's adaptive \
+             variant, and Otsu is what cannot read a shadow"
+        );
+        // The table format must still be the last argument: it is a config file name, not an option.
+        assert_eq!(arguments.last().map(String::as_str), Some("tsv"));
+    }
+
+    /// A real table is accepted; a plain-text fallback is not.
+    ///
+    /// This is the runtime proof that `tessdata/configs/tsv` did its job. When it is missing the
+    /// engine logs `read_params_file: Can't open tsv` and writes plain text, and the parser then
+    /// finds no `level == 5` rows and files a legible page as image-only — D20's second cause.
+    #[test]
+    fn only_a_tsv_header_is_accepted_as_tsv() {
+        let real = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+        assert!(super::has_tsv_header(real));
+        // A page with no text still emits the header, and that is a legitimate empty page.
+        assert!(super::has_tsv_header(&format!("{real}\n")));
+
+        // The plain-text fallback: one line of words, no header.
+        assert!(
+            !super::has_tsv_header("PASSPORT\nSurname MUELLER\n"),
+            "plain text was accepted as a TSV table"
+        );
+        // A header with the wrong column order is not the table this parser indexes.
+        assert!(!super::has_tsv_header("page_num\tlevel\tblock_num"));
+        assert!(!super::has_tsv_header(""));
+        assert!(!super::has_tsv_header("\n"));
+    }
+
+    /// The below-floor counts must survive the round trip into the page record.
+    ///
+    /// These two numbers are what separate "the ink was never segmented" from "the ink was read and
+    /// rejected", so a parse that quietly returned zeros would restore exactly the ambiguity D21
+    /// added the record to remove.
+    #[test]
+    fn below_floor_counts_are_recovered_from_the_reason() {
+        let (words, best) = crate::index::parse_below_floor_counts(
+            "text recognition read 40 word(s) but none reached the 30% confidence floor (best 22%)",
+        );
+        assert_eq!(words, Some(40));
+        assert_eq!(best, Some(22));
+
+        // A reason of another shape yields nothing rather than a misleading zero.
+        assert_eq!(
+            crate::index::parse_below_floor_counts("text recognition found no words on the page"),
+            (None, None)
+        );
+        assert_eq!(
+            crate::index::parse_below_floor_counts(""),
+            (None, None),
+            "an absent reason must not read as a measured zero"
         );
     }
 

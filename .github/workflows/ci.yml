@@ -571,11 +571,29 @@ jobs:
           # build ships beside the application is `qpdf.exe`.
           QPDF_EXE: ${{ github.workspace }}/src-tauri/resources/qpdf/qpdf.exe
           QPDF_DLL_DIR: ${{ github.workspace }}/src-tauri/resources/qpdf
+          # D21: without this, a test whose engine is unusable returns early and libtest reports it
+          # as `ok`, so the skip counts toward the floor and the ignored-count check below never
+          # sees it. This job reported `1267 passed, 0 ignored` while the product could not read a
+          # legible scanned page. The flag turns that skip into a failure.
+          OCR_REQUIRE_ENGINE: "1"
         shell: pwsh
         run: |
           $output = cargo test -- --include-ignored 2>&1 | Out-String
           $output | Write-Output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # A count of passes does not name which tests passed. Assert the two rows that carry the
+          # OCR claim, so a later rename or filter cannot drop them while the counts stay satisfied.
+          foreach ($required in @(
+            "d20_a_scanned_page_becomes_searchable_end_to_end",
+            "d21_a_decorated_passport_page_is_searchable",
+            "a_page_the_engine_reads_produces_a_tsv_table"
+          )) {
+            if ($output -notmatch "$required \.\.\. ok") {
+              Write-Error "the OCR row $required did not report ok; a green count is not proof it ran"
+              exit 1
+            }
+          }
 
           # libtest reports `N passed; M failed; K ignored`. With PDFium fetched and
           # `--include-ignored` passed, nothing may remain ignored: an ignored test here
