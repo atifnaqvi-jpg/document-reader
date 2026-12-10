@@ -119,7 +119,12 @@ pub const PLAIN_PASSED: usize = 1164;
 /// `#[ignore]`d because it rasterises through a real PDFium. It is not skipped out of caution: the
 /// release notes claim recognition is fed an upright raster, and the gate is what makes that a
 /// measurement. It is covered by the `--include-ignored` shape, which the phase gate runs.
-pub const PLAIN_IGNORED: usize = 123;
+///
+/// 2026-12-10 (D21): 123 -> 126. The shadowed-page fix added three more, all in
+/// `tests/ocr_gates.rs` and all rasterising through a real PDFium: the decorated passport page,
+/// the unevenly lit page, and the TSV-shape row. They are ignored on this host because Linux has no
+/// PDFium; the Windows jobs run them and assert each one's name in their own output.
+pub const PLAIN_IGNORED: usize = 126;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
 ///
 /// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
@@ -137,7 +142,11 @@ pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
 /// count exactly, because a test that silently stops being collected is the failure mode there.
-pub const CI_LINUX_IGNORED: usize = 123;
+///
+/// 2026-12-10 (D21): 123 -> 126, the same three rows as [`PLAIN_IGNORED`]. The Linux host ignores
+/// them for the same reason -- no PDFium, no recognition payload -- so this number and the plain
+/// shape move together here as they do everywhere else.
+pub const CI_LINUX_IGNORED: usize = 126;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
