@@ -310,10 +310,6 @@ const PAGE_SEGMENTATION_MODE: &str = "3";
 /// low-resolution case is in the fixture set rather than being tuned away.
 const THRESHOLDING_METHOD: &str = "2";
 
-/// Extracted rather than inlined so the ordering is asserted without spawning a child: a real child
-/// passes on any host whose default happens to be `eng`, which is the false green this bug already
-/// produced once.
-
 /// The first fields of the TSV header, which every real table starts with.
 ///
 /// Checked at runtime rather than inferred from the payload's file list. `tsv` is a *config file
