@@ -315,7 +315,11 @@ export function describeIndexOutcome(
   // see and we can fix.
   if (recognised === 0 && imageOnly === 0 && failed === 0) {
     const explainedByTextLayer = pagesText !== null && pagesText > 0;
-    if (explainedByTextLayer || total === 0) return null;
+    // A stored reason always speaks, whatever `pagesText` says. A failure record that explains
+    // itself must not be suppressed by a counter left over from an earlier successful run: the
+    // question the user is asking ("why is my search empty?") has an answer on hand, and hiding it
+    // is the silence this whole branch exists to prevent.
+    if ((explainedByTextLayer || total === 0) && !skippedReason) return null;
   }
 
   const parts: string[] = [];
@@ -343,9 +347,19 @@ export function describeIndexOutcome(
   // Every page attempted, nothing to show for any of them. Before this branch the three counts
   // could all be zero *with pages present* and the sentence degraded to a bare ".", or to nothing
   // at all, which is what the pane did on 1.6.0. A user must never be left without a line.
+  //
+  // `skippedReason` is printed here, not only beside a failure count. A run that could not start —
+  // a missing engine, a load failure before the engine's `main` ran — records zero skipped pages,
+  // because no page was ever attempted. Attaching the reason only to `failed > 0` therefore dropped
+  // the one sentence that says "this is an installation problem, not your document", and left the
+  // fallback below to blame the paper. Measured 2026-12-11: a stored reason reading "the bundled
+  // text-recognition engine is missing from C:/…" rendered as "the pages may be images without a
+  // text layer".
   if (parts.length === 0) {
     parts.push(
-      `No searchable text was found on ${pages(total)}; the pages may be images without a text layer`,
+      skippedReason
+        ? `Indexing could not run (${skippedReason})`
+        : `No searchable text was found on ${pages(total)}; the pages may be images without a text layer`,
     );
   }
 

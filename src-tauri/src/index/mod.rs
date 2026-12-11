@@ -539,6 +539,27 @@ pub fn mark_complete(
 /// Records a terminal failure. The hash is deliberately not written, so the next open
 /// retries instead of treating the failed run as authoritative.
 pub fn mark_failed(db: &Db, doc_id: &str, total: u32) -> Result<(), AppError> {
+    mark_failed_because(db, doc_id, total, None)
+}
+
+/// [`mark_failed`] carrying the cause, so the pane can name it.
+///
+/// The reason is the whole point. `index_document_with_ocr` returns `Err` with a precise sentence
+/// ("the bundled text-recognition engine is missing from …"), and before this the caller turned
+/// that into a `Failed` status with no reason at all. `describeIndexOutcome` then has nothing to
+/// print for a zero-count run and falls back to "No searchable text was found on N pages; the pages
+/// may be images without a text layer" — a statement about the *document* that is false when the
+/// document is fine and the installation is broken.
+///
+/// Measured 2026-12-11 against a configured-but-absent engine: the app path knew the cause, the
+/// status carried `skipped_reason: None`, and the user would have been told their scan had no text
+/// layer. That is the shape of every "it still doesn't work" report on this bug.
+pub fn mark_failed_because(
+    db: &Db,
+    doc_id: &str,
+    total: u32,
+    reason: Option<String>,
+) -> Result<(), AppError> {
     db.with(|connection| {
         write_status(
             connection,
@@ -552,7 +573,7 @@ pub fn mark_failed(db: &Db, doc_id: &str, total: u32) -> Result<(), AppError> {
                 pages_image_only: 0,
                 pages_skipped: 0,
                 image_only_reason: None,
-                skipped_reason: None,
+                skipped_reason: reason,
                 language_unavailable: None,
             },
         )
@@ -1274,6 +1295,29 @@ mod tests {
         let status = read_status(&db, "doc-1").unwrap().unwrap();
         assert_eq!(status.state, IndexState::Failed);
         assert_eq!(status.total, 10);
+    }
+
+    #[test]
+    fn a_failed_run_keeps_the_cause_it_was_given() {
+        // The status is the only thing the pane reads, so a reason dropped here is a reason the
+        // user never sees. Before `mark_failed_because` existed the cause was discarded at this
+        // exact point and a missing engine rendered as "your pages may be images".
+        let db = db();
+        mark_failed_because(
+            &db,
+            "doc-1",
+            3,
+            Some("the bundled engine is missing from C:/ocr/tesseract.exe".to_string()),
+        )
+        .unwrap();
+
+        let status = read_status(&db, "doc-1").unwrap().unwrap();
+        assert_eq!(status.state, IndexState::Failed);
+        assert_eq!(
+            status.skipped_reason.as_deref(),
+            Some("the bundled engine is missing from C:/ocr/tesseract.exe"),
+            "the cause must survive into the status the pane prints"
+        );
     }
 
     #[test]

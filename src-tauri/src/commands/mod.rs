@@ -198,7 +198,7 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
             file_exists: Path::new(&path).is_file(),
             ..Default::default()
         };
-        let mut record = |trace: &crate::index::trace::IndexTrace| {
+        let record = |trace: &crate::index::trace::IndexTrace| {
             if let Some(dir) = &data_dir {
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)

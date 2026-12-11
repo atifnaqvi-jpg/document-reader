@@ -12,7 +12,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { IndexingIndicator, SearchPane } from "./SearchPane";
+import { describeIndexOutcome, IndexingIndicator, SearchPane } from "./SearchPane";
 import type { IndexStatus, LibraryEntry, SearchHit } from "../api/types";
 import { installFakeBackend } from "../test/tauri";
 import type { FakeBackend } from "../test/tauri";
@@ -453,5 +453,51 @@ describe("SearchPane indexing trace", () => {
 
     render(<SearchPane docId={null} entries={[ENTRY]} onOpenHit={() => {}} />);
     expect(screen.queryByRole("button", { name: /show indexing trace/i })).toBeNull();
+  });
+});
+
+/**
+ * A run that could not start must name the installation, not the document.
+ *
+ * `mark_failed_because` now stores the engine's own sentence. These assert the second half: that
+ * the sentence reaches the screen on every shape of record, because storing it and not printing it
+ * is how this bug survived five installers. Measured 2026-12-11: with the reason stored, the pane
+ * still rendered "the pages may be images without a text layer" — a false statement about a file
+ * that was fine.
+ */
+describe("describeIndexOutcome when the run could not start", () => {
+  const REASON =
+    "the OCR engine is unavailable: the bundled text-recognition engine is missing from C:/DocuPro/resources/ocr/tesseract.exe";
+
+  it("prints the engine's sentence when no page was ever attempted", () => {
+    // A run that aborts before page 1 records zero skipped pages, so attaching the reason only to
+    // `failed > 0` dropped it entirely.
+    expect(describeIndexOutcome(0, 0, 0, 1, null, 0, REASON)).toBe(
+      `Indexing could not run (${REASON}).`,
+    );
+  });
+
+  it("prints it even when the record says zero pages", () => {
+    expect(describeIndexOutcome(0, 0, 0, 0, null, 0, REASON)).toBe(
+      `Indexing could not run (${REASON}).`,
+    );
+  });
+
+  it("prints it even if an older record left a text-layer count behind", () => {
+    // Suppression by `pagesText > 0` is only right when nothing explains the counters. A stored
+    // reason is an explanation, and hiding it is the silence this branch exists to remove.
+    expect(describeIndexOutcome(0, 0, 0, 5, null, 3, REASON)).toBe(
+      `Indexing could not run (${REASON}).`,
+    );
+  });
+
+  it("still says nothing for a document whose text layer did the work", () => {
+    // The regression this must never cause: a normal born-digital document must stay quiet (ruled
+    // Q4), or the line becomes noise the user learns to ignore.
+    expect(describeIndexOutcome(0, 0, 0, 5, null, 5, null)).toBeNull();
+  });
+
+  it("still says nothing when there is genuinely nothing to report", () => {
+    expect(describeIndexOutcome(0, 0, 0, 0, null, 0, null)).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::db::Db;
 use crate::index::{
-    mark_failed, mark_progress, needs_indexing as index_needs_indexing,
+    mark_failed_because, mark_progress, needs_indexing as index_needs_indexing,
     needs_indexing_detail as index_needs_indexing_detail, read_status, run_until_current,
     IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
 };
@@ -230,9 +230,20 @@ pub fn index_document_with_ocr(
 
     // A successful run records its own completion inside the loop. A failure needs the
     // status marked here, or the UI would show "indexing…" forever on a run that died.
-    if summary.is_err() {
+    //
+    // The error's own sentence is carried into the status. It used to be dropped, and the pane then
+    // had nothing to print for a zero-count `Failed` run except "the pages may be images without a
+    // text layer" — which blames the document for a missing engine. Measured 2026-12-11: the app
+    // path returned "the bundled text-recognition engine is missing from …" and the stored status
+    // said `skipped_reason: None`.
+    if let Err(error) = &summary {
         if let Ok(Some(source)) = resolve_source(db, render, doc_id) {
-            let _ = mark_failed(db, doc_id, source.page_count);
+            let _ = mark_failed_because(
+                db,
+                doc_id,
+                source.page_count,
+                Some(format!("{error}")),
+            );
         }
     }
 
