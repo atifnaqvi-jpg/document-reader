@@ -88,11 +88,15 @@ fn an_engine_that_cannot_start_leaves_a_reason_the_pane_can_print() {
     // The app path. A page-level engine failure is recorded and carried on from, so this returns
     // Ok with pages_skipped set rather than aborting — which is why the *status* is what must
     // carry the explanation.
-    let summary = app::index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
-        .expect("a per-page engine failure must not abort the run");
+    let summary =
+        app::index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+            .expect("a per-page engine failure must not abort the run");
     eprintln!(
         "D22 broken engine: text={} recognized={} image_only={} skipped={}",
-        summary.pages_text, summary.pages_recognized, summary.pages_image_only, summary.pages_skipped
+        summary.pages_text,
+        summary.pages_recognized,
+        summary.pages_image_only,
+        summary.pages_skipped
     );
 
     let status = app::document_status(&db, &doc_id)

@@ -128,7 +128,8 @@ pub fn decide_index_run(db: &Db, doc_id: &str) -> IndexDecision {
     let entry = match db.with(|connection| documents::get(connection, doc_id)) {
         Ok(Some(entry)) => entry,
         Ok(None) => {
-            let reason = "this document is not in the library any more; reopen the file to re-import it";
+            let reason =
+                "this document is not in the library any more; reopen the file to re-import it";
             let _ = crate::index::mark_skipped(db, doc_id, 0, reason);
             return IndexDecision::Skipped {
                 reason: reason.to_string(),
@@ -2991,7 +2992,12 @@ mod index_decision_tests {
         let unsupported = import(&db, "/tmp/thing.bin", Format::Pdf, Some(3));
         // Force the unindexable shape through the path, not through a fabricated entry: a TXT
         // document whose file is missing is also a skip, so this checks the format arm directly.
-        let missing = import(&db, "/nonexistent/definitely-not-here.txt", Format::Txt, Some(1));
+        let missing = import(
+            &db,
+            "/nonexistent/definitely-not-here.txt",
+            Format::Txt,
+            Some(1),
+        );
 
         let skipped = decide_index_run(&db, &missing);
         let IndexDecision::Skipped { reason } = &skipped else {
@@ -3003,7 +3009,11 @@ mod index_decision_tests {
         );
 
         let status = read_status(&db, &missing).expect("read").expect("a status");
-        assert_eq!(status.state, StoredState::Done, "a skip is finished, not running");
+        assert_eq!(
+            status.state,
+            StoredState::Done,
+            "a skip is finished, not running"
+        );
         let recorded = status
             .image_only_reason
             .or(status.skipped_reason)
@@ -3022,7 +3032,10 @@ mod index_decision_tests {
         );
         assert!(matches!(
             decide_index_run(&db, &live),
-            IndexDecision::Proceed { needs_indexing: true, needs_reason: "no_rows" }
+            IndexDecision::Proceed {
+                needs_indexing: true,
+                needs_reason: "no_rows"
+            }
         ));
 
         // A row that is not in the library at all still gets a status rather than silence.
@@ -3032,7 +3045,9 @@ mod index_decision_tests {
             IndexDecision::Skipped { .. }
         ));
         assert!(
-            read_status(&db, "no-such-document").expect("read").is_some(),
+            read_status(&db, "no-such-document")
+                .expect("read")
+                .is_some(),
             "an unknown document must still leave a readable status"
         );
     }
@@ -3050,17 +3065,15 @@ mod index_decision_tests {
         );
         // The defect shape: a hash recorded by an earlier run that wrote no rows.
         db.with(|connection| {
-            crate::db::app_state::set(
-                connection,
-                &format!("index_hash:{id}"),
-                "hash-a",
-            )
+            crate::db::app_state::set(connection, &format!("index_hash:{id}"), "hash-a")
         })
         .expect("record hash");
 
-        let (needed, reason) =
-            crate::index::app::needs_indexing_detail(&db, &id).expect("verdict");
-        assert!(needed, "zero rows at a matching hash must still need indexing");
+        let (needed, reason) = crate::index::app::needs_indexing_detail(&db, &id).expect("verdict");
+        assert!(
+            needed,
+            "zero rows at a matching hash must still need indexing"
+        );
         assert_eq!(reason, "no_rows");
     }
 }

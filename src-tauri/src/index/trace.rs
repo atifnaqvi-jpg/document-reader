@@ -208,7 +208,10 @@ mod tests {
         trace.reason = Some("engine said \"no\"\nthen exited\n".into());
         let line = trace.line(1, "d", "/p");
         assert_eq!(line.lines().count(), 1, "must stay one line: {line}");
-        assert!(line.contains("reason=\"engine said 'no' then exited \""), "{line}");
+        assert!(
+            line.contains("reason=\"engine said 'no' then exited \""),
+            "{line}"
+        );
     }
 
     #[test]

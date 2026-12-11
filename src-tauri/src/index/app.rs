@@ -238,12 +238,7 @@ pub fn index_document_with_ocr(
     // said `skipped_reason: None`.
     if let Err(error) = &summary {
         if let Ok(Some(source)) = resolve_source(db, render, doc_id) {
-            let _ = mark_failed_because(
-                db,
-                doc_id,
-                source.page_count,
-                Some(format!("{error}")),
-            );
+            let _ = mark_failed_because(db, doc_id, source.page_count, Some(format!("{error}")));
         }
     }
 

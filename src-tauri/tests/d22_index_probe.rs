@@ -14,10 +14,22 @@ use document_reader_lib::ocr::{parse_tsv, words_to_text, MIN_CONFIDENCE};
 
 #[test]
 fn d22_stage2_recognised_text_reaches_fts_and_answers_the_query() {
-    let tsv_path = std::env::var("D22_TSV").unwrap_or_else(|_| "/tmp/d22tsv/user_document.tsv".into());
+    let tsv_path =
+        std::env::var("D22_TSV").unwrap_or_else(|_| "/tmp/d22tsv/user_document.tsv".into());
     let query = std::env::var("D22_QUERY").unwrap_or_else(|_| "Extended".to_string());
 
-    let tsv = std::fs::read_to_string(Path::new(&tsv_path)).expect("stage-1 TSV must exist");
+    // Stage 1's output is a local artifact, not a fixture: it is the engine's own bytes for the
+    // user's document. On a clean checkout — and on every CI runner — it does not exist, and
+    // panicking here failed the whole Windows job while telling nobody anything about the product.
+    // The probe reports itself instead. This is a diagnostic, not a gate: the shipped behaviour it
+    // checks is already covered by `ocr_gates` and `d22_app_path` on real fixtures.
+    let Ok(tsv) = std::fs::read_to_string(Path::new(&tsv_path)) else {
+        eprintln!(
+            "D22S2_SKIPPED: no stage-1 TSV at {tsv_path}; \
+             run d22_probe with D22_DUMP_TSV first to produce it"
+        );
+        return;
+    };
     println!("D22S2 tsv_bytes={} ", tsv.len());
 
     // 1. The shipped parser, on the real engine output.
@@ -43,7 +55,10 @@ fn d22_stage2_recognised_text_reaches_fts_and_answers_the_query() {
     // 3. The joined page text the index would store.
     let text = words_to_text(&words).expect("words above the floor exist");
     println!("D22S2 joined_text_chars={}", text.chars().count());
-    println!("D22S2 joined_text_contains_query={}", text.to_lowercase().contains(&query.to_lowercase()));
+    println!(
+        "D22S2 joined_text_contains_query={}",
+        text.to_lowercase().contains(&query.to_lowercase())
+    );
 
     // 4. The real write path into a real schema, then the real query.
     let db = Db::open_in_memory().expect("schema");

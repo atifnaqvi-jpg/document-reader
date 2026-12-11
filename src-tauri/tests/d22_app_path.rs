@@ -71,15 +71,9 @@ fn the_app_path_indexes_the_document_and_records_a_terminal_status() {
     eprintln!("D22 needs_indexing={needs} reason={reason} (a fresh import)");
 
     // ---- The app path itself, exactly as `spawn_indexing` calls it.
-    let summary = app::index_document_with_ocr(
-        None,
-        &db,
-        &render,
-        Some(&engine),
-        &service,
-        &doc_id,
-    )
-    .expect("the app path must not fail on a readable document");
+    let summary =
+        app::index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+            .expect("the app path must not fail on a readable document");
 
     eprintln!(
         "D22 summary: text={} recognized={} image_only={} skipped={} cancelled={}",
