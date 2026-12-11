@@ -9,7 +9,7 @@
 //! the pane reads. A named reason on every failing path is the property the pulse asked for; this
 //! is where it either holds or does not.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use document_reader_lib::db::Db;
@@ -17,16 +17,12 @@ use document_reader_lib::index::{app, IndexService};
 use document_reader_lib::ocr::{OcrEngine, OcrExtractor, Sidecar};
 use document_reader_lib::render::RenderService;
 
-fn src_tauri() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
 /// An engine whose executable exits exactly the way a missing-DLL load does on Windows.
 ///
 /// The code is not faked in Rust: a real child exits with it, so `judge_child_output` sees the
 /// same `status.code()` the Windows build saw. Nothing here reaches into the decision function.
 #[cfg(unix)]
-fn broken_engine(dir: &PathBuf) -> OcrEngine {
+fn broken_engine(dir: &Path) -> OcrEngine {
     use std::os::unix::fs::PermissionsExt;
     let script = dir.join("tesseract.exe");
     // 0xC0000135 truncated to the low byte an exiting Unix process reports, plus silence on both
@@ -39,12 +35,13 @@ fn broken_engine(dir: &PathBuf) -> OcrEngine {
     std::fs::create_dir_all(&tessdata).expect("tessdata");
     std::fs::write(tessdata.join("eng.traineddata"), b"stand-in").expect("language file");
     OcrEngine::new(
-        Sidecar::resolve(Some(script), Some(dir.clone()), Some(tessdata)).map(OcrExtractor::new),
+        Sidecar::resolve(Some(script), Some(dir.to_path_buf()), Some(tessdata))
+            .map(OcrExtractor::new),
     )
 }
 
 #[cfg(not(unix))]
-fn broken_engine(dir: &PathBuf) -> OcrEngine {
+fn broken_engine(dir: &Path) -> OcrEngine {
     // A Windows stand-in would need a PE; CI for this repository runs the real payload there, so
     // this arm is not exercised and says so rather than pretending.
     let tessdata = dir.join("tessdata");
@@ -53,7 +50,7 @@ fn broken_engine(dir: &PathBuf) -> OcrEngine {
     OcrEngine::new(
         Sidecar::resolve(
             Some(dir.join("tesseract.exe")),
-            Some(dir.clone()),
+            Some(dir.to_path_buf()),
             Some(tessdata),
         )
         .map(OcrExtractor::new),

@@ -117,8 +117,8 @@ fn the_app_path_indexes_the_document_and_records_a_terminal_status() {
     // the state the pulse describes. If `needs_indexing` gates the run, this call does nothing.
     let (needs_after, reason_after) = app::needs_indexing_detail(&db, &doc_id).expect("verdict");
     eprintln!("D22 needs_indexing={needs_after} reason={reason_after} (after a successful run)");
-    assert_eq!(
-        needs_after, false,
+    assert!(
+        !needs_after,
         "a document indexed at its current hash must not ask to be indexed again"
     );
 
