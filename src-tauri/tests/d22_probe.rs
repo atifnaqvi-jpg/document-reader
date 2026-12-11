@@ -94,7 +94,15 @@ fn probe_document(label: &str, pdf: &Path) -> Option<serde_json::Value> {
 
 #[test]
 fn d22_probe_reports_the_branch_and_the_child() {
-    let out = std::env::var("D22_OUT").unwrap_or_else(|_| "/tmp/d22-probe.json".to_string());
+    // `std::env::temp_dir()` rather than a literal `/tmp`: the probe runs on Windows too, where
+    // `/tmp` is not a path any shell resolves and a write to it fails with `NotFound`. Measured
+    // 2026-12-11 on the runner, after both fixtures had been recognised successfully.
+    let out = std::env::var("D22_OUT").unwrap_or_else(|_| {
+        std::env::temp_dir()
+            .join("d22-probe.json")
+            .to_string_lossy()
+            .into_owned()
+    });
 
     // The document under diagnosis when it is supplied, plus the two fixtures that must behave
     // differently. A probe that only ever sees one input cannot show which part is unusual.
@@ -134,11 +142,19 @@ fn d22_probe_reports_the_branch_and_the_child() {
 
     // Written where the user can be asked to send it back. Never silent: if nothing was probed,
     // the file says so.
+    //
+    // A failed write is reported, not fatal. The measurements are already on stdout above, and
+    // losing them because a directory is absent turns a working probe into a red CI job: measured
+    // 2026-12-11 on the Windows runner, where the default `D22_OUT` points at a `/tmp` that this
+    // shell has no path for, and a probe that had just recognised both fixtures died with
+    // `Os { code: 3, kind: NotFound }` at this line.
     let report = serde_json::json!({
         "probe": "D22",
         "engine_os": std::env::consts::OS,
         "records": records,
     });
-    std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()).expect("write report");
-    println!("D22 report written to {out}");
+    match std::fs::write(&out, serde_json::to_string_pretty(&report).unwrap()) {
+        Ok(()) => println!("D22 report written to {out}"),
+        Err(error) => println!("D22 report not written to {out}: {error} (the records are above)"),
+    }
 }
