@@ -124,7 +124,13 @@ pub const PLAIN_PASSED: usize = 1166;
 /// `tests/ocr_gates.rs` and all rasterising through a real PDFium: the decorated passport page,
 /// the unevenly lit page, and the TSV-shape row. They are ignored on this host because Linux has no
 /// PDFium; the Windows jobs run them and assert each one's name in their own output.
-pub const PLAIN_IGNORED: usize = 126;
+///
+/// 2026-12-11 (D22): 126 -> 127, `d22_a_page_with_a_partial_text_layer_reports_what_it_did` in
+/// `tests/ocr_gates.rs`. Same reason as the three above: it rasterises a fixture through a real
+/// PDFium to prove the shipped path counts a partly-text, partly-scanned page correctly. Left
+/// ignored here rather than deleted, because it is the only row that pins the hybrid case the
+/// user's own documents hit.
+pub const PLAIN_IGNORED: usize = 127;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
 ///
 /// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
@@ -146,7 +152,10 @@ pub const INCLUDED_IGNORED: usize = 0;
 /// 2026-12-10 (D21): 123 -> 126, the same three rows as [`PLAIN_IGNORED`]. The Linux host ignores
 /// them for the same reason -- no PDFium, no recognition payload -- so this number and the plain
 /// shape move together here as they do everywhere else.
-pub const CI_LINUX_IGNORED: usize = 126;
+///
+/// 2026-12-11 (D22): 126 -> 127, the same row as [`PLAIN_IGNORED`]. The Linux job fails on the
+/// exact count, so this pin and the workflow's own literal move together or CI says so.
+pub const CI_LINUX_IGNORED: usize = 127;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before

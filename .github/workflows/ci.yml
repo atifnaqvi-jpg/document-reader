@@ -219,9 +219,13 @@ jobs:
           #
           # This check is doing its job: it failed on the first CI run after those rows landed,
           # because the literal and the marks move together or the guard is asserting something
-          # the tree denies.
-          if [ "$ignored" -ne 126 ]; then
-            echo "::error::$ignored tests ignored; 126 machine-dependent tests are expected. Add the mark deliberately or fix the test."
+          # the tree denies. It failed again on 2026-12-11 for the same reason, one row later:
+          #
+          # 127, not 126. D22 added `d22_a_page_with_a_partial_text_layer_reports_what_it_did`,
+          # which rasterises a partly-text, partly-scanned page through a real PDFium. That hybrid
+          # page is the shape the user's own scans have, so the row stays and the number moves.
+          if [ "$ignored" -ne 127 ]; then
+            echo "::error::$ignored tests ignored; 127 machine-dependent tests are expected. Add the mark deliberately or fix the test."
             exit 1
           fi
           # Measured, not computed: 489 on Linux without PDFium -- 479 before the MSRV

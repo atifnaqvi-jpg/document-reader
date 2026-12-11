@@ -379,8 +379,12 @@ fi
 # `tests/ocr_gates.rs` and all rasterising through a real PDFium: the decorated passport page, the
 # unevenly lit page, and the TSV-shape row. Measured on this host at 1168 plain passed / 126 plain
 # ignored; the passed floor is left at its measured value rather than raised to the exact count.
+#
+# 2026-12-11 (D22): 126 -> 127, `d22_a_page_with_a_partial_text_layer_reports_what_it_did`. It
+# rasterises a fixture through a real PDFium to pin the hybrid page the user's scans hit, so it is
+# `#[ignore]`d here for the same reason as the D21 rows.
 PIN_PLAIN_PASSED=1166
-PIN_PLAIN_IGNORED=126
+PIN_PLAIN_IGNORED=127
 PIN_IGNORED_PASSED=1298
 PIN_IGNORED_IGNORED=0
 
