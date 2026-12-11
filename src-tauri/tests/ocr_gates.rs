@@ -1768,3 +1768,113 @@ fn every_powershell_array_literal_is_syntactically_valid() {
          meant to verify is fine. Offenders: {offenders:#?}"
     );
 }
+
+/// DIAGNOSTIC (D22): which branch does a *layered* scan take, and does the pane say anything?
+///
+/// This test asserts the *diagnosis*, not the fix. The product rule for a page that carries a
+/// text layer which cannot answer the search is an open question for the user, so nothing here
+/// privileges one answer: it records what the code does today and proves that the silence the
+/// user reported is reachable from a fixture.
+///
+/// The hypothesis it tests, quoted from `extract_page_for_index`:
+///
+/// ```text
+/// let text = extract_page(render, entry, content_hash, page)?;
+/// if !text.trim().is_empty() { return Ok(PageText::Text(text)); }
+/// ```
+///
+/// Recognition is reached only when the extracted layer is **completely** empty. Every other OCR
+/// fixture in this file is image-only by construction -- `search_passport_fixture` even asserts the
+/// layer is empty before it measures anything -- so no test built on them can reach the case a
+/// real scan presents: a mostly-image page carrying one stamp, one MRZ line, or a scanner's own
+/// OCR layer. If the layer is non-empty the `Text` branch is taken, recognition never runs, and a
+/// word plainly visible on the page is never indexed.
+///
+/// The fixture `ocr-scan-passport-layered.pdf` is the passport raster plus a single unrelated stamp
+/// line, so the layer is non-empty but cannot contain what the test searches for.
+#[test]
+#[ignore = "requires PDFium (PDFIUM_LIBRARY_PATH) and the fetched recognition payload"]
+fn d22_a_page_with_a_partial_text_layer_reports_what_it_did() {
+    use document_reader_lib::db::search;
+    use document_reader_lib::index::app::index_document_with_ocr;
+    use document_reader_lib::index::IndexService;
+    use document_reader_lib::render::RenderService;
+
+    let Some(engine) = runnable_engine() else {
+        return;
+    };
+
+    let db = document_reader_lib::db::Db::open_in_memory().expect("in-memory database");
+    let render = std::sync::Arc::new(RenderService::new());
+    let service = IndexService::new();
+
+    let path = src_tauri().join("tests/fixtures/ocr-scan-passport-layered.pdf");
+    let entry = db
+        .with(|connection| document_reader_lib::library::open_and_import(connection, &path, 1))
+        .expect("import the layered fixture");
+    let doc_id = entry.meta.id.clone();
+
+    // The fixture's own property, asserted rather than assumed: a non-empty layer that does NOT
+    // carry the searched word. Without this the row could pass by measuring the text layer.
+    let layer = render
+        .extract_text(Path::new(&entry.path), None, 0)
+        .expect("extract the text layer");
+    assert!(
+        !layer.trim().is_empty(),
+        "the layered fixture has an empty text layer, so it cannot exercise the branch this \
+         diagnostic exists to observe -- regenerate it with scripts/make-ocr-fixtures.py"
+    );
+    assert!(
+        !layer.to_uppercase().contains("PASSPORT"),
+        "the fixture's own text layer contains the searched word, so a hit would prove nothing \
+         about recognition: {layer:?}"
+    );
+
+    let summary = index_document_with_ocr(None, &db, &render, Some(&engine), &service, &doc_id)
+        .expect("index the layered fixture");
+
+    // The report the user cannot currently get. Printed unconditionally so the diagnosis is in the
+    // log rather than inferred from an assertion message.
+    eprintln!("D22 layer chars: {}", layer.trim().chars().count());
+    eprintln!("D22 summary: {summary:?}");
+    for outcome in &summary.page_outcomes {
+        eprintln!("D22 page outcome: {outcome:?}");
+    }
+
+    let hits = db
+        .with(|connection| search::query(connection, "PASSPORT", 50))
+        .expect("search");
+    eprintln!(
+        "D22 hits for PASSPORT: {}",
+        hits.iter().filter(|hit| hit.document_id == doc_id).count()
+    );
+
+    // ---- The diagnosis, stated as facts rather than as a wish ----
+
+    // 1. The text branch was taken: nothing was recognised, precisely because the layer was not
+    //    empty. This is the whole of D22. If this assertion ever fails, the product rule changed
+    //    and the rest of this test must be re-derived.
+    assert_eq!(
+        summary.pages_recognized, 0,
+        "recognition ran on a page whose text layer was non-empty; that is a different product \
+         rule than the one D22 describes, so re-derive this diagnostic. Summary {summary:?}"
+    );
+
+    // 2. The page is still counted as read *from its text layer*, which is why the pane has nothing
+    //    to say: `describeIndexOutcome` returns null when every recognition counter is zero and
+    //    `pagesText` is non-zero (it is deliberate silence, for born-digital documents).
+    assert_eq!(
+        summary.pages_text, 1,
+        "the page was not recorded as read from its text layer, so the silence has a different \
+         cause than D22 describes. Summary {summary:?}"
+    );
+
+    // 3. And the observable consequence: the word visible on the page is not findable, because
+    //    nothing ever read the image.
+    let found = hits.iter().filter(|hit| hit.document_id == doc_id).count();
+    assert_eq!(
+        found, 0,
+        "the word was found, so either recognition ran or the fixture's layer contains it; \
+         D22's hypothesis does not hold for this fixture"
+    );
+}

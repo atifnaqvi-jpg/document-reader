@@ -110,6 +110,19 @@ export const getIndexStatus = (documentId: string) =>
   invoke<IndexStatus | null>("get_index_status", { documentId });
 
 /**
+ * The most recent index-trace line for a document, or `null` before its first open.
+ *
+ * Diagnostic only: the line records what the index path decided (see `get_index_trace_path`
+ * for the file it comes from). The pane shows it so a user reporting "search finds nothing"
+ * can read the reason without opening AppData.
+ */
+export const getIndexTrace = (documentId: string) =>
+  invoke<string | null>("get_index_trace", { documentId });
+
+/** Where the index trace file lives, so a message can name a real path. */
+export const getIndexTracePath = () => invoke<string>("get_index_trace_path");
+
+/**
  * Indexes a document and resolves when the run finishes. `open_document` already starts
  * indexing, so this is for an explicit retry; progress normally arrives via the
  * `index://progress` event rather than by awaiting this.

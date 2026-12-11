@@ -22,6 +22,7 @@ use crate::db::{app_state, search, Db};
 use crate::model::AppError;
 
 pub mod app;
+pub mod trace;
 
 /// Pages extracted per batch. Bounds peak memory: at this size the text held at once
 /// is tens of kilobytes even for a dense page, and a 500-page document is 16
@@ -43,6 +44,19 @@ pub enum IndexState {
     Running,
     Done,
     Failed,
+}
+
+impl std::fmt::Display for IndexState {
+    /// The same lowercase word the serde representation uses, so a trace line and the JSON the
+    /// pane receives cannot disagree about what a state is called.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            IndexState::Running => "running",
+            IndexState::Done => "done",
+            IndexState::Failed => "failed",
+        };
+        f.write_str(name)
+    }
 }
 
 /// Payload of the `index://status` event: which document, and how its run ended.
@@ -318,12 +332,29 @@ pub struct IndexSummary {
 /// "indexed, then the file changed underneath us". An index that was interrupted never
 /// writes the hash, so this returns true again and the work is redone.
 pub fn needs_indexing(db: &Db, doc_id: &str, content_hash: Option<&str>) -> Result<bool, AppError> {
+    Ok(needs_indexing_detail(db, doc_id, content_hash)?.0)
+}
+
+/// [`needs_indexing`] plus the reason for its verdict.
+///
+/// The trace records the reason, not just the boolean, because "needs_indexing=false" is the
+/// single most ambiguous value in this pipeline: it is correct for a fully indexed document and
+/// catastrophic for one whose rows exist but whose text does not. The reason distinguishes them,
+/// and without it a trace line would only move the guessing one level down.
+pub fn needs_indexing_detail(
+    db: &Db,
+    doc_id: &str,
+    content_hash: Option<&str>,
+) -> Result<(bool, &'static str), AppError> {
     db.with(|connection| {
         if search::row_count(connection, doc_id)? == 0 {
-            return Ok(true);
+            return Ok((true, "no_rows"));
         }
         let indexed = app_state::get(connection, &hash_key(doc_id))?;
-        Ok(indexed.as_deref() != content_hash)
+        if indexed.as_deref() != content_hash {
+            return Ok((true, "content_changed"));
+        }
+        Ok((false, "already_indexed_at_this_hash"))
     })
 }
 
@@ -433,6 +464,42 @@ pub fn run(
     }
 
     Ok(summary)
+}
+
+/// Records that a run was deliberately not started, naming why.
+///
+/// The three early returns in `spawn_indexing` used to write nothing at all, which is the silent
+/// shape D20 banned for pages and left in place for documents: no status means the pane's
+/// `describeIndexOutcome` receives `null` and renders no line, so an unindexable or vanished
+/// document is indistinguishable from a healthy one whose search simply found nothing.
+///
+/// `done` and `total` are both `total` so the record reads as finished rather than stuck, and the
+/// reason travels as `image_only_reason`, the field the pane already prints as the explanatory
+/// second sentence. No new field reaches the frontend, so an older UI still shows something.
+pub fn mark_skipped(
+    db: &Db,
+    doc_id: &str,
+    total: u32,
+    reason: impl Into<String>,
+) -> Result<(), AppError> {
+    db.with(|connection| {
+        write_status(
+            connection,
+            doc_id,
+            &IndexStatus {
+                state: IndexState::Done,
+                done: total,
+                total,
+                pages_text: Some(0),
+                pages_recognized: 0,
+                pages_image_only: 0,
+                pages_skipped: 0,
+                image_only_reason: Some(reason.into()),
+                skipped_reason: None,
+                language_unavailable: None,
+            },
+        )
+    })
 }
 
 /// Records the completed index: the hash that was indexed, and a terminal status.
@@ -702,6 +769,17 @@ impl IndexService {
         state.generation += 1;
         state.running = true;
         Some(state.generation)
+    }
+
+    /// Whether a run for `doc_id` is already in flight, without claiming the ticket.
+    ///
+    /// `try_begin` cannot answer the diagnostic question because claiming is a side effect: a
+    /// second caller that probed with it would either steal the ticket or be told `None` whether
+    /// the document was busy or the probe had already taken it. This peeks, so the trace can say
+    /// "someone else is indexing this" without changing what happens.
+    pub fn can_begin(&self, doc_id: &str) -> bool {
+        let states = self.states.lock().unwrap_or_else(|e| e.into_inner());
+        !states.get(doc_id).is_some_and(|state| state.running)
     }
 
     /// Marks a document's in-flight index as stale, so it stops at its next batch.

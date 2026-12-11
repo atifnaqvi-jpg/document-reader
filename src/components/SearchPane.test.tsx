@@ -392,3 +392,66 @@ describe("SearchPane answers an empty result with the document's own reason", ()
     expect(await screen.findByText(/may still be indexing/i)).toBeInTheDocument();
   });
 });
+
+/**
+ * The indexing trace surface (D22).
+ *
+ * The trace exists because two causes were guessed at and retracted: nothing on the user's machine
+ * could say which path indexing took for a specific document. The pane now shows that line on
+ * demand, and names the file it came from so a report can include it.
+ *
+ * The negative half matters as much as the positive: the line must not be on screen before it is
+ * asked for, or it becomes noise the user learns to ignore — which is the failure mode that hid
+ * the *real* message in P3.5.
+ */
+describe("SearchPane indexing trace", () => {
+  it("shows the trace for the open document only after the user asks", async () => {
+    const backend = installFakeBackend();
+    backend.on("search", () => []);
+    backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
+    backend.on("get_index_trace", () => "ts=1 doc=doc-1 outcome=skipped reason=no_pages");
+
+    render(<SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />);
+
+    // Not shown until asked: the button is the only thing present.
+    expect(screen.queryByTestId("index-trace-line")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /show indexing trace/i }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("index-trace-line").textContent).toBe(
+        "ts=1 doc=doc-1 outcome=skipped reason=no_pages",
+      ),
+    );
+    // The location is named, so "send us a log" is a path the user can actually find.
+    expect(screen.getByText("C:/AppData/DocuPro/index-trace.log")).toBeTruthy();
+    expect(backend.callsTo("get_index_trace")).toHaveLength(1);
+  });
+
+  it("says there is no trace yet instead of showing nothing", async () => {
+    const backend = installFakeBackend();
+    backend.on("search", () => []);
+    backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
+    backend.on("get_index_trace", () => null);
+
+    render(<SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /show indexing trace/i }));
+
+    // An empty pane would be indistinguishable from a backend that returned nothing because it
+    // failed, which is the shape this whole change exists to remove.
+    await waitFor(() =>
+      expect(screen.getByTestId("index-trace-line").textContent).toBe(
+        "no trace yet for this document",
+      ),
+    );
+  });
+
+  it("offers no trace when no document is open", () => {
+    const backend = installFakeBackend();
+    backend.on("search", () => []);
+    backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
+
+    render(<SearchPane docId={null} entries={[ENTRY]} onOpenHit={() => {}} />);
+    expect(screen.queryByRole("button", { name: /show indexing trace/i })).toBeNull();
+  });
+});

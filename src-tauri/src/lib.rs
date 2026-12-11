@@ -74,6 +74,8 @@ pub fn run() {
             commands::get_migration_notice,
             commands::index_document,
             commands::get_index_status,
+            commands::get_index_trace,
+            commands::get_index_trace_path,
             commands::get_document_page_render,
             commands::get_document_page_text,
             commands::get_document_page_count,

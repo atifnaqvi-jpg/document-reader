@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { search, toAppError } from "../api/invoke";
+import {
+  getIndexTrace,
+  getIndexTracePath,
+  search,
+  toAppError,
+} from "../api/invoke";
 import type { AppError, IndexStatus, LibraryEntry, SearchHit } from "../api/types";
 import { useIndexStatus } from "../hooks/useIndexStatus";
 
@@ -33,8 +38,26 @@ export function SearchPane({ entries, onOpenHit, docId }: Props) {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<AppError | null>(null);
   const [searching, setSearching] = useState(false);
+  // `null` = not asked for. A string is the line (or an explanation of why there is none).
+  const [trace, setTrace] = useState<string | null>(null);
+  const [tracePath, setTracePath] = useState<string | null>(null);
   const { status: openStatus } = useIndexStatus(docId);
   const openReason = openStatus ? outcomeLine(openStatus) : null;
+
+  // The path is fetched once, not per document: it is a constant of the install.
+  useEffect(() => {
+    let cancelled = false;
+    getIndexTracePath()
+      .then((path) => {
+        if (!cancelled) setTracePath(path);
+      })
+      .catch(() => {
+        // A missing path only means the line below shows "…" instead of a location.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -110,6 +133,40 @@ export function SearchPane({ entries, onOpenHit, docId }: Props) {
             before now may still be indexing.
           </p>
         )
+      ) : null}
+
+      {/* The trace for the open document, on demand. It answers the question the pane has
+          already asked: which path did indexing take for *this* file. Shown only when asked,
+          because a line of key=value is noise until something is wrong. */}
+      {docId ? (
+        <div className="index-trace">
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              if (trace !== null) {
+                setTrace(null);
+                return;
+              }
+              getIndexTrace(docId)
+                .then((line) => setTrace(line ?? "no trace yet for this document"))
+                .catch((e) => setTrace(toAppError(e).message));
+            }}
+          >
+            {trace === null ? "Show indexing trace" : "Hide indexing trace"}
+          </button>
+          {trace !== null ? (
+            <>
+              <p className="muted" role="status" data-testid="index-trace-line">
+                {trace}
+              </p>
+              {/* Naming the file turns "send us a log" into a path they can find. */}
+              <p className="muted">
+                Full log: <code>{tracePath ?? "…"}</code>
+              </p>
+            </>
+          ) : null}
+        </div>
       ) : null}
 
       {hits.length > 0 ? (

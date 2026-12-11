@@ -590,11 +590,216 @@ impl OcrExtractor {
             // complete. Without it tesseract waits for more input until the deadline expires.
         });
 
+        collect_child_output(child, writer, self.deadline)
+    }
+}
+
+/// Reads a child's stdout and stderr concurrently with waiting for it to exit.
+///
+/// Split out from [`OcrExtractor::run_child`] so the drain ordering can be tested against a real
+/// process without an OCR engine, which is what D22-PIPE-1 needed: the defect lives in the
+/// *ordering*, so a test that reimplements the ordering would prove nothing about the shipped one.
+/// The command line is built by the caller; everything from `spawn` onwards is here.
+///
+/// **MEASURED DEFECT (D22-PIPE-1).** This used to call `try_wait` until the child had exited and
+/// only then read its stdout. A child writing more than the OS pipe buffer (64 KiB on Linux) blocks
+/// in `write`, so it never exits, so the wait never returns, so the read that would unblock it never
+/// starts. Deadlock, broken only by the deadline: a dense A4 page produced 234,290 bytes of TSV and
+/// the user got a 120-second "recognition exceeded 120s" instead of their text.
+#[doc(hidden)]
+pub fn collect_child_output(
+    mut child: std::process::Child,
+    writer: std::thread::JoinHandle<()>,
+    deadline: Duration,
+) -> Result<String, AppError> {
+    let started = Instant::now();
+
+    // Both pipes are drained from the moment the child exists, not after it exits.
+    let stdout_handle = child.stdout.take().map(|mut out| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut captured = Vec::new();
+            let _ = out
+                .by_ref()
+                .take(MAX_OUTPUT_BYTES as u64)
+                .read_to_end(&mut captured);
+            // Read past the cap and discard, so a child that overshoots is drained rather than
+            // blocked. Storing the excess is what the cap exists to prevent; discarding it is what
+            // keeps the pipe from deadlocking.
+            let mut sink = [0u8; 8192];
+            while matches!(out.read(&mut sink), Ok(read) if read > 0) {}
+            captured
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut captured = Vec::new();
+            let _ = err.by_ref().take(64 * 1024).read_to_end(&mut captured);
+            let mut sink = [0u8; 8192];
+            while matches!(err.read(&mut sink), Ok(read) if read > 0) {}
+            captured
+        })
+    });
+
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let _ = writer.join();
+                // The child has exited, so these threads see EOF and return promptly.
+                let stdout = stdout_handle
+                    .and_then(|handle| handle.join().ok())
+                    .unwrap_or_default();
+                let stderr = stderr_handle
+                    .and_then(|handle| handle.join().ok())
+                    .unwrap_or_default();
+                let stdout = String::from_utf8_lossy(&stdout).to_string();
+                let stderr = String::from_utf8_lossy(&stderr).to_string();
+                // The language is not needed to judge this shape: a non-empty stdout is the word
+                // table, and these bytes came from the engine this build shipped.
+                return judge_child_output(&stdout, &stderr, status.code(), BUNDLED_LANGUAGE);
+            }
+            Ok(None) => {
+                if started.elapsed() > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = writer.join();
+                    // Killing the child closes both pipes, so these joins cannot block. Their
+                    // output is discarded because the deadline is the verdict.
+                    if let Some(handle) = stdout_handle {
+                        let _ = handle.join();
+                    }
+                    if let Some(handle) = stderr_handle {
+                        let _ = handle.join();
+                    }
+                    return Err(AppError::OcrFailed(format!(
+                        "text recognition exceeded {}s on this page",
+                        deadline.as_secs()
+                    )));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = writer.join();
+                if let Some(handle) = stdout_handle {
+                    let _ = handle.join();
+                }
+                if let Some(handle) = stderr_handle {
+                    let _ = handle.join();
+                }
+                return Err(AppError::OcrFailed(format!(
+                    "could not wait for the OCR engine: {error}"
+                )));
+            }
+        }
+    }
+}
+
+/// D22 PROBE (diagnostic only). One page's recognition attempt, recorded so a failure that
+/// leaves the index empty can be explained without a debugger on the user's machine.
+///
+/// This type changes no recognition logic. [`OcrExtractor::recognize_page`] is untouched; the probe
+/// runs the same child invocation through [`OcrExtractor::probe_page`] and returns what was
+/// observed. It exists because two causes have already been guessed at and retracted, and the next
+/// statement about this defect has to be a measurement.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrProbe {
+    /// The resolved engine path, verbatim, and whether `is_file()` agrees it exists.
+    pub executable: String,
+    pub executable_exists: bool,
+    /// The directory passed as the child's `current_dir`, and whether it is a directory.
+    pub dll_directory: String,
+    pub dll_directory_exists: bool,
+    /// The directory passed as `TESSDATA_PREFIX`, and whether `eng.traineddata` is in it.
+    pub tessdata_directory: String,
+    pub tessdata_has_language: bool,
+    /// The exact argv handed to the child, joined with spaces for one-line reading.
+    pub argv: Vec<String>,
+    /// Exit status as the OS reported it, or `None` when the child was signalled or timed out.
+    pub exit_code: Option<i32>,
+    /// Set when the child did not finish inside the deadline.
+    pub timed_out: bool,
+    /// The first 120 characters of stdout, and its total byte length before that truncation.
+    pub stdout_first_120: String,
+    pub stdout_bytes: usize,
+    /// The first 120 characters of stderr, which is where a loader or language failure speaks.
+    pub stderr_first_120: String,
+    /// Level-5 rows the shipped parser found, and whether the TSV header was present at all.
+    pub level5_rows: usize,
+    pub tsv_header_present: bool,
+    /// What the shipped decision path made of the same bytes. This is the branch that was taken.
+    pub outcome: String,
+}
+
+impl OcrExtractor {
+    /// D22 PROBE. Runs the engine exactly as [`Self::recognize_page`] does and reports what
+    /// happened, without changing any recognisable behaviour.
+    ///
+    /// Deliberately separate from `run_child` rather than a flag inside it: a diagnostic that
+    /// shares the code path it is diagnosing cannot show a defect in that path. The argv,
+    /// environment and working directory are reproduced from the same functions, so a difference
+    /// between the two is itself the finding.
+    pub fn probe_page(&self, png: &[u8]) -> OcrProbe {
+        let argv = extractor_arguments(&self.language);
+        let mut probe = OcrProbe {
+            executable: self.sidecar.executable.display().to_string(),
+            executable_exists: self.sidecar.executable.is_file(),
+            dll_directory: self.sidecar.dll_directory.display().to_string(),
+            dll_directory_exists: self.sidecar.dll_directory.is_dir(),
+            tessdata_directory: self.sidecar.tessdata_directory.display().to_string(),
+            tessdata_has_language: self.sidecar.has_language(&self.language),
+            argv,
+            exit_code: None,
+            timed_out: false,
+            stdout_first_120: String::new(),
+            stdout_bytes: 0,
+            stderr_first_120: String::new(),
+            level5_rows: 0,
+            tsv_header_present: false,
+            outcome: String::new(),
+        };
+
+        let mut command = Command::new(&self.sidecar.executable);
+        command
+            .args(extractor_arguments(&self.language))
+            .env_clear()
+            .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
+            .current_dir(&self.sidecar.dll_directory);
+        for (name, value) in
+            child_environment(&self.sidecar.dll_directory, |name| std::env::var_os(name))
+        {
+            command.env(name, value);
+        }
+        let mut child = match command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                // A spawn failure is the one outcome with no child to interrogate. It is recorded
+                // in the same shape as the rest so the report has one format.
+                probe.outcome = format!("SPAWN_FAILED: {error}");
+                return probe;
+            }
+        };
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let png_owned = png.to_vec();
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let _ = stdin.write_all(&png_owned);
+            });
+        }
+
         let started = Instant::now();
         loop {
             match child.try_wait() {
                 Ok(Some(status)) => {
-                    let _ = writer.join();
                     let mut stdout = Vec::new();
                     let mut stderr = Vec::new();
                     if let Some(mut out) = child.stdout.take() {
@@ -610,25 +815,49 @@ impl OcrExtractor {
                     }
                     let stdout = String::from_utf8_lossy(&stdout).to_string();
                     let stderr = String::from_utf8_lossy(&stderr).to_string();
-                    return judge_child_output(&stdout, &stderr, status.code(), &self.language);
+
+                    probe.exit_code = status.code();
+                    probe.stdout_bytes = stdout.len();
+                    probe.stdout_first_120 = stdout.chars().take(120).collect();
+                    probe.stderr_first_120 = stderr.chars().take(120).collect();
+                    probe.tsv_header_present = has_tsv_header(&stdout);
+                    probe.level5_rows = stdout
+                        .lines()
+                        .filter(|line| line.split('\t').next() == Some("5"))
+                        .count();
+                    // The shipped decision, so the report names the branch rather than leaving it
+                    // to be inferred from the numbers above.
+                    probe.outcome =
+                        match judge_child_output(&stdout, &stderr, status.code(), &self.language) {
+                            Ok(output) if !has_tsv_header(&output) => {
+                                "NON_TSV_OUTPUT (judge accepted bytes with no TSV header)"
+                                    .to_string()
+                            }
+                            Ok(_) => {
+                                let words = parse_tsv(&stdout);
+                                if words.is_empty() {
+                                    "EMPTY (TSV parsed, 0 words)".to_string()
+                                } else {
+                                    format!("WORDS ({} parsed)", words.len())
+                                }
+                            }
+                            Err(error) => format!("ERROR {}: {error}", error.code()),
+                        };
+                    return probe;
                 }
                 Ok(None) => {
                     if started.elapsed() > self.deadline {
                         let _ = child.kill();
                         let _ = child.wait();
-                        let _ = writer.join();
-                        return Err(AppError::OcrFailed(format!(
-                            "text recognition exceeded {}s on this page",
-                            self.deadline.as_secs()
-                        )));
+                        probe.timed_out = true;
+                        probe.outcome = format!("TIMEOUT after {}s", self.deadline.as_secs());
+                        return probe;
                     }
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 Err(error) => {
-                    let _ = writer.join();
-                    return Err(AppError::OcrFailed(format!(
-                        "could not wait for the OCR engine: {error}"
-                    )));
+                    probe.outcome = format!("WAIT_FAILED: {error}");
+                    return probe;
                 }
             }
         }

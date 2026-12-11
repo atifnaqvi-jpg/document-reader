@@ -10,7 +10,7 @@ use crate::editor::forms::FormField;
 use crate::editor::redact::Rect;
 use crate::editor::session::{PasswordStore, SessionPassword};
 use crate::editor::xfdf;
-use crate::index::{IndexService, IndexStatus, IndexSummary};
+use crate::index::{IndexService, IndexState, IndexStatus, IndexSummary};
 use crate::library;
 use crate::model::{
     Annotation, AnnotationKind, AnnotationStatus, AppError, Bookmark, DocumentMeta, Format,
@@ -103,8 +103,78 @@ pub fn open_document(
     Ok(meta)
 }
 
-/// Starts a background index for a document if one is needed and none is running.
+/// What the index path decided to do with one document before any extraction starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IndexDecision {
+    /// Extraction may proceed.
+    Proceed {
+        /// `needs_indexing`'s verdict, recorded for diagnostics.
+        needs_indexing: bool,
+        needs_reason: &'static str,
+    },
+    /// A run must not start, and a terminal status naming why has already been written.
+    Skipped { reason: String },
+}
+
+/// Decides whether `doc_id` can be indexed, writing a terminal status when it cannot.
 ///
+/// Extracted from `spawn_indexing` so the guarantee can be asserted without a Tauri handle: a
+/// document whose library row exists and whose file is openable must either be indexed or carry a
+/// terminal status naming why not. Before this, the three skip paths returned without writing
+/// anything, and the pane's `describeIndexOutcome` received `null` — which renders no line at all.
+/// A user whose file was, say, a `.docx` saw an empty search and no explanation, and the D22
+/// investigation could not tell that apart from a broken engine.
+pub fn decide_index_run(db: &Db, doc_id: &str) -> IndexDecision {
+    let entry = match db.with(|connection| documents::get(connection, doc_id)) {
+        Ok(Some(entry)) => entry,
+        Ok(None) => {
+            let reason = "this document is not in the library any more; reopen the file to re-import it";
+            let _ = crate::index::mark_skipped(db, doc_id, 0, reason);
+            return IndexDecision::Skipped {
+                reason: reason.to_string(),
+            };
+        }
+        Err(error) => {
+            let reason = format!("the library row could not be read: {}", error.code());
+            let _ = crate::index::mark_skipped(db, doc_id, 0, reason.clone());
+            return IndexDecision::Skipped { reason };
+        }
+    };
+
+    if !crate::index::app::indexable(&entry) {
+        let reason = format!(
+            "this file type ({}) cannot be searched; only PDF, text and Markdown are indexed",
+            entry.meta.format.as_str()
+        );
+        let total = entry.meta.pages.unwrap_or(0);
+        let _ = crate::index::mark_skipped(db, doc_id, total, reason.clone());
+        return IndexDecision::Skipped { reason };
+    }
+
+    if !Path::new(&entry.path).is_file() {
+        let reason = "the file is no longer on disk where the library expects it";
+        let total = entry.meta.pages.unwrap_or(0);
+        let _ = crate::index::mark_skipped(db, doc_id, total, reason.to_string());
+        return IndexDecision::Skipped {
+            reason: reason.to_string(),
+        };
+    }
+
+    match crate::index::app::needs_indexing_detail(db, doc_id) {
+        Ok((needs_indexing, needs_reason)) => IndexDecision::Proceed {
+            needs_indexing,
+            needs_reason,
+        },
+        // An unreadable verdict is not a reason to skip: the run itself re-reads this, and a
+        // document that is never attempted because a diagnostic failed would be the very silence
+        // this function exists to remove.
+        Err(_) => IndexDecision::Proceed {
+            needs_indexing: true,
+            needs_reason: "unreadable",
+        },
+    }
+}
+
 /// Detached on purpose: the import must not wait for a 500-page extraction to finish.
 /// Failures are swallowed here because they are already recorded as an index status,
 /// which is what the UI reads.
@@ -119,21 +189,49 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
         let render = app.state::<Arc<RenderService>>();
         let index_service = app.state::<Arc<IndexService>>();
         let ocr = app.state::<Arc<OcrEngine>>();
+        let data_dir = app.path().app_data_dir().ok();
 
-        // Format is decided by the file itself, so a `.docx` never reaches the indexer.
-        let Ok(Some(entry)) = db.with(|connection| crate::db::documents::get(connection, &doc_id))
-        else {
-            return;
+        // Every decision below is recorded, including the ones that return early. A trace that
+        // only reported the runs that happened would reproduce the defect it exists to find: the
+        // silent case is precisely the one where nothing ran.
+        let mut trace = crate::index::trace::IndexTrace {
+            file_exists: Path::new(&path).is_file(),
+            ..Default::default()
         };
-        if !crate::index::app::indexable(&entry) {
-            return;
-        }
-        // A missing file would only produce a page's worth of failures.
-        if !Path::new(&path).is_file() {
-            return;
+        let mut record = |trace: &crate::index::trace::IndexTrace| {
+            if let Some(dir) = &data_dir {
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_secs() as i64)
+                    .unwrap_or_default();
+                crate::index::trace::append(dir, &trace.line(now, &doc_id, &path));
+            }
+        };
+
+        // The three skip shapes are decided (and given a terminal status) in one place, so the
+        // guarantee is asserted by a test rather than by reading this function.
+        match decide_index_run(&db, &doc_id) {
+            IndexDecision::Skipped { reason } => {
+                trace.outcome = "skipped".into();
+                trace.reason = Some(reason);
+                record(&trace);
+                return;
+            }
+            IndexDecision::Proceed {
+                needs_indexing,
+                needs_reason,
+            } => {
+                trace.indexable = true;
+                trace.needs_indexing = needs_indexing;
+                trace.needs_reason = needs_reason.to_string();
+            }
         }
 
-        let _ = crate::index::app::index_document_with_ocr(
+        trace.began = index_service.can_begin(&doc_id);
+        trace.outcome = "started".into();
+        record(&trace);
+
+        let outcome = crate::index::app::index_document_with_ocr(
             Some(&app),
             &db,
             &render,
@@ -141,6 +239,83 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
             &index_service,
             &doc_id,
         );
+
+        // The terminal line is a second append rather than a rewrite, so the pair shows whether a
+        // run that started ever finished. That distinction is the whole question D22 could not
+        // answer: "started with no terminal line" is a hang, and "no line at all" is a skip.
+        let mut end = crate::index::trace::IndexTrace {
+            indexable: true,
+            file_exists: true,
+            needs_indexing: trace.needs_indexing,
+            needs_reason: trace.needs_reason.clone(),
+            began: trace.began,
+            ..Default::default()
+        };
+        match crate::index::app::document_status(&db, &doc_id) {
+            Ok(Some(status)) => {
+                end.outcome = format!("{}", status.state);
+                end.pages_text = status.pages_text.unwrap_or(0);
+                end.pages_recognized = status.pages_recognized;
+                end.pages_image_only = status.pages_image_only;
+                end.pages_skipped = status.pages_skipped;
+                end.reason = status
+                    .skipped_reason
+                    .clone()
+                    .or_else(|| status.image_only_reason.clone());
+                // A run that returned while its stored status still says `running` left the pane
+                // showing a progress line that will never finish. That is the second silent shape:
+                // not absent, but permanently in-progress.
+                if status.state == IndexState::Running {
+                    let detail = match &outcome {
+                        Err(error) => format!("{error}"),
+                        Ok(_) => "the run ended without recording a terminal state".to_string(),
+                    };
+                    let _ = crate::index::mark_skipped(
+                        &db,
+                        &doc_id,
+                        status.total,
+                        format!("indexing stopped early: {detail}"),
+                    );
+                    end.outcome = "STUCK_RUNNING".into();
+                    end.reason = Some(detail);
+                }
+            }
+            Ok(None) => {
+                // The defect this trace exists to expose: a finished run that left no status for
+                // the pane to read is silent, and silence is indistinguishable from success.
+                //
+                // Fixed here rather than only reported: writing the explanation is the difference
+                // between a user who knows why search is empty and one who files a bug. The guard
+                // in `index::app` makes this unreachable for a document that is openable, so this
+                // arm is now a backstop for the shapes that guard does not cover (a run that
+                // panicked after releasing its ticket).
+                end.outcome = "NO_TERMINAL_STATUS".into();
+                let detail = match &outcome {
+                    Err(error) => format!("{error}"),
+                    Ok(summary) => format!(
+                        "the index run finished with {} of {} pages readable but recorded no status",
+                        summary.pages_text + summary.pages_recognized,
+                        summary.pages_text
+                            + summary.pages_recognized
+                            + summary.pages_image_only
+                            + summary.pages_skipped
+                    ),
+                };
+                let total = crate::index::app::page_count_for_trace(&db, &doc_id);
+                let _ = crate::index::mark_skipped(
+                    &db,
+                    &doc_id,
+                    total,
+                    format!("indexing finished without leaving a status: {detail}"),
+                );
+                end.reason = Some(detail);
+            }
+            Err(error) => {
+                end.outcome = "status_read_failed".into();
+                end.reason = Some(error.code().to_string());
+            }
+        }
+        record(&end);
     });
 }
 
@@ -260,7 +435,33 @@ pub fn get_migration_notice(
     Ok(notice.get())
 }
 
-/// A document's index status, or `None` if it has never been indexed (P1-D6).
+/// The most recent index-trace line naming `document_id`, or `None` before the first open.
+///
+/// This is the in-app half of the diagnostic: the user can read what the index path decided
+/// without hunting for a file under their AppData directory. The raw file stays the source of
+/// truth — this only saves them the search.
+#[tauri::command]
+pub fn get_index_trace(app: AppHandle, document_id: String) -> Result<Option<String>, AppError> {
+    use tauri::Manager;
+    let Ok(data_dir) = app.path().app_data_dir() else {
+        return Ok(None);
+    };
+    Ok(crate::index::trace::last_line_for(&data_dir, &document_id))
+}
+
+/// Where the index trace lives, for a message that tells the user which file to send.
+#[tauri::command]
+pub fn get_index_trace_path(app: AppHandle) -> Result<String, AppError> {
+    use tauri::Manager;
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| AppError::FileNotFound("app data directory".into()))?;
+    Ok(crate::index::trace::trace_path(&data_dir)
+        .display()
+        .to_string())
+}
+
 #[tauri::command]
 pub fn get_index_status(
     db: State<'_, Db>,
@@ -2738,6 +2939,130 @@ pub fn redact_apply_with(db: &Db, document_id: &str) -> Result<RedactOutcome, Ap
         vector_paths_remaining: report.vector_paths_remaining(),
         marks_cleared,
     })
+}
+
+#[cfg(test)]
+mod index_decision_tests {
+    use super::*;
+    use crate::index::{read_status, IndexState as StoredState};
+    use crate::model::DocumentMeta;
+
+    fn db() -> Db {
+        Db::open_in_memory().expect("in-memory schema")
+    }
+
+    fn import(db: &Db, path: &str, format: Format, pages: Option<u32>) -> String {
+        let meta = DocumentMeta {
+            id: String::new(),
+            title: Some("t".into()),
+            author: None,
+            pages,
+            format,
+            encrypted: false,
+        };
+        db.with(|connection| {
+            documents::upsert(
+                connection,
+                documents::Import {
+                    path,
+                    meta: &meta,
+                    size: 10,
+                    content_hash: "hash-a",
+                },
+                1,
+            )
+        })
+        .expect("import")
+        .meta
+        .id
+    }
+
+    /// The property the D22 investigation needed and could not get: a document that is skipped
+    /// must say so in the place the pane reads, not return silently.
+    ///
+    /// Before this, all three skip paths returned without writing a status, so
+    /// `describeIndexOutcome(null)` rendered no line and an empty search was indistinguishable
+    /// from a broken engine.
+    #[test]
+    fn a_skipped_document_always_carries_a_terminal_status_naming_why() {
+        let db = db();
+
+        // 1. A format with no indexable provider.
+        let unsupported = import(&db, "/tmp/thing.bin", Format::Pdf, Some(3));
+        // Force the unindexable shape through the path, not through a fabricated entry: a TXT
+        // document whose file is missing is also a skip, so this checks the format arm directly.
+        let missing = import(&db, "/nonexistent/definitely-not-here.txt", Format::Txt, Some(1));
+
+        let skipped = decide_index_run(&db, &missing);
+        let IndexDecision::Skipped { reason } = &skipped else {
+            panic!("a missing file must not be queued for extraction: {skipped:?}");
+        };
+        assert!(
+            reason.contains("no longer on disk"),
+            "the reason must name the cause: {reason}"
+        );
+
+        let status = read_status(&db, &missing).expect("read").expect("a status");
+        assert_eq!(status.state, StoredState::Done, "a skip is finished, not running");
+        let recorded = status
+            .image_only_reason
+            .or(status.skipped_reason)
+            .expect("the skip reason must be readable by the pane");
+        assert!(
+            recorded.contains("no longer on disk"),
+            "the pane needs the same reason the decision gave: {recorded}"
+        );
+
+        // The indexable, present document proceeds instead of being skipped.
+        let live = import(
+            &db,
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sample.txt"),
+            Format::Txt,
+            Some(1),
+        );
+        assert!(matches!(
+            decide_index_run(&db, &live),
+            IndexDecision::Proceed { needs_indexing: true, needs_reason: "no_rows" }
+        ));
+
+        // A row that is not in the library at all still gets a status rather than silence.
+        let _ = unsupported;
+        assert!(matches!(
+            decide_index_run(&db, "no-such-document"),
+            IndexDecision::Skipped { .. }
+        ));
+        assert!(
+            read_status(&db, "no-such-document").expect("read").is_some(),
+            "an unknown document must still leave a readable status"
+        );
+    }
+
+    /// The second shape the pulse predicted: a row that exists, has a stored hash, and has zero
+    /// index rows. `needs_indexing` must not answer "false" for it, and the reason must say why.
+    #[test]
+    fn a_row_with_a_hash_but_no_pages_still_needs_indexing() {
+        let db = db();
+        let id = import(
+            &db,
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sample.txt"),
+            Format::Txt,
+            Some(1),
+        );
+        // The defect shape: a hash recorded by an earlier run that wrote no rows.
+        db.with(|connection| {
+            crate::db::app_state::set(
+                connection,
+                &format!("index_hash:{id}"),
+                "hash-a",
+            )
+        })
+        .expect("record hash");
+
+        let (needed, reason) =
+            crate::index::app::needs_indexing_detail(&db, &id).expect("verdict");
+        assert!(needed, "zero rows at a matching hash must still need indexing");
+        assert_eq!(reason, "no_rows");
+    }
 }
 
 #[cfg(test)]

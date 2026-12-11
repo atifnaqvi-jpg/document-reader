@@ -12,8 +12,9 @@ use tauri::{AppHandle, Emitter};
 
 use crate::db::Db;
 use crate::index::{
-    mark_failed, mark_progress, needs_indexing as index_needs_indexing, read_status,
-    run_until_current, IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
+    mark_failed, mark_progress, needs_indexing as index_needs_indexing,
+    needs_indexing_detail as index_needs_indexing_detail, read_status, run_until_current,
+    IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
 };
 use crate::model::{AppError, Format, LibraryEntry};
 use crate::ocr::{OcrEngine, Recognition};
@@ -263,6 +264,24 @@ pub fn document_status(db: &Db, doc_id: &str) -> Result<Option<IndexStatus>, App
 pub fn needs_indexing(db: &Db, doc_id: &str) -> Result<bool, AppError> {
     let hash = db.with(|connection| crate::db::documents::content_hash(connection, doc_id))?;
     index_needs_indexing(db, doc_id, hash.as_deref())
+}
+
+/// [`needs_indexing`] with the reason for the verdict, for the diagnostic trace.
+pub fn needs_indexing_detail(db: &Db, doc_id: &str) -> Result<(bool, &'static str), AppError> {
+    let hash = db.with(|connection| crate::db::documents::content_hash(connection, doc_id))?;
+    index_needs_indexing_detail(db, doc_id, hash.as_deref())
+}
+
+/// The page count on file, for diagnostics that need a `total` to record a finished status.
+///
+/// Reads the library row rather than opening the document: a diagnostic must not trigger PDFium
+/// work, and a wrong total only affects the denominator of a status the user reads.
+pub fn page_count_for_trace(db: &Db, doc_id: &str) -> u32 {
+    db.with(|connection| crate::db::documents::get(connection, doc_id))
+        .ok()
+        .flatten()
+        .and_then(|entry| entry.meta.pages)
+        .unwrap_or(0)
 }
 
 /// The provider used for indexing, exposed so the command layer can report format

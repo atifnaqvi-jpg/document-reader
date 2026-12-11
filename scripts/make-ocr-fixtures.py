@@ -27,6 +27,7 @@ pixel size the product sees.
 Regenerate with `python3 scripts/make-ocr-fixtures.py` from the repo root. Not a build
 dependency; the committed bytes are what the tests read.
 """
+import io
 import pathlib
 import re
 
@@ -244,6 +245,93 @@ def render_shadowed_passport(path: pathlib.Path) -> None:
     image.save(path, "PNG")
 
 
+def render_layered_passport(path: pathlib.Path) -> None:
+    """The passport data page as an image, on a page that ALSO carries a short text run.
+
+    Every other fixture in this file is image-only, and that is exactly why they passed for two
+    releases while the user's document did not. `extract_page_for_index` reaches recognition only
+    when the extracted text layer is *completely empty*:
+
+        let text = extract_page(render, entry, content_hash, page)?;
+        if !text.trim().is_empty() { return Ok(PageText::Text(text)); }
+
+    A real scanned passport is rarely clean. A scanner's own OCR layer, a real MRZ line, or a
+    "Scanned by ..." stamp all make the layer non-empty, the `Text` branch is taken, recognition
+    never runs, no outcome is recorded, and search finds nothing while the pane says nothing.
+    No image-only fixture can reach that branch, so no test built on one can fail for it.
+
+    The stamp deliberately does not contain the word the tests search for, so a hit could only
+    come from recognising the image.
+    """
+    image = _passport_page(2.0)
+    width_pt, height_pt = PASSPORT_PT
+    # The stamp sits in a strip below the image, clear of the MRZ, so that a build which *does*
+    # recognise the page still reads it cleanly.
+    strip_pt = 30.0
+    page_h = height_pt + strip_pt
+    stamp = "Scanned by OfficeJet Pro 8720 - page 3 of 4"
+
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", quality=88)
+    jpeg = buffer.getvalue()
+
+    def obj(number: int, body: bytes) -> bytes:
+        return b"%d 0 obj\n" % number + body + b"\nendobj\n"
+
+    content = (
+        b"q %f 0 0 %f 0 %f cm /Im1 Do Q\n" % (width_pt, height_pt, strip_pt)
+        + b"BT /F1 9 Tf 12 10 Td (" + stamp.encode("latin-1") + b") Tj ET\n"
+    )
+
+    objects = [
+        obj(1, b"<< /Type /Catalog /Pages 2 0 R >>"),
+        obj(2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        obj(
+            3,
+            (
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %f %f] "
+                "/Resources << /XObject << /Im1 5 0 R >> /Font << /F1 6 0 R >> >> "
+                "/Contents 4 0 R >>"
+            )
+            .encode()
+            % (width_pt, page_h),
+        ),
+        obj(
+            4,
+            b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream",
+        ),
+        obj(
+            5,
+            (
+                b"<< /Type /XObject /Subtype /Image /Width %d /Height %d "
+                b"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>"
+                b"\nstream\n" % (image.width, image.height, len(jpeg))
+            )
+            + jpeg
+            + b"\nendstream",
+        ),
+        obj(6, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+    ]
+
+    body = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for item in objects:
+        offsets.append(len(body))
+        body += item
+    xref_at = len(body)
+    body += b"xref\n0 %d\n" % (len(objects) + 1)
+    body += b"0000000000 65535 f \n"
+    for offset in offsets:
+        body += b"%010d 00000 n \n" % offset
+    body += (
+        b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+        % (len(objects) + 1, xref_at)
+    )
+    # PIL is not involved here, so there are no wall-clock stamps to pin; the bytes are a
+    # function of the drawing alone and two runs are identical.
+    path.write_bytes(bytes(body))
+
+
 def main() -> None:
     out = pathlib.Path(__file__).resolve().parent.parent / "src-tauri/tests/fixtures"
     render(ENGLISH, out / "ocr-scan-english.pdf")
@@ -251,6 +339,7 @@ def main() -> None:
     render_mixed(out / "ocr-scan-mixed.pdf")
     render_passport(out / "ocr-scan-passport.pdf")
     render_shadowed_passport(out / "ocr-scan-passport-shadow.png")
+    render_layered_passport(out / "ocr-scan-passport-layered.pdf")
 
 
 if __name__ == "__main__":
