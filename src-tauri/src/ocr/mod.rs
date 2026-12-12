@@ -472,13 +472,43 @@ fn judge_child_output(
     } else {
         detail.to_string()
     };
-    if detail.contains("Failed loading language")
-        || detail.contains("TESSDATA_PREFIX")
-        || detail.contains("tessdata")
-    {
+    if names_a_missing_language_pack(&detail, language) {
         return Err(AppError::OcrLanguageUnavailable(language.to_string()));
     }
     Err(AppError::OcrFailed(detail))
+}
+
+/// Whether this stderr says the *language pack itself* is missing.
+///
+/// D28. The previous test was `detail.contains("tessdata")`, which is true of almost every
+/// message tesseract writes when anything under `tessdata/` is mentioned — including
+/// `Error opening data file ./tessdata/configs/tsv` and the `TESSDATA_PREFIX` note it prints
+/// routinely. Every such failure was therefore reported to the user as
+/// "no OCR language pack is bundled for \"eng\"; this build recognises English only" while
+/// `eng.traineddata` was sitting in the bundle, 4 MB of it, unused. That sentence is a claim
+/// about the install, and it was being made on evidence about something else.
+///
+/// Two conditions, both required:
+///  * the message is tesseract's own missing-language wording, and
+///  * the language it names is one this build could not load — either the bundled tag or a tag
+///    the caller asked for. A message about `deu` is not a message about `eng`.
+fn names_a_missing_language_pack(detail: &str, language: &str) -> bool {
+    let says_missing = detail.contains("Failed loading language")
+        || detail.contains("Error opening data file")
+        || detail.contains("Could not initialize tesseract");
+    if !says_missing {
+        return false;
+    }
+    // `Failed loading language 'eng'` names the tag directly. `Error opening data file
+    // ./tessdata/eng.traineddata` names the file. Match the tag with its delimiters so `eng`
+    // cannot match inside an unrelated word.
+    let named = ["'", "\"", "/", "\\", " "]
+        .iter()
+        .map(|q| format!("{q}{language}{q}"))
+        .chain(std::iter::once(format!("/{language}.traineddata")))
+        .chain(std::iter::once(format!("\\{language}.traineddata")))
+        .any(|needle| detail.contains(&needle));
+    named || detail.contains(&format!("{language}.traineddata"))
 }
 
 impl OcrExtractor {
@@ -1199,6 +1229,44 @@ mod tests {
             "OCR_LANGUAGE_UNAVAILABLE",
             "reporting this as OCR_FAILED would describe a broken install as an unreadable page"
         );
+    }
+
+    /// D28: stderr that merely *mentions* tessdata is not a missing English pack.
+    ///
+    /// This is the failure the operator hit on a build that shipped `eng.traineddata`. Every
+    /// one of these lines was previously classified as "no OCR language pack is bundled for
+    /// \"eng\"" — a statement about the installation made on evidence about a config file.
+    #[test]
+    fn ordinary_tessdata_stderr_is_not_called_a_missing_english_pack() {
+        let cases = [
+            "Error opening data file ./tessdata/configs/tsv\nPlease make sure the TESSDATA_PREFIX environment variable is set to your tessdata directory.",
+            "Warning: Invalid resolution 0 dpi. Using 70 instead.",
+            "TESSDATA_PREFIX is not set; using the directory beside the executable.",
+            "Error opening data file ./tessdata/deu.traineddata",
+        ];
+        for stderr in cases {
+            let failure = judge_child_output("", stderr, Some(1), "eng")
+                .expect_err("the engine produced no output, so this is a failure");
+            assert_ne!(
+                failure.code(),
+                "OCR_LANGUAGE_UNAVAILABLE",
+                "this stderr says nothing about the English pack, yet it was reported as a \
+                 missing one: {stderr:?}"
+            );
+        }
+    }
+
+    /// And the genuine case still has to be named correctly.
+    #[test]
+    fn a_genuinely_missing_english_pack_is_still_named() {
+        let failure = judge_child_output(
+            "",
+            "Error opening data file ./tessdata/eng.traineddata\nFailed loading language 'eng'",
+            Some(1),
+            "eng",
+        )
+        .expect_err("a missing pack is an error");
+        assert_eq!(failure.code(), "OCR_LANGUAGE_UNAVAILABLE", "{failure}");
     }
 
     #[test]

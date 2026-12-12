@@ -62,7 +62,12 @@ pub fn run() {
             // D27: the last trace-write failure, so the search pane can show *why* there is no
             // line instead of "no trace yet". The write happens on a detached worker, so the
             // reason cannot be a return value.
-            app.manage(index::trace::TraceHealth::new());
+            // D28: `Arc`, for the same reason as the engine above. `get_index_trace` takes
+            // `State<'_, Arc<TraceHealth>>`; managing the bare type made that command fail with
+            // "state not managed for field `health`" — the exact defect D27 just fixed one line
+            // up. Managed state is matched by exact type, so every reader must agree, not just
+            // the first one written.
+            app.manage(std::sync::Arc::new(index::trace::TraceHealth::new()));
             // Debounce tickets for the annotation-change event (P2-D11).
             app.manage(editor::events::ChangeTickets::new());
             // Session-scoped document passwords (P2.4 T10): in memory only, zeroised on

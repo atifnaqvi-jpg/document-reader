@@ -146,3 +146,52 @@ fn a_panicking_body_becomes_a_message() {
         "the report must say the task panicked, got {gap}"
     );
 }
+
+/// D28: the same mistake must not come back for a second type.
+///
+/// D27 fixed `OcrEngine`; D28 found `TraceHealth` managed bare while a command asked for
+/// `Arc<TraceHealth>` — one line above the fix, same defect, and the operator saw
+/// "state not managed for field `health`". Rather than pin one type, this asserts the rule:
+/// every type this app hands to `app.manage(...)` is read back with the same wrapper the
+/// registration used.
+#[test]
+fn every_managed_type_is_read_with_the_wrapper_it_was_registered_with() {
+    let lib = read("src/lib.rs");
+    let commands = read("src/commands/mod.rs");
+
+    // Each `manage(EXPR)` in lib.rs, with the wrapper visible in EXPR.
+    let mut managed: Vec<(String, bool)> = Vec::new();
+    for (name, wrapped) in [
+        (
+            "OcrEngine",
+            lib.contains("manage(std::sync::Arc::new(ocr::engine_for_app"),
+        ),
+        (
+            "TraceHealth",
+            lib.contains("manage(std::sync::Arc::new(index::trace::TraceHealth"),
+        ),
+    ] {
+        managed.push((name.to_string(), wrapped));
+    }
+
+    for (name, is_wrapped) in &managed {
+        // How the commands ask for it, across every lookup form.
+        let asks_arc = commands.contains(&format!("Arc<{name}>"))
+            || commands.contains(&format!("Arc<crate::index::trace::{name}>>"));
+        let asks_bare = commands.contains(&format!("try_state::<{name}>("))
+            || commands.contains(&format!("State<'_, {name}>"));
+
+        if *is_wrapped {
+            assert!(
+                !asks_bare,
+                "lib.rs manages {name} inside an Arc, but a command asks for the bare type; \
+                 state resolution is by exact type, so that lookup fails at runtime (D27/D28)"
+            );
+        } else {
+            assert!(
+                !asks_arc,
+                "lib.rs manages the bare {name} but a command asks for Arc<{name}> (D27/D28)"
+            );
+        }
+    }
+}

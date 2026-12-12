@@ -195,7 +195,7 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
         // died before its first trace line and nothing anywhere recorded that it had. A missing
         // state is now a message, not a lost task.
         let data_dir = app.path().app_data_dir();
-        let health = app.try_state::<crate::index::trace::TraceHealth>();
+        let health = app.try_state::<std::sync::Arc<crate::index::trace::TraceHealth>>();
 
         // The trace is written even for the failures below, so a broken run is never invisible.
         // `try_append` is used rather than `append` so the reason reaches `TraceHealth`, which is
@@ -206,7 +206,10 @@ fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
                 Err(error) => {
                     // The directory itself is the failure: without it there is nowhere to write,
                     // and the pane would otherwise say "no trace yet" forever.
-                    crate::index::trace::record_missing_dir(health.as_deref(), &error);
+                    crate::index::trace::record_missing_dir(
+                        health.as_deref().map(|h| &**h),
+                        &error,
+                    );
                     return;
                 }
             };
