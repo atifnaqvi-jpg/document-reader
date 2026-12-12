@@ -149,7 +149,15 @@ export function SearchPane({ entries, onOpenHit, docId }: Props) {
                 return;
               }
               getIndexTrace(docId)
-                .then((line) => setTrace(line ?? "no trace yet for this document"))
+                .then((report) =>
+                  setTrace(
+                    report.kind === "line"
+                      ? report.line
+                      : report.kind === "failed"
+                        ? report.error
+                        : "no trace yet for this document",
+                  ),
+                )
                 .catch((e) => setTrace(toAppError(e).message));
             }}
           >

@@ -91,6 +91,18 @@ der-cms = { package = "der", version = "0.7", features = ["alloc"] }
 # `tempfile` moved to `[dependencies]` for P3.4 (D-O5/Q4): tests still use it, and a normal
 # dependency is available to them, so repeating it here would be two pins to keep in step.
 
+# D27: resolving the app data directory exactly the way `app.path().app_data_dir()` does, so a
+# test can assert where `index-trace.log` lands rather than assume it. Already in the lock
+# transitively under Tauri (`tauri -> dirs 7.0.0` at this pin), so this is a *direct* edge and not
+# a new crate in the graph.
+dirs = "7"
+
+# D27: `tauri::test::mock_builder` lets a test build a real app and call `state::<T>()` on it,
+# so the panic is *reproduced* rather than inferred from the source text. It is the only way to
+# observe managed-state lookup without a window, and it is what turns this from a guard into a
+# regression test.
+tauri = { version = "2", features = ["test"] }
+
 # The Windows certificate store (D-SG5). Already in the lock transitively via Tauri/tao at the same
 # version (K21), so this is a *direct* dependency with the certificate features switched on, not a
 # new crate in the graph. Target-gated so a Linux build never compiles it: the store exists only on

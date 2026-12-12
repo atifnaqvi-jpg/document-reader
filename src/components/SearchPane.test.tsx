@@ -409,7 +409,10 @@ describe("SearchPane indexing trace", () => {
     const backend = installFakeBackend();
     backend.on("search", () => []);
     backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
-    backend.on("get_index_trace", () => "ts=1 doc=doc-1 outcome=skipped reason=no_pages");
+    backend.on("get_index_trace", () => ({
+      kind: "line",
+      line: "ts=1 doc=doc-1 outcome=skipped reason=no_pages",
+    }));
 
     render(<SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />);
 
@@ -432,7 +435,7 @@ describe("SearchPane indexing trace", () => {
     const backend = installFakeBackend();
     backend.on("search", () => []);
     backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
-    backend.on("get_index_trace", () => null);
+    backend.on("get_index_trace", () => ({ kind: "noLine" }));
 
     render(<SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: /show indexing trace/i }));
@@ -444,6 +447,32 @@ describe("SearchPane indexing trace", () => {
         "no trace yet for this document",
       ),
     );
+  });
+
+  /**
+   * D27. The operator saw "no trace yet for this document" while the file had never been
+   * written. Those are different facts and the pane must not present one as the other.
+   */
+  it("says the trace could not be written, not that there is no trace yet", async () => {
+    const backend = installFakeBackend();
+    backend.on("search", () => []);
+    backend.on("get_index_trace_path", () => "C:/AppData/DocuPro/index-trace.log");
+    backend.on("get_index_trace", () => ({
+      kind: "failed",
+      error:
+        "the index trace could not be written to C:\\Users\\Atif\\AppData\\Roaming\\com.docupro.app\\index-trace.log: Access is denied. (os error 5)",
+    }));
+
+    render(<SearchPane docId="doc-1" entries={[ENTRY]} onOpenHit={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /show indexing trace/i }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("index-trace-line").textContent).toContain(
+        "the index trace could not be written to",
+      ),
+    );
+    expect(screen.getByTestId("index-trace-line").textContent).toContain("os error 5");
+    expect(screen.getByTestId("index-trace-line").textContent).not.toContain("no trace yet");
   });
 
   it("offers no trace when no document is open", () => {

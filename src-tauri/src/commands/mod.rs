@@ -180,144 +180,260 @@ pub fn decide_index_run(db: &Db, doc_id: &str) -> IndexDecision {
 /// Failures are swallowed here because they are already recorded as an index status,
 /// which is what the UI reads.
 fn spawn_indexing(app: &tauri::AppHandle, doc_id: String, path: String) {
+    use crate::index::trace::StateGap;
     use tauri::Manager;
 
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // State is re-fetched from the handle inside the task: `State<'_, T>` borrows the
         // app and cannot be moved into a `'static` worker.
-        let db = app.state::<Db>();
-        let render = app.state::<Arc<RenderService>>();
-        let index_service = app.state::<Arc<IndexService>>();
-        let ocr = app.state::<Arc<OcrEngine>>();
-        let data_dir = app.path().app_data_dir().ok();
+        //
+        // Resolved *before* anything that can fail, and each one through `try_state` rather than
+        // `state`: `state()` panics on a type that was never managed, and a panic on a detached
+        // blocking worker is swallowed by the runtime. That combination is what made D27 silent —
+        // the engine was managed as `OcrEngine` while this asked for `Arc<OcrEngine>`, so the task
+        // died before its first trace line and nothing anywhere recorded that it had. A missing
+        // state is now a message, not a lost task.
+        let data_dir = app.path().app_data_dir();
+        let health = app.try_state::<crate::index::trace::TraceHealth>();
 
-        // Every decision below is recorded, including the ones that return early. A trace that
-        // only reported the runs that happened would reproduce the defect it exists to find: the
-        // silent case is precisely the one where nothing ran.
-        let mut trace = crate::index::trace::IndexTrace {
-            file_exists: Path::new(&path).is_file(),
-            ..Default::default()
-        };
+        // The trace is written even for the failures below, so a broken run is never invisible.
+        // `try_append` is used rather than `append` so the reason reaches `TraceHealth`, which is
+        // what the pane reads; the previous `Option` return dropped it.
         let record = |trace: &crate::index::trace::IndexTrace| {
-            if let Some(dir) = &data_dir {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|elapsed| elapsed.as_secs() as i64)
-                    .unwrap_or_default();
-                crate::index::trace::append(dir, &trace.line(now, &doc_id, &path));
-            }
-        };
-
-        // The three skip shapes are decided (and given a terminal status) in one place, so the
-        // guarantee is asserted by a test rather than by reading this function.
-        match decide_index_run(&db, &doc_id) {
-            IndexDecision::Skipped { reason } => {
-                trace.outcome = "skipped".into();
-                trace.reason = Some(reason);
-                record(&trace);
-                return;
-            }
-            IndexDecision::Proceed {
-                needs_indexing,
-                needs_reason,
-            } => {
-                trace.indexable = true;
-                trace.needs_indexing = needs_indexing;
-                trace.needs_reason = needs_reason.to_string();
-            }
-        }
-
-        trace.began = index_service.can_begin(&doc_id);
-        trace.outcome = "started".into();
-        record(&trace);
-
-        let outcome = crate::index::app::index_document_with_ocr(
-            Some(&app),
-            &db,
-            &render,
-            Some(&ocr),
-            &index_service,
-            &doc_id,
-        );
-
-        // The terminal line is a second append rather than a rewrite, so the pair shows whether a
-        // run that started ever finished. That distinction is the whole question D22 could not
-        // answer: "started with no terminal line" is a hang, and "no line at all" is a skip.
-        let mut end = crate::index::trace::IndexTrace {
-            indexable: true,
-            file_exists: true,
-            needs_indexing: trace.needs_indexing,
-            needs_reason: trace.needs_reason.clone(),
-            began: trace.began,
-            ..Default::default()
-        };
-        match crate::index::app::document_status(&db, &doc_id) {
-            Ok(Some(status)) => {
-                end.outcome = format!("{}", status.state);
-                end.pages_text = status.pages_text.unwrap_or(0);
-                end.pages_recognized = status.pages_recognized;
-                end.pages_image_only = status.pages_image_only;
-                end.pages_skipped = status.pages_skipped;
-                end.reason = status
-                    .skipped_reason
-                    .clone()
-                    .or_else(|| status.image_only_reason.clone());
-                // A run that returned while its stored status still says `running` left the pane
-                // showing a progress line that will never finish. That is the second silent shape:
-                // not absent, but permanently in-progress.
-                if status.state == IndexState::Running {
-                    let detail = match &outcome {
-                        Err(error) => format!("{error}"),
-                        Ok(_) => "the run ended without recording a terminal state".to_string(),
-                    };
-                    let _ = crate::index::mark_skipped(
-                        &db,
-                        &doc_id,
-                        status.total,
-                        format!("indexing stopped early: {detail}"),
-                    );
-                    end.outcome = "STUCK_RUNNING".into();
-                    end.reason = Some(detail);
+            let dir = match &data_dir {
+                Ok(dir) => dir,
+                Err(error) => {
+                    // The directory itself is the failure: without it there is nowhere to write,
+                    // and the pane would otherwise say "no trace yet" forever.
+                    crate::index::trace::record_missing_dir(health.as_deref(), &error);
+                    return;
+                }
+            };
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_secs() as i64)
+                .unwrap_or_default();
+            match crate::index::trace::try_append(dir, &trace.line(now, &doc_id, &path)) {
+                Ok(_) => {
+                    if let Some(health) = &health {
+                        health.record_success();
+                    }
+                }
+                Err(error) => {
+                    if let Some(health) = &health {
+                        health.record_failure(&error);
+                    }
+                    // Also to stderr: invisible under a Windows GUI launch, but this is the only
+                    // place it appears when a developer runs the binary from a console.
+                    eprintln!("{error}");
                 }
             }
-            Ok(None) => {
-                // The defect this trace exists to expose: a finished run that left no status for
-                // the pane to read is silent, and silence is indistinguishable from success.
-                //
-                // Fixed here rather than only reported: writing the explanation is the difference
-                // between a user who knows why search is empty and one who files a bug. The guard
-                // in `index::app` makes this unreachable for a document that is openable, so this
-                // arm is now a backstop for the shapes that guard does not cover (a run that
-                // panicked after releasing its ticket).
-                end.outcome = "NO_TERMINAL_STATUS".into();
+        };
+
+        let guarded = crate::index::trace::guard(|| {
+            let (db, render, index_service, ocr) = match (
+                app.try_state::<Db>(),
+                app.try_state::<Arc<RenderService>>(),
+                app.try_state::<Arc<IndexService>>(),
+                app.try_state::<Arc<OcrEngine>>(),
+            ) {
+                (Some(db), Some(render), Some(index_service), Some(ocr)) => {
+                    (db, render, index_service, ocr)
+                }
+                (db, render, index_service, ocr) => {
+                    let mut missing = Vec::new();
+                    if db.is_none() {
+                        missing.push("Db");
+                    }
+                    if render.is_none() {
+                        missing.push("Arc<RenderService>");
+                    }
+                    if index_service.is_none() {
+                        missing.push("Arc<IndexService>");
+                    }
+                    if ocr.is_none() {
+                        missing.push("Arc<OcrEngine>");
+                    }
+                    let detail = format!(
+                        "managed state missing: {}. Indexing did not start for this document, \
+                         which is why search finds nothing; this is a build defect, not a \
+                         problem with the file",
+                        missing.join(", ")
+                    );
+                    return Err(StateGap::Missing(detail));
+                }
+            };
+
+            run_index(
+                &app,
+                &db,
+                &render,
+                &index_service,
+                &ocr,
+                &doc_id,
+                &path,
+                &record,
+            );
+            Ok(())
+        });
+
+        // A run that never reached `run_index` still leaves a line naming why, so "the task died"
+        // and "the task never began" cannot look alike from the outside. The two are recorded
+        // with different outcomes on purpose: a missing managed state is a build defect to fix,
+        // while a panic is a bug in the run itself, and confusing them sends the reader to the
+        // wrong place.
+        match guarded {
+            Ok(()) => {}
+            Err(StateGap::Missing(detail)) => record(&crate::index::trace::IndexTrace {
+                file_exists: Path::new(&path).is_file(),
+                needs_reason: "the task could not start".into(),
+                outcome: "NO_MANAGED_STATE".into(),
+                reason: Some(detail),
+                ..Default::default()
+            }),
+            Err(StateGap::Panicked(detail)) => record(&crate::index::trace::IndexTrace {
+                file_exists: Path::new(&path).is_file(),
+                needs_reason: "the indexing task panicked before it could decide".into(),
+                outcome: "TASK_PANICKED".into(),
+                reason: Some(detail),
+                ..Default::default()
+            }),
+        }
+    });
+}
+
+/// One document's trip through the index path, with every decision traced.
+///
+/// Split out of [`spawn_indexing`] so the body can be wrapped in a panic guard: a panic inside a
+/// detached blocking worker is otherwise swallowed by the runtime, and D27 was exactly that.
+#[allow(clippy::too_many_arguments)]
+fn run_index(
+    app: &tauri::AppHandle,
+    db: &Db,
+    render: &Arc<RenderService>,
+    index_service: &Arc<IndexService>,
+    ocr: &Arc<OcrEngine>,
+    doc_id: &str,
+    path: &str,
+    record: &dyn Fn(&crate::index::trace::IndexTrace),
+) {
+    // Every decision below is recorded, including the ones that return early. A trace that
+    // only reported the runs that happened would reproduce the defect it exists to find: the
+    // silent case is precisely the one where nothing ran.
+    let mut trace = crate::index::trace::IndexTrace {
+        file_exists: Path::new(path).is_file(),
+        ..Default::default()
+    };
+
+    // The three skip shapes are decided (and given a terminal status) in one place, so the
+    // guarantee is asserted by a test rather than by reading this function.
+    match decide_index_run(db, doc_id) {
+        IndexDecision::Skipped { reason } => {
+            trace.outcome = "skipped".into();
+            trace.reason = Some(reason);
+            record(&trace);
+            return;
+        }
+        IndexDecision::Proceed {
+            needs_indexing,
+            needs_reason,
+        } => {
+            trace.indexable = true;
+            trace.needs_indexing = needs_indexing;
+            trace.needs_reason = needs_reason.to_string();
+        }
+    }
+
+    trace.began = index_service.can_begin(doc_id);
+    trace.outcome = "started".into();
+    record(&trace);
+
+    let outcome = crate::index::app::index_document_with_ocr(
+        Some(app),
+        db,
+        render,
+        Some(ocr),
+        index_service,
+        doc_id,
+    );
+
+    // The terminal line is a second append rather than a rewrite, so the pair shows whether a
+    // run that started ever finished. That distinction is the whole question D22 could not
+    // answer: "started with no terminal line" is a hang, and "no line at all" is a skip.
+    let mut end = crate::index::trace::IndexTrace {
+        indexable: true,
+        file_exists: true,
+        needs_indexing: trace.needs_indexing,
+        needs_reason: trace.needs_reason.clone(),
+        began: trace.began,
+        ..Default::default()
+    };
+    match crate::index::app::document_status(db, doc_id) {
+        Ok(Some(status)) => {
+            end.outcome = format!("{}", status.state);
+            end.pages_text = status.pages_text.unwrap_or(0);
+            end.pages_recognized = status.pages_recognized;
+            end.pages_image_only = status.pages_image_only;
+            end.pages_skipped = status.pages_skipped;
+            end.reason = status
+                .skipped_reason
+                .clone()
+                .or_else(|| status.image_only_reason.clone());
+            // A run that returned while its stored status still says `running` left the pane
+            // showing a progress line that will never finish. That is the second silent shape:
+            // not absent, but permanently in-progress.
+            if status.state == IndexState::Running {
                 let detail = match &outcome {
                     Err(error) => format!("{error}"),
-                    Ok(summary) => format!(
-                        "the index run finished with {} of {} pages readable but recorded no status",
-                        summary.pages_text + summary.pages_recognized,
-                        summary.pages_text
-                            + summary.pages_recognized
-                            + summary.pages_image_only
-                            + summary.pages_skipped
-                    ),
+                    Ok(_) => "the run ended without recording a terminal state".to_string(),
                 };
-                let total = crate::index::app::page_count_for_trace(&db, &doc_id);
                 let _ = crate::index::mark_skipped(
-                    &db,
-                    &doc_id,
-                    total,
-                    format!("indexing finished without leaving a status: {detail}"),
+                    db,
+                    doc_id,
+                    status.total,
+                    format!("indexing stopped early: {detail}"),
                 );
+                end.outcome = "STUCK_RUNNING".into();
                 end.reason = Some(detail);
             }
-            Err(error) => {
-                end.outcome = "status_read_failed".into();
-                end.reason = Some(error.code().to_string());
-            }
         }
-        record(&end);
-    });
+        Ok(None) => {
+            // The defect this trace exists to expose: a finished run that left no status for
+            // the pane to read is silent, and silence is indistinguishable from success.
+            //
+            // Fixed here rather than only reported: writing the explanation is the difference
+            // between a user who knows why search is empty and one who files a bug. The guard
+            // in `index::app` makes this unreachable for a document that is openable, so this
+            // arm is now a backstop for the shapes that guard does not cover (a run that
+            // panicked after releasing its ticket).
+            end.outcome = "NO_TERMINAL_STATUS".into();
+            let detail = match &outcome {
+                Err(error) => format!("{error}"),
+                Ok(summary) => format!(
+                    "the index run finished with {} of {} pages readable but recorded no status",
+                    summary.pages_text + summary.pages_recognized,
+                    summary.pages_text
+                        + summary.pages_recognized
+                        + summary.pages_image_only
+                        + summary.pages_skipped
+                ),
+            };
+            let total = crate::index::app::page_count_for_trace(db, doc_id);
+            let _ = crate::index::mark_skipped(
+                db,
+                doc_id,
+                total,
+                format!("indexing finished without leaving a status: {detail}"),
+            );
+            end.reason = Some(detail);
+        }
+        Err(error) => {
+            end.outcome = "status_read_failed".into();
+            end.reason = Some(error.code().to_string());
+        }
+    }
+    record(&end);
 }
 
 #[tauri::command]
@@ -442,12 +558,35 @@ pub fn get_migration_notice(
 /// without hunting for a file under their AppData directory. The raw file stays the source of
 /// truth — this only saves them the search.
 #[tauri::command]
-pub fn get_index_trace(app: AppHandle, document_id: String) -> Result<Option<String>, AppError> {
+pub fn get_index_trace(
+    app: AppHandle,
+    health: State<'_, Arc<crate::index::trace::TraceHealth>>,
+    document_id: String,
+) -> Result<crate::index::trace::IndexTraceReport, AppError> {
+    use crate::index::trace::IndexTraceReport;
     use tauri::Manager;
-    let Ok(data_dir) = app.path().app_data_dir() else {
-        return Ok(None);
+
+    // A recorded write failure wins over the absence of a line, because the absence *is* the
+    // failure. Before this, the pane said "no trace yet for this document" while the truth was
+    // that nothing had ever been written and the reason had been discarded (D27).
+    if let Some(error) = health.last_failure() {
+        return Ok(IndexTraceReport::Failed { error });
+    }
+
+    let data_dir = match app.path().app_data_dir() {
+        Ok(dir) => dir,
+        Err(error) => {
+            return Ok(IndexTraceReport::Failed {
+                error: format!("the app data directory could not be resolved: {error}"),
+            })
+        }
     };
-    Ok(crate::index::trace::last_line_for(&data_dir, &document_id))
+    Ok(
+        match crate::index::trace::last_line_for(&data_dir, &document_id) {
+            Some(line) => IndexTraceReport::Line { line },
+            None => IndexTraceReport::NoLine,
+        },
+    )
 }
 
 /// Where the index trace lives, for a message that tells the user which file to send.
@@ -490,7 +629,17 @@ pub async fn index_document(
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let db = app.state::<Db>();
-        let ocr = app.state::<std::sync::Arc<OcrEngine>>();
+        // `try_state`, not `state`: this runs on a detached blocking worker, where a panic is
+        // swallowed by the runtime and the only symptom is a command that never returns (D27).
+        let ocr = app
+            .try_state::<std::sync::Arc<OcrEngine>>()
+            .ok_or_else(|| {
+                AppError::Other(
+                    "managed state missing: Arc<OcrEngine>. This is a build defect, not a problem \
+                 with the file"
+                        .to_string(),
+                )
+            })?;
         crate::index::app::index_document_with_ocr(
             Some(&app),
             &db,
@@ -1991,7 +2140,12 @@ fn spawn_import_and_index(app: &AppHandle, path: String) {
         let db = app.state::<Db>();
         let render = app.state::<Arc<RenderService>>();
         let index_service = app.state::<Arc<IndexService>>();
-        let ocr = app.state::<Arc<OcrEngine>>();
+        // `try_state` for the same reason as `spawn_indexing`: a `state()` miss panics, and a
+        // panic here is swallowed on a detached worker (D27). Without the engine the re-extract
+        // cannot run, so returning leaves the pane on its existing status rather than hanging.
+        let Ok(ocr) = app.try_state::<Arc<OcrEngine>>().ok_or(()) else {
+            return;
+        };
 
         let Ok(entry) = db.with(|connection| {
             let entry = crate::library::open_and_import(connection, Path::new(&path), now())?;

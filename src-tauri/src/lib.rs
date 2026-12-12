@@ -53,7 +53,16 @@ pub fn run() {
             // P3.5: the bundled recognition engine, resolved once. A failure is *kept* and
             // reported per page rather than discarded, so a broken bundle cannot look like a
             // document with no text (D-C5).
-            app.manage(ocr::engine_for_app(app));
+            // `Arc`, like the two services above it: the indexing workers ask for
+            // `Arc<OcrEngine>` (`commands::spawn_indexing`), and managed state is looked up by
+            // exact type. Managing the bare `OcrEngine` here made every indexing worker panic in
+            // `state()` before its first line was written — no trace file, no index, and nothing
+            // anywhere saying why (D27).
+            app.manage(std::sync::Arc::new(ocr::engine_for_app(app)));
+            // D27: the last trace-write failure, so the search pane can show *why* there is no
+            // line instead of "no trace yet". The write happens on a detached worker, so the
+            // reason cannot be a return value.
+            app.manage(index::trace::TraceHealth::new());
             // Debounce tickets for the annotation-change event (P2-D11).
             app.manage(editor::events::ChangeTickets::new());
             // Session-scoped document passwords (P2.4 T10): in memory only, zeroised on

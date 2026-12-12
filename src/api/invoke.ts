@@ -110,14 +110,26 @@ export const getIndexStatus = (documentId: string) =>
   invoke<IndexStatus | null>("get_index_status", { documentId });
 
 /**
- * The most recent index-trace line for a document, or `null` before its first open.
+ * What the index trace has to say about a document.
+ *
+ * Three states rather than a nullable string, because "no line yet" and "the trace could not be
+ * written" are both an absence to a reader and must not be the same answer to the user. D27 was
+ * reported as "no trace yet" while nothing had ever been written and the reason had been dropped.
+ */
+export type IndexTraceReport =
+  | { kind: "line"; line: string }
+  | { kind: "noLine" }
+  | { kind: "failed"; error: string };
+
+/**
+ * The most recent index-trace line for a document, or why there is none.
  *
  * Diagnostic only: the line records what the index path decided (see `get_index_trace_path`
  * for the file it comes from). The pane shows it so a user reporting "search finds nothing"
  * can read the reason without opening AppData.
  */
 export const getIndexTrace = (documentId: string) =>
-  invoke<string | null>("get_index_trace", { documentId });
+  invoke<IndexTraceReport>("get_index_trace", { documentId });
 
 /** Where the index trace file lives, so a message can name a real path. */
 export const getIndexTracePath = () => invoke<string>("get_index_trace_path");
