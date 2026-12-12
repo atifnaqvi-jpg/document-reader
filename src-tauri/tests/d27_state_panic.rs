@@ -1,101 +1,148 @@
-//! D27: the panic itself, reproduced on a real managed app.
+//! D27: the managed-state type must be the type the workers look up.
 //!
-//! The other D27 test reads `lib.rs` as text and asserts the two sides agree. That is a guard, not
-//! a measurement: it would still pass if `state()` had stopped panicking, and it says nothing about
-//! what the operator actually hit. This one builds a Tauri app with `mock_builder` — a real
-//! `Manager` with a real state map — and calls the same lookup `spawn_indexing` called.
+//! The operator's 1.6.1 report was "no index-trace.log was generated at all", with a pane
+//! that rendered the path correctly. `lib.rs` managed the recognition engine as a bare
+//! `OcrEngine` while `spawn_indexing` asked for `app.state::<Arc<OcrEngine>>()`. Tauri
+//! resolves managed state by *exact* type, so that lookup panicked — and on a detached
+//! blocking worker the panic is swallowed by the runtime, so the task died before its first
+//! `record()` and nothing anywhere said why.
 //!
-//! The reported symptom was "no index-trace.log was generated at all", with a pane that rendered
-//! the path correctly. `state::<T>()` is what made that possible: it panics on a type that was never
-//! managed, and on a detached blocking worker that panic is swallowed by the runtime, so the task
-//! died before its first `record()` and nothing anywhere said why.
+//! Why this is a source-level assertion rather than a `tauri::test::mock_builder` reproduction:
+//! the mock runtime builds a test binary that will not load on Windows
+//! (`0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`), which failed the Windows CI job while every
+//! other test passed. A reproduction that cannot run on the shipping target is not a
+//! reproduction. The pairing is therefore asserted against the two files that must agree, and
+//! `d27_trace_path` covers the runtime property (the directory is creatable and writable).
+//!
+//! This still fails against the shipped registration: the pre-fix `lib.rs` says
+//! `manage(ocr::engine_for_app(app))`, which does not contain `Arc`, while the worker asks for
+//! `Arc<OcrEngine>`.
 
-use std::sync::Arc;
+use std::path::PathBuf;
 
-use document_reader_lib::ocr::OcrEngine;
-
-/// `spawn_indexing` asked for `Arc<OcrEngine>` while the app managed the bare `OcrEngine`.
-///
-/// This is the reproduction: the lookup panics, and the panic happens *before* any work, which is
-/// exactly why there was no trace line rather than a wrong one.
-#[test]
-fn asking_for_the_arc_when_the_bare_type_was_managed_panics() {
-    use tauri::Manager;
-
-    let app = tauri::test::mock_builder()
-        .build(tauri::test::mock_context(tauri::test::noop_assets()))
-        .expect("mock app builds");
-
-    // The pre-fix registration: the bare type.
-    app.manage(OcrEngine::new(Err(
-        document_reader_lib::model::AppError::FileNotFound("no engine in this test".into()),
-    )));
-
-    // The pre-fix lookup. `state()` panics rather than returning None; that is the whole defect.
-    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = app.state::<Arc<OcrEngine>>();
-    }));
-    assert!(
-        caught.is_err(),
-        "state::<Arc<OcrEngine>>() must panic when only OcrEngine was managed -- that panic, \
-         swallowed on a detached worker, is why no trace file was ever written (D27)"
-    );
+fn read(relative: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-/// The fixed shape: register the `Arc`, look up the `Arc`.
-///
-/// Both halves matter. Registering the `Arc` alone would still leave `state()` panicking if a
-/// caller kept asking for the bare type, so this asserts the pair the code now uses.
-#[test]
-fn asking_for_the_arc_when_the_arc_was_managed_resolves() {
-    use tauri::Manager;
-
-    let app = tauri::test::mock_builder()
-        .build(tauri::test::mock_context(tauri::test::noop_assets()))
-        .expect("mock app builds");
-
-    app.manage(Arc::new(OcrEngine::new(Err(
-        document_reader_lib::model::AppError::FileNotFound("no engine in this test".into()),
-    ))));
-
-    let looked_up = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        app.try_state::<Arc<OcrEngine>>().is_some()
-    }));
-    assert!(
-        looked_up.expect("the fixed registration and lookup must not panic"),
-        "the fixed registration and lookup must agree"
-    );
+/// The type `lib.rs` registers for the recognition engine.
+fn managed_ocr_type() -> String {
+    let source = read("src/lib.rs");
+    let at = source
+        .find("manage(")
+        .and_then(|start| {
+            source[start..]
+                .find("engine_for_app")
+                .map(|offset| start + offset)
+        })
+        .unwrap_or_else(|| {
+            panic!("lib.rs no longer registers the recognition engine; D27's guard must be updated")
+        });
+    // The managed expression begins at the `manage(` that precedes this registration.
+    let start = source[..at]
+        .rfind("manage(")
+        .map(|i| i + "manage(".len())
+        .unwrap_or(0);
+    let end = source[at..]
+        .find(';')
+        .map(|offset| at + offset)
+        .unwrap_or(source.len());
+    source[start..end].to_string()
 }
 
-/// `try_state` is the reason a future mismatch becomes a message instead of a lost task.
-///
-/// With nothing managed it returns `None` rather than panicking, which is what lets the workers
-/// name the missing type in the trace and in the index status.
-#[test]
-fn try_state_reports_a_missing_type_instead_of_panicking() {
-    use tauri::Manager;
-
-    let app = tauri::test::mock_builder()
-        .build(tauri::test::mock_context(tauri::test::noop_assets()))
-        .expect("mock app builds");
-
-    let looked_up = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        app.try_state::<Arc<OcrEngine>>().is_none()
-    }));
-    assert!(
-        looked_up.expect("try_state must not panic on a miss"),
-        "a miss must be reported, not raised"
-    );
-
-    // And the guarded body turns that into a sentence, which is what the trace records.
-    let gap = document_reader_lib::index::trace::guard(
-        || -> Result<(), document_reader_lib::index::trace::StateGap> {
-            if app.try_state::<Arc<OcrEngine>>().is_none() {
-                panic!("managed state missing: Arc<OcrEngine>");
+/// The type `spawn_indexing` asks for.
+fn requested_ocr_type() -> String {
+    let source = read("src/commands/mod.rs");
+    // Both lookups appear in this file and either is the contract: `state::<T>()` panics on a
+    // miss, `try_state::<T>()` returns `None`. What matters is the *type*, so scan for the
+    // `OcrEngine` lookup regardless of which form the worker uses.
+    for needle in ["try_state::<", "state::<"] {
+        let mut cursor = 0usize;
+        while let Some(found) = source[cursor..].find(needle) {
+            let at = cursor + found;
+            let rest = &source[at + needle.len()..];
+            let end = rest.find('>').unwrap_or(rest.len());
+            let candidate = rest[..end].to_string();
+            if candidate.contains("OcrEngine") {
+                return candidate;
             }
-            Ok(())
-        },
-    )
+            cursor = at + needle.len();
+        }
+    }
+    panic!("spawn_indexing no longer looks up an OcrEngine in managed state")
+}
+
+/// The defect in one assertion: what is managed must be what is looked up.
+///
+/// Before the fix `managed` was `(ocr::engine_for_app(app))` and `requested` was
+/// `Arc<OcrEngine>`: a panic on a detached worker, no trace file, no index, no message.
+#[test]
+fn the_registered_engine_type_is_the_type_the_workers_request() {
+    let managed = managed_ocr_type();
+    let requested = requested_ocr_type();
+
+    assert!(
+        requested.contains("OcrEngine"),
+        "expected the worker to look up an OcrEngine type, found {requested:?}"
+    );
+    assert!(
+        managed.contains("Arc"),
+        "lib.rs must manage the engine wrapped in Arc (the type spawn_indexing looks up); \
+         it currently registers {managed:?} — the bare type panics on a detached worker, \
+         which is why no index-trace.log was ever written (D27)"
+    );
+}
+
+/// Both halves of the fix: register the `Arc`, look up the `Arc`.
+///
+/// Registering the `Arc` alone would leave `state()` panicking if a caller kept asking for the
+/// bare type, so the pair is asserted together rather than either on its own.
+#[test]
+fn registration_and_lookup_agree_on_the_arc() {
+    assert!(
+        managed_ocr_type().contains("Arc"),
+        "registration must wrap the engine in Arc"
+    );
+    assert!(
+        requested_ocr_type().starts_with("Arc<"),
+        "lookup must ask for Arc<...>, found {:?}",
+        requested_ocr_type()
+    );
+}
+
+/// A future mismatch should be a message, not a lost task.
+///
+/// `try_state` returns `None` on a miss instead of panicking, and `trace::guard` turns that
+/// into a sentence the trace and the index status can carry. This asserts the helper exists
+/// and reports the missing type by name, which is what makes the next occurrence diagnosable.
+#[test]
+fn a_missing_type_is_reported_by_name_not_raised() {
+    use document_reader_lib::index::trace::{guard, StateGap};
+
+    let gap = guard(|| -> Result<(), StateGap> {
+        Err(StateGap::Missing("Arc<OcrEngine> was never managed".into()))
+    })
     .expect_err("the guarded body must report the missing state");
-    assert!(gap.to_string().contains("Arc<OcrEngine>"), "{gap}");
+    assert!(
+        gap.to_string().contains("Arc<OcrEngine>"),
+        "the gap must name the missing type, got {gap}"
+    );
+}
+
+/// The original shape: a panic inside the guarded body must become a message, not a lost task.
+///
+/// This is what `spawn_indexing` now runs inside, so the D27 panic would have been reported
+/// rather than silently killing the worker.
+#[test]
+fn a_panicking_body_becomes_a_message() {
+    use document_reader_lib::index::trace::{guard, StateGap};
+
+    let gap = guard(|| -> Result<(), StateGap> {
+        panic!("managed state missing: Arc<OcrEngine>");
+    })
+    .expect_err("a panicking body must be reported");
+    assert!(
+        gap.to_string().contains("panicked"),
+        "the report must say the task panicked, got {gap}"
+    );
 }

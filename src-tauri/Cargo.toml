@@ -97,12 +97,6 @@ der-cms = { package = "der", version = "0.7", features = ["alloc"] }
 # a new crate in the graph.
 dirs = "7"
 
-# D27: `tauri::test::mock_builder` lets a test build a real app and call `state::<T>()` on it,
-# so the panic is *reproduced* rather than inferred from the source text. It is the only way to
-# observe managed-state lookup without a window, and it is what turns this from a guard into a
-# regression test.
-tauri = { version = "2", features = ["test"] }
-
 # The Windows certificate store (D-SG5). Already in the lock transitively via Tauri/tao at the same
 # version (K21), so this is a *direct* dependency with the certificate features switched on, not a
 # new crate in the graph. Target-gated so a Linux build never compiles it: the store exists only on
