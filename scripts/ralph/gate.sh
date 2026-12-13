@@ -18,6 +18,34 @@
 
 set -uo pipefail
 
+# --- environment the gate must not assume -----------------------------------
+# Two things this gate got wrong the first time it was asked to run on the VM
+# loop, both of which made correct work read as red:
+#
+# 1. `cargo` is installed by rustup at ~/.cargo/bin, which is on an interactive
+#    shell's PATH but not on the PATH of a process spawned from a systemd-ish
+#    context. Without this the gate exits 127 "command not found" and reports a
+#    green suite as broken. The agent had cargo; the gate did not.
+# 2. The bundled recognition engine is a Windows .exe. On Linux the OCR gate
+#    tests declare a stated skip unless OCR_EXE points at a native build. This
+#    machine HAS tesseract 5.3.4, so the honest thing is to use it rather than
+#    let d21 fail as if the pipeline were broken.
+#
+# Both are environment, not product. Declared here, once, with the reason.
+case ":$PATH:" in
+  *":$HOME/.cargo/bin:"*) ;;
+  *) export PATH="$HOME/.cargo/bin:$PATH" ;;
+esac
+
+if [ -z "${OCR_EXE:-}" ] && command -v tesseract >/dev/null 2>&1; then
+  export OCR_EXE="$(command -v tesseract)"
+  if [ -z "${OCR_TESSDATA:-}" ]; then
+    _td="$(dirname "$(find /usr/share -name eng.traineddata 2>/dev/null | head -1)")"
+    [ -n "$_td" ] && [ "$_td" != "." ] && export OCR_TESSDATA="$_td"
+  fi
+fi
+# ---------------------------------------------------------------------------
+
 # Every `run:` command in .github/workflows/ci.yml is either executed below or declared here.
 # `tests/gate_parity.rs` asserts exactly that, so a new CI step fails the suite until someone
 # decides which it is. Without this block the two lists drift silently, which they have done
