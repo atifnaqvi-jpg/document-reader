@@ -1495,6 +1495,65 @@ button:disabled {
   font-size: 18px;
 }
 
+/* The Home surface (P3.6 S1.4): a tool entry point, then the recent documents. Styled to read as
+   a quiet landing page rather than a second library -- the full list stays in the sidebar. */
+.home-actions {
+  margin-bottom: 20px;
+}
+
+.home-tools {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.home-tools:hover {
+  background: var(--bg-hover);
+}
+
+.home-empty {
+  color: var(--text-muted);
+}
+
+.home-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 480px;
+}
+
+.home-recent-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-recent-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.home-recent-row:hover {
+  text-decoration: underline;
+}
+
+.home-recent-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 /* The tool panel the `All tools` tab opens (P3.6 S1.2). A fixed column like the other side
    panes -- it resizes the page rather than covering it (design §2) -- with its close control in
    the top-right corner. It is a sibling of `.content`, so its lifetime is its own. */

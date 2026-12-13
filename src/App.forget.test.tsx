@@ -12,13 +12,17 @@
  * assertion that the transition did not throw.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
 import type { LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
+
+// The library sidebar's landmark. Since S1.4 Home lists recent document titles too, a click on
+// a library row must be scoped to the library to stay unambiguous.
+const library = () => screen.getByRole("complementary", { name: "Library" });
 
 afterEach(() => {
   backend?.teardown();
@@ -77,7 +81,7 @@ describe("App: removing a document from the library (D14)", () => {
     render(<Root />);
 
     // Open the document the way a user does, so the viewer and its panes are really mounted.
-    fireEvent.click(await screen.findByText("LEA"));
+    fireEvent.click(await within(library()).findByText("LEA"));
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
     // Remove that same document.
@@ -87,9 +91,9 @@ describe("App: removing a document from the library (D14)", () => {
     // The document's controls are gone, because there is no document...
     await waitFor(() => expect(screen.queryByLabelText("Page")).toBeNull());
     // ...the library row is gone...
-    expect(screen.queryByText("LEA")).toBeNull();
+    expect(within(library()).queryByText("LEA")).toBeNull();
     // ...the other document is untouched...
-    expect(screen.getByText("Maastricht")).toBeInTheDocument();
+    expect(within(library()).getByText("Maastricht")).toBeInTheDocument();
     // ...and the removal did not throw. A throw would have been caught by the boundary and
     // rendered as its panel, replacing the entire window.
     expect(screen.queryByTestId("render-error-panel")).toBeNull();
@@ -101,7 +105,7 @@ describe("App: removing a document from the library (D14)", () => {
 
     render(<Root />);
 
-    fireEvent.click(await screen.findByText("LEA"));
+    fireEvent.click(await within(library()).findByText("LEA"));
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
     // Remove the *other* document. This is the case a naive `setSelected(null)` would break:
@@ -111,7 +115,7 @@ describe("App: removing a document from the library (D14)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Remove from library" }));
 
-    await waitFor(() => expect(screen.queryByText("Maastricht")).toBeNull());
+    await waitFor(() => expect(within(library()).queryByText("Maastricht")).toBeNull());
     // Still open, still the same document. The page tools only exist for an open document,
     // and its row is still selected -- checked on the button's class rather than by title
     // text, which appears both in the row and in the viewer.

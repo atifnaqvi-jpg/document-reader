@@ -2398,3 +2398,51 @@ the library or not -- and then both pins consulted.
   - Next startable: **S1.4** (the minimal Home surface: recent documents + a tool entry point, the
     honest empty state). S1.3 depended only on the strip's `selected`, which was already there, so
     nothing in S2 is blocked by it; S2.1 (the icon rail) is the other independent next step.
+
+## Iteration 33 — 2026-12-13 — P3.6 S1.4 (the Home surface) — green
+
+- Task: P3.6 S1.4 — a minimal Home surface (design Q1): recent documents and a tool entry
+  point; no promotion, cloud or sign-in; the honest empty state *"No documents yet. Open a PDF
+  to begin."*
+- Test: `src/App.home.test.tsx` (red before: **yes** — the mounted Home rendered only an `<h1>`,
+  so the empty-state, recent-list, row-open, tool-button and promotion assertions all failed for
+  want of the surface). Five cases, all on `Root` with the fake IPC boundary.
+- Files: `src/components/HomeSurface.tsx` (new), `src/App.home.test.tsx` (new), `src/App.tsx`
+  (render `HomeSurface`; `aria-label="Library"` on the sidebar), `src/App.css` (home styles),
+  and the four sibling App tests (`App.tabs`, `App.favourites`, `App.tools-panel`, `App.forget`)
+  plus `App.test.tsx`, which now scope document-row clicks to `within(library())`.
+- Gate: cargo test **1214 passed / 127 ignored**, AND `--include-ignored` **1341 passed / 0
+  ignored**, clippy clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **359
+  passed** (30 files). No Rust test was added or changed, so both Rust pins are unchanged from
+  S1.3; the counts are measured, not asserted by hand.
+- Commit: `feat(p3.6): the Home surface (S1.4)` (the plan/log update rides in the follow-up).
+- Learned:
+  - **Home lists titles the library sidebar also shows, so unscoped `findByText("LEA")` became
+    ambiguous.** The Home surface is correct to repeat recent titles — it is a landing page, and
+    the sidebar is the full library. The fix is not to hide one; it is to *name* the sidebar
+    (`aria-label="Library"` on the `<aside>`) and scope the click to it. The four sibling test
+    files and `App.test.tsx` gained a `library()` helper and `within(library()).findByText(...)`.
+    This is the honest shape: the two surfaces legitimately both show the title, and the test
+    says which one it means.
+  - **`lastOpenedAt: null` must survive the test helper.** The `pdf()` factory first used
+    `times.lastOpenedAt ?? 2`, which turns an explicit `null` back into `2` and quietly broke
+    the "never opened falls back to addedAt" case (C landed at stamp 2, not 7). Fixed to
+    `times.lastOpenedAt === undefined ? 2 : times.lastOpenedAt`. A `??` default cannot express
+    "explicitly null is meaningful"; the test that needed it was the one that caught it.
+  - **The order mirrors the backend.** `recentDocuments` sorts by `lastOpenedAt ?? addedAt`
+    descending — the backend's own `ORDER BY COALESCE(last_opened_at, added_at) DESC` — and caps
+    at six. Sorting here rather than trusting the caller's array means a future filter or search
+    that reorders `entries` cannot silently reorder "Recent".
+  - **Five mutations, every one a red/green pair in `HomeSurface.tsx` (the file the guard
+    reads).** Force the empty state over a non-empty library → the list and row-open cases die
+    (CAUGHT). Reverse the comparator → the order case dies (CAUGHT). `onOpenTools` → no-op → the
+    tool-button case dies (CAUGHT). `onOpenDocument` → no-op → the row-open case dies (CAUGHT).
+    Insert a `Sign in` link → only the promotion case dies (CAUGHT, isolated after a first
+    nested-button attempt failed three cases for a markup reason rather than the assertion — the
+    link is the clean mutant). Each was restored and re-run green.
+  - **No count pin moved, and that is the expected result.** Only vitest tests were added
+    (`359` was `354`); the frontend suite has no count pin. 359 is the vitest total, reported for
+    the log's arithmetic (+5 tests, +1 file), not a pin to update.
+  - Next startable: **S2.1** (the icon rail, where each icon is a mode with a variant dropdown)
+    or **S4.1** (fill the All-tools catalogue the panel and Home's tool button both lead to).
+    Home and its tool button now give S4.1 a second real entry point.

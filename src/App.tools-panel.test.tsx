@@ -31,6 +31,10 @@ import type { LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
 
+// The library sidebar's landmark. Since S1.4 Home lists recent document titles too, a click on
+// a library row must be scoped to the library to stay unambiguous.
+const library = () => screen.getByRole("complementary", { name: "Library" });
+
 afterEach(() => {
   backend?.teardown();
   backend = null;
@@ -72,7 +76,7 @@ function shellWithDocument(): FakeBackend {
 
 /** Opens the library document through the row a user actually clicks. */
 async function openDocument() {
-  fireEvent.click(await screen.findByText("Maastricht"));
+  fireEvent.click(await within(library()).findByText("Maastricht"));
   await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 }
 

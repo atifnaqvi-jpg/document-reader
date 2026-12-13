@@ -25,7 +25,7 @@
  * substitute for the boundary printing a real stack in the field.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { Root } from "./root";
@@ -33,6 +33,10 @@ import { installFakeBackend, type FakeBackend } from "./test/tauri";
 import type { LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
+
+// The library sidebar's landmark. Since S1.4 Home lists recent document titles too, a click on
+// a library row must be scoped to the library to stay unambiguous.
+const library = () => screen.getByRole("complementary", { name: "Library" });
 
 afterEach(() => {
   backend?.teardown();
@@ -156,7 +160,7 @@ describe("App: opening any document does not blank the window (D13)", () => {
     render(<Root />);
 
     // The row exists, so the click below is a real library interaction and not a no-op.
-    const row = await screen.findByText(title);
+    const row = await within(library()).findByText(title);
 
     // `fireEvent` rather than `userEvent`: the throw happens synchronously during the state
     // update the click schedules, and a synchronous dispatch keeps the failure attributed to
@@ -233,7 +237,7 @@ describe("App: compress is reachable with a document open (D18)", () => {
     backend = shellWithDocument(true);
 
     render(<Root />);
-    fireEvent.click(await screen.findByText("LEA"));
+    fireEvent.click(await within(library()).findByText("LEA"));
 
     // Reachability, stated as the user's gesture: the control is in the rendered tree...
     const trigger = await screen.findByRole("button", { name: /compress/i });
@@ -254,7 +258,7 @@ describe("App: compress is reachable with a document open (D18)", () => {
     backend = shellWithDocument(false);
 
     render(<Root />);
-    fireEvent.click(await screen.findByText("LEA"));
+    fireEvent.click(await within(library()).findByText("LEA"));
 
     // Present, not vanished -- a hidden control is the defect this whole file is about.
     const trigger = await screen.findByRole("button", { name: /compress/i });
@@ -307,7 +311,7 @@ describe("App: organize is reachable with a document open (D19)", () => {
     backend = fake;
 
     render(<Root />);
-    fireEvent.click(await screen.findByText("LEA"));
+    fireEvent.click(await within(library()).findByText("LEA"));
 
     // Each heading is one of the four features. A mount-only assertion would pass with any of
     // these fieldsets deleted, which is exactly the class of silence this pair of guards exists
@@ -384,7 +388,7 @@ describe("App: the search pane explains an empty result with the open document's
     backend = fake;
 
     render(<Root />);
-    fireEvent.click(await screen.findByText("scanned-passport.pdf"));
+    fireEvent.click(await within(library()).findByText("scanned-passport.pdf"));
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
     const box = screen.getByRole("searchbox");

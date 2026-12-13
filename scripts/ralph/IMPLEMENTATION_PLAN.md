@@ -1427,9 +1427,25 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       giving Home a star (CAUGHT), dropping `stopPropagation` (CAUGHT), and sharing one favourite
       across tabs (CAUGHT twice).
 
-- [ ] **S1.4** A minimal **Home** surface (Q1): recent documents and a tool entry point. No
+- [x] **S1.4** A minimal **Home** surface (Q1): recent documents and a tool entry point. No
       promotion, no cloud, no sign-in affordances. An honest empty state: *"No documents yet.
       Open a PDF to begin."*
+      **Landed 2026-12-13.** `src/components/HomeSurface.tsx` (the surface plus a pure
+      `recentDocuments` helper that sorts by `lastOpenedAt ?? addedAt` descending — the same
+      order the backend's `list` uses — and caps the shortlist). The tool entry point is an
+      `All tools` button that opens the S1.2 panel; the recent list opens a document through the
+      same `handleSelect` the library sidebar uses, so a Home row is a real open and not a
+      second, divergent path. Tests: `src/App.home.test.tsx`, five mounted cases — the empty
+      state exact sentence, newest-first order (with a never-opened document falling back to its
+      `addedAt`), a row opening the document (viewer heading + selected tab), the tool button
+      opening the panel, and the absence of any promotion/cloud/sign-in affordance. **The
+      sidebar gained `aria-label="Library"`** because Home now lists document titles the sidebar
+      also shows; the existing App/forget/tabs/favourites/tools-panel tests scope their row
+      clicks to `within(library())` so a title is no longer ambiguous. **Mutations, five, each a
+      red/green pair in `HomeSurface.tsx`:** forcing the empty state over a full library
+      (CAUGHT), reversing the sort (CAUGHT), a no-op tool button (CAUGHT), a no-op row click
+      (CAUGHT), and adding a `Sign in` link (CAUGHT). No Rust test changed, so the counts did not
+      move.
 
 ### S2 — the three-level tool container
 

@@ -21,6 +21,7 @@ import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
 import { AllToolsPanel } from "./components/AllToolsPanel";
+import { HomeSurface } from "./components/HomeSurface";
 import { TabStrip } from "./components/TabStrip";
 import type { ActiveTab } from "./components/TabStrip";
 import {
@@ -377,7 +378,7 @@ function Workspace() {
         onCloseDocument={closeDocumentTab}
       />
       <main className={`workspace${chromeHidden ? " chrome-hidden" : ""}`}>
-        <aside className="sidebar">
+        <aside className="sidebar" aria-label="Library">
           <LibraryPane
             entries={entries}
             selectedId={selected?.id ?? null}
@@ -455,9 +456,11 @@ function Workspace() {
               </EditorProvider>
             </>
           ) : (
-            <section className="home-surface" aria-label="Home">
-              <h1>Home</h1>
-            </section>
+            <HomeSurface
+              entries={entries}
+              onOpenDocument={handleSelect}
+              onOpenTools={openToolsPanel}
+            />
           )}
         </section>
       </main>

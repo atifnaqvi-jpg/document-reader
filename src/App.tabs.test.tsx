@@ -32,6 +32,10 @@ import type { LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
 
+// The library sidebar's landmark. Since S1.4 Home lists recent document titles too, a click on
+// a library row must be scoped to the library to stay unambiguous.
+const library = () => screen.getByRole("complementary", { name: "Library" });
+
 afterEach(() => {
   backend?.teardown();
   backend = null;
@@ -72,8 +76,8 @@ function shellWithTwoDocuments(): FakeBackend {
 
 /** Opens both library documents through the rows a user actually clicks. */
 async function openBothDocuments() {
-  fireEvent.click(await screen.findByText("LEA"));
-  fireEvent.click(await screen.findByText("Maastricht"));
+  fireEvent.click(await within(library()).findByText("LEA"));
+  fireEvent.click(await within(library()).findByText("Maastricht"));
   await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 }
 
@@ -145,7 +149,7 @@ describe("App: the tab strip (P3.6 S1.1)", () => {
     // The tab is gone...
     expect(screen.queryByRole("tab", { name: /LEA/ })).toBeNull();
     // ...but the document is still in the library, because closing a tab is not removal (D14).
-    expect(screen.getByText("LEA")).toBeInTheDocument();
+    expect(within(library()).getByText("LEA")).toBeInTheDocument();
     // ...and the document the user was reading is still on screen.
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
     expect(screen.getByLabelText("Page")).toBeInTheDocument();
