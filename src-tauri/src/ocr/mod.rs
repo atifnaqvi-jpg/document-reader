@@ -192,6 +192,14 @@ impl Sidecar {
         })
     }
 
+    pub fn executable(&self) -> &std::path::Path {
+        &self.executable
+    }
+
+    pub fn tessdata_directory(&self) -> &std::path::Path {
+        &self.tessdata_directory
+    }
+
     /// True when the requested language's pack is present.
     ///
     /// Checked before the child is started, so an unbundled language is `OcrLanguageUnavailable`
@@ -911,6 +919,26 @@ impl OcrEngine {
         Self { resolved }
     }
 
+    /// One line naming what the engine resolved to, for the index trace.
+    ///
+    /// The 1.6.1 reports said "no OCR language pack is bundled for `eng`" with no path in them,
+    /// so the only way to find out which directory the check had looked in was to guess. This
+    /// puts the answer in the trace file the user is already sending back.
+    pub fn resolution_summary(&self) -> String {
+        match &self.resolved {
+            Ok(extractor) => {
+                let sidecar = extractor.sidecar();
+                format!(
+                    "engine={} tessdata={} has_eng={}",
+                    sidecar.executable().display(),
+                    sidecar.tessdata_directory().display(),
+                    sidecar.has_language("eng"),
+                )
+            }
+            Err(error) => format!("engine unresolved: {error}"),
+        }
+    }
+
     /// The engine, or the reason there is not one.
     pub fn extractor(&self) -> Result<&OcrExtractor, AppError> {
         match &self.resolved {
@@ -1010,11 +1038,38 @@ pub fn engine_for_app<R: tauri::Runtime>(app: &tauri::App<R>) -> OcrEngine {
     let (executables, support_directories, tessdata_directories) =
         candidates(install_dir, manifest_dir, exe_dir);
 
-    let executable = executables.into_iter().find(|path| path.is_file());
-    let support = support_directories.into_iter().find(|path| path.is_dir());
-    let tessdata = tessdata_directories.into_iter().find(|path| path.is_dir());
+    // D29: choose the executable, then derive support and tessdata from *its* directory. These
+    // used to be three independent `find()` calls over three parallel vectors, so the executable
+    // could come from one candidate root and the language data from another. That is not a
+    // hypothetical: on an installation whose resource root also happens to contain a `tessdata`
+    // directory with no `eng.traineddata` in it, `has_language("eng")` answers false while the
+    // real payload sits unused one directory across — and the user is told the build has no
+    // English, which is a statement about the installer.
+    let picked = executables
+        .iter()
+        .find(|path| path.is_file())
+        .and_then(|executable| {
+            let dir = executable.parent()?.to_path_buf();
+            let support = support_directories
+                .iter()
+                .find(|candidate| candidate.is_dir() && dir.starts_with(candidate))
+                .cloned()
+                .unwrap_or_else(|| dir.clone());
+            let tessdata = tessdata_directories
+                .iter()
+                .find(|candidate| candidate.is_dir() && dir.starts_with(candidate))
+                .cloned()
+                .unwrap_or_else(|| dir.join("tessdata"));
+            Some((executable.clone(), support, tessdata))
+        });
 
-    OcrEngine::new(Sidecar::resolve(executable, support, tessdata).map(OcrExtractor::new))
+    let resolution = match picked {
+        Some((executable, support, tessdata)) => {
+            Sidecar::resolve(Some(executable), Some(support), Some(tessdata)).map(OcrExtractor::new)
+        }
+        None => Sidecar::resolve(None, None, None).map(OcrExtractor::new),
+    };
+    OcrEngine::new(resolution)
 }
 
 #[cfg(test)]
@@ -1267,6 +1322,59 @@ mod tests {
         )
         .expect_err("a missing pack is an error");
         assert_eq!(failure.code(), "OCR_LANGUAGE_UNAVAILABLE", "{failure}");
+    }
+
+    /// D29: a decoy `tessdata` at the install root must not shadow the real one beside the exe.
+    ///
+    /// `engine_for_app` used to pick executable, support and tessdata with three independent
+    /// `find()` calls. An installation carrying an empty `tessdata/` at the resource root while
+    /// the real payload sat in `ocr/tessdata/` could therefore resolve the exe from one directory
+    /// and the language data from another — and `has_language("eng")` would answer false while
+    /// `eng.traineddata` was present a directory across. The user was then told the build had no
+    /// English pack, which is a claim about the installer, made on evidence about a stray folder.
+    #[test]
+    fn the_language_data_is_chosen_from_the_same_root_as_the_executable() {
+        let root = std::env::temp_dir().join(format!("ocr-d29-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let ocr = root.join("ocr");
+        let ocr_tess = ocr.join("tessdata");
+        std::fs::create_dir_all(&ocr_tess).unwrap();
+        std::fs::write(ocr.join("tesseract.exe"), b"stub").unwrap();
+        std::fs::write(ocr_tess.join("eng.traineddata"), b"stub").unwrap();
+        // The decoy: a tessdata directory at the root, with no English pack in it.
+        let decoy = root.join("tessdata");
+        std::fs::create_dir_all(&decoy).unwrap();
+
+        let (executables, support, tessdata) = candidates(Some(root.clone()), None, None);
+        let picked = executables
+            .iter()
+            .find(|p| p.is_file())
+            .and_then(|exe| {
+                let dir = exe.parent()?.to_path_buf();
+                let support = support
+                    .iter()
+                    .find(|c| c.is_dir() && dir.starts_with(c))
+                    .cloned()
+                    .unwrap_or_else(|| dir.clone());
+                let tess = tessdata
+                    .iter()
+                    .find(|c| c.is_dir() && dir.starts_with(c))
+                    .cloned()
+                    .unwrap_or_else(|| dir.join("tessdata"));
+                Some((exe.clone(), support, tess))
+            })
+            .expect("the packaged layout resolves");
+
+        let sidecar = Sidecar::resolve(Some(picked.0), Some(picked.1), Some(picked.2))
+            .expect("the packaged layout is complete");
+        assert!(
+            sidecar.has_language("eng"),
+            "the English pack is beside the executable; the empty root-level tessdata/ must not \
+             be chosen instead. Resolved tessdata: {}",
+            sidecar.tessdata_directory().display()
+        );
+
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

@@ -52,6 +52,11 @@ pub struct IndexTrace {
     pub pages_skipped: u32,
     /// The reason carried by the status when a page was skipped or nothing was recognised.
     pub reason: Option<String>,
+    /// What the recognition engine resolved to, when this run could have used it.
+    ///
+    /// D29: the failing builds said "no OCR language pack is bundled for `eng`" and named no
+    /// path, so locating the directory the check had looked in required guessing — twice.
+    pub engine: Option<String>,
 }
 
 impl IndexTrace {
@@ -78,6 +83,9 @@ impl IndexTrace {
         );
         if let Some(reason) = &self.reason {
             let _ = write!(out, " reason=\"{}\"", sanitise(reason));
+        }
+        if let Some(engine) = &self.engine {
+            let _ = write!(out, " engine=\"{}\"", sanitise(engine));
         }
         out
     }
@@ -360,6 +368,7 @@ mod tests {
 
     fn sample() -> IndexTrace {
         IndexTrace {
+            engine: None,
             indexable: true,
             file_exists: true,
             needs_indexing: true,

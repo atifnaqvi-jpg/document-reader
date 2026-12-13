@@ -326,6 +326,9 @@ fn run_index(
     // silent case is precisely the one where nothing ran.
     let mut trace = crate::index::trace::IndexTrace {
         file_exists: Path::new(path).is_file(),
+        // D29: recorded on every line, because "no language pack is bundled" named no path and
+        // twice sent the investigation to the wrong directory.
+        engine: Some(ocr.resolution_summary()),
         ..Default::default()
     };
 
@@ -370,6 +373,7 @@ fn run_index(
         needs_indexing: trace.needs_indexing,
         needs_reason: trace.needs_reason.clone(),
         began: trace.began,
+        engine: trace.engine.clone(),
         ..Default::default()
     };
     match crate::index::app::document_status(db, doc_id) {
