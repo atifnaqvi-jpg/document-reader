@@ -2504,3 +2504,46 @@ the library or not -- and then both pins consulted.
   - Next startable: **S2.2** (pinned vs one-shot, Q4) builds directly on the rail's active-tool
     model, or **S2.3** (panel configures, rail changes mode) removes the palette the rail now
     duplicates. S2.2 is the smaller, self-contained next step.
+
+## Iteration 35 — P3.6 S2.2 (pinned vs one-shot tools) — green
+
+- Task: P3.6 S2.2 — adopt pinned vs one-shot tools (design Q4): a pinned tool stays active for
+  repeated placements, an unpinned tool fires once and reverts to Select.
+- Test: `src/components/ToolRail.pinned.test.tsx` (red before: **yes** — there was no pin control
+  and no revert at all; every case failed looking for `button name="Keep tool active"`, and the
+  behaviour under test did not exist). Four cases on a mounted `EditorProvider` + real
+  `AnnotationOverlay` + `ToolRail` and the fake IPC boundary.
+- Files: `src/state/EditorProvider.tsx` (`toolPinned` state default true, `setToolPinned`,
+  `consumeTool`, `create` now `Promise<boolean>`), `src/components/AnnotationOverlay.tsx`
+  (`consumeTool()` after each successful write path), `src/components/ToolRail.tsx` (one pin
+  toggle), `src/components/ToolRail.pinned.test.tsx` (new).
+- Gate: cargo test **1216 passed / 127 ignored**, AND `--include-ignored` **1343 passed / 0
+  ignored** (both measured on this host with the fetched PDFium and `OCR_EXE=tesseract`), clippy
+  clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **367 passed** (32 files).
+  No Rust test was added, so both Rust pins and the six count carriers are unchanged; 363 -> 367
+  is the vitest total (+4 tests, +1 file).
+- Commit: `feat(p3.6): pinned vs one-shot tools (S2.2)`.
+- Learned:
+  - **The revert must be tied to a written row, not to a gesture.** The zero-size drag (a stray
+    tap the overlay refuses) writes nothing, so it must not consume a one-shot tool. `create()`
+    therefore returns `boolean` and the overlay consumes only on `true`. This is also why
+    `consumeTool` is separate from `create`: Fill & Sign and direct test writes call `create`
+    too, and none of them should consume a tool the user chose on the rail.
+  - **A mutation exposed a real coverage hole and it was closed, not argued around.** The mutant
+    "overlay consumes *before* the write succeeds" SURVIVED the first three tests, because the
+    zero-size case returns before `create` is reached. Only a **failing** write distinguishes
+    "consume on a drag" from "consume on a mark", so the fourth case injects a throwing
+    `add_annotation` and asserts the tool survives. Re-run: now CAUGHT. This is the "fixture that
+    cannot distinguish correct from broken" shape from AGENTS.md, caught by mutation rather than
+    shipped.
+  - **The pin is one rail-level flag, not per-kind.** Q4 states the behaviour, not a per-tool
+    setting; a per-kind map would be a spec the ruling does not ask for and a second source of
+    truth to keep total. Pinned is the default so no existing user's workflow changes — the
+    palette already kept the tool active until re-clicked.
+  - **`setToolPinned` in a `useState` updater cannot read the just-set value.** The first
+    `consumeTool` draft read `toolPinned` inside `setToolPinned((pinned) => …)`; that reads the
+    pending value, not a stale one but also not the value the click will commit in the same pass.
+    Reading `toolPinned` from state directly (`if (!toolPinned) setActiveTool(null)`, dep
+    `[toolPinned]`) is the honest form and is what the toggle test exercises.
+  - Next startable: **S2.3** (panel configures, rail changes the mode) removes the flat palette
+    the rail now duplicates, and builds on the same mode model S2.1/S2.2 established.

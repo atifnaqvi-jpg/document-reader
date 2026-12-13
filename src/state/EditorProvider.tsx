@@ -91,6 +91,21 @@ interface EditorContextValue {
   allAnnotations: Annotation[];
   selectedId: string | null;
   activeTool: AnnotationKind | null;
+  /**
+   * Whether the active tool stays in force after a placement (P3.6 S2.2, design Q4).
+   *
+   * A pinned tool fires repeatedly -- highlighting a paragraph in several places -- while an
+   * unpinned one is a single use that reverts to Select. The default is pinned: that is the
+   * behaviour the palette always had, so adoption costs no existing user a changed workflow.
+   */
+  toolPinned: boolean;
+  setToolPinned: (pinned: boolean) => void;
+  /**
+   * Called once a placement has actually written a row. Clears the active tool when it is not
+   * pinned. Separate from `setActiveTool` so a caller that did **not** write cannot consume it:
+   * a refused zero-size drag must leave a one-shot tool in force.
+   */
+  consumeTool: () => void;
   style: ToolStyle;
   error: AppError | null;
   canUndo: boolean;
@@ -98,13 +113,18 @@ interface EditorContextValue {
   setActiveTool: (tool: AnnotationKind | null) => void;
   setStyle: (style: ToolStyle) => void;
   setSelectedId: (id: string | null) => void;
-  /** Replaces the whole tool style; persisted per tool (D10). */
+  /**
+   * Writes a new annotation and records it for undo.
+   *
+   * Resolves to whether a row was written: a refused or failed write must not be read as a
+   * placement, because the overlay consumes a one-shot tool only when this returns true.
+   */
   create: (
     page: number,
     kind: AnnotationKind,
     data: AnnotationData,
     text: string | null,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /** Deletes one annotation, recording it for undo. */
   remove: (annotation: Annotation) => Promise<void>;
   /** Replaces one annotation's text, recording it for undo. */
@@ -310,6 +330,9 @@ export function EditorProvider({
 }) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [activeTool, setActiveTool] = useState<AnnotationKind | null>(null);
+  // P3.6 S2.2 (Q4): a tool is pinned by default -- the behaviour the palette already had. An
+  // unpinned tool is consumed by the first placement that actually writes a row.
+  const [toolPinned, setToolPinned] = useState(true);
   const [style, setStyleState] = useState<ToolStyle>(DEFAULT_STYLES.highlight);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -562,8 +585,8 @@ export function EditorProvider({
       kind: AnnotationKind,
       data: AnnotationData,
       text: string | null,
-    ) => {
-      if (!documentId) return;
+    ): Promise<boolean> => {
+      if (!documentId) return false;
       try {
         const created = await addAnnotation(
           documentId,
@@ -597,8 +620,10 @@ export function EditorProvider({
             await refresh();
           },
         });
+        return true;
       } catch (e) {
         setError(e as AppError);
+        return false;
       }
     },
     [documentId, docKey, refresh, push],
@@ -883,6 +908,18 @@ export function EditorProvider({
   const clearError = useCallback(() => setError(null), []);
 
   /**
+   * Clears the active tool once a placement has written a row, unless it is pinned.
+   *
+   * Deliberately separate from `create`: `create` is also used by Fill & Sign and by tests that
+   * write rows without a gesture, and none of those should consume a one-shot tool the user
+   * chose on the rail. Only the overlay, after its own gesture, calls this -- and only on the
+   * path where a row was actually written.
+   */
+  const consumeTool = useCallback(() => {
+    if (!toolPinned) setActiveTool(null);
+  }, [toolPinned]);
+
+  /**
    * Picking a run replaces any pending refusal (P2.4 T3/Q2): the previous gate message
    * referred to a different run, and showing it against the new selection would name the
    * wrong reason.
@@ -922,6 +959,9 @@ export function EditorProvider({
       allAnnotations: annotations,
       selectedId,
       activeTool,
+      toolPinned,
+      setToolPinned,
+      consumeTool,
       style,
       error,
       canUndo,
@@ -969,6 +1009,8 @@ export function EditorProvider({
       page,
       selectedId,
       activeTool,
+      toolPinned,
+      consumeTool,
       style,
       error,
       canUndo,

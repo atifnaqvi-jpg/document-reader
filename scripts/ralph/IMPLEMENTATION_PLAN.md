@@ -1474,11 +1474,29 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       0` -> `1` (CAUGHT). Each restored and re-run green; `cmp`/`diff` confirmed each landed.
       Counts: +2 Rust in both shapes (the two `app_css_chrome.rs` guards), +4 vitest.
 
-- [ ] **S2.2** **Pinned vs one-shot** (Q4). A pinned tool stays active for repeated use; an
+- [x] **S2.2** **Pinned vs one-shot** (Q4). A pinned tool stays active for repeated use; an
       unpinned tool fires once and reverts.
       Acceptance: with a tool unpinned, placing one annotation reverts to select; pinned, two
       consecutive placements both use it.
       **Mutation:** ignore the pinned flag → the test dies.
+      **Landed 2026-12-13.** `EditorProvider` gains `toolPinned` (default `true` — the behaviour
+      the palette always had) and `consumeTool()`, which clears `activeTool` only when unpinned.
+      `create()` now resolves to `boolean` so a refused/failed write is not read as a placement.
+      `AnnotationOverlay` calls `consumeTool()` after every write path (ink, line/arrow, sweep,
+      free text, callout, note) **only when `create` returned true**. `ToolRail` carries one pin
+      toggle (`aria-label="Keep tool active"`, `aria-pressed`) appended after Redact — one flag for
+      the rail, not per-kind, because Q4 asks for the behaviour rather than a per-tool setting.
+      Tests: `src/components/ToolRail.pinned.test.tsx`, four cases — unpinned reverts after one
+      placement and a second drag writes nothing; pinned writes two rows of the same kind; a
+      zero-size drag (nothing written) does not consume the tool; a **failed** write does not
+      consume it either (the case that separates "consume on a drag" from "consume on a mark").
+      **Mutations, five, each a red/green pair in the file the guard reads:** `consumeTool` never
+      reverts (2 fail), always reverts ignoring the flag (1 fail), overlay consumes before the
+      write succeeds (1 fail — only after the failed-write case was added; the zero-size case
+      alone SURVIVED this mutant because it returns before `create`, a coverage hole the mutation
+      exposed and the fourth test closed), `create` returns `true` on failure (1 fail), and the
+      pin button cannot unpin (2 fail). Each restored and re-run green. No Rust test changed, so
+      both Rust pins and the six count carriers are unchanged.
 
 - [ ] **S2.3** **The left panel configures; the rail changes the mode** (design §1). The panel
       must not be the mechanism by which a mode is chosen.

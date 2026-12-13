@@ -86,7 +86,7 @@ export function AnnotationOverlay({
   metrics: PageMetrics | null;
   annotations: Annotation[];
 }) {
-  const { activeTool, style, create, selectedId, setSelectedId } = useEditor();
+  const { activeTool, style, create, selectedId, setSelectedId, consumeTool } = useEditor();
   const [draft, setDraft] = useState<UiRect | null>(null);
   const [inkPoints, setInkPoints] = useState<{ x: number; y: number }[]>([]);
   // A note is the one tool whose value is its text, so it is captured before the row is
@@ -175,7 +175,7 @@ export function AnnotationOverlay({
           points.map((p) => pointToPdf(p.x, p.y, metrics.scale, metrics.pageHeightPoints)),
         ];
         const data: InkData = { v: 1, strokes, color: style.color };
-        await create(metrics.pageNumber, "ink", data, null);
+        if (await create(metrics.pageNumber, "ink", data, null)) consumeTool();
         return;
       }
 
@@ -190,7 +190,7 @@ export function AnnotationOverlay({
         const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
         if (length < MIN_LINE_POINTS) return;
         const lineData: LineData = { v: 1, from, to, color: style.color };
-        await create(metrics.pageNumber, activeTool, lineData, null);
+        if (await create(metrics.pageNumber, activeTool, lineData, null)) consumeTool();
         return;
       }
 
@@ -220,9 +220,9 @@ export function AnnotationOverlay({
               opacity: style.opacity,
             };
 
-      await create(metrics.pageNumber, activeTool, data, null);
+      if (await create(metrics.pageNumber, activeTool, data, null)) consumeTool();
     },
-    [activeTool, metrics, localPoint, inkPoints, create, style],
+    [activeTool, metrics, localPoint, inkPoints, create, style, consumeTool],
   );
 
   /** Writes the free-text row once its text is known. */
@@ -247,8 +247,8 @@ export function AnnotationOverlay({
 
     const pdf = pageRectToPdf(rect, metrics);
     const data: FreeTextData = { v: 1, rect: pdf, color: style.color };
-    await create(metrics.pageNumber, kind, data, text);
-  }, [freeTextPrompt, freeText, metrics, create, style.color]);
+    if (await create(metrics.pageNumber, kind, data, text)) consumeTool();
+  }, [freeTextPrompt, freeText, metrics, create, style.color, consumeTool]);
 
   /** Writes a callout once its leader target has been placed. */
   const commitCallout = useCallback(
@@ -264,9 +264,9 @@ export function AnnotationOverlay({
         color: style.color,
         callout: [x, y],
       };
-      await create(metrics.pageNumber, "callout", data, calloutText.current);
+      if (await create(metrics.pageNumber, "callout", data, calloutText.current)) consumeTool();
     },
-    [awaitingTarget, metrics, create, style.color],
+    [awaitingTarget, metrics, create, style.color, consumeTool],
   );
 
   /** Commits a note once its text is known, then clears the prompt. */
@@ -285,8 +285,8 @@ export function AnnotationOverlay({
     const data: NoteData = { v: 1, point: [x, y], color: style.color };
     setNotePrompt(null);
     setNoteText("");
-    await create(metrics.pageNumber, "note", data, text);
-  }, [notePrompt, noteText, metrics, create, style.color]);
+    if (await create(metrics.pageNumber, "note", data, text)) consumeTool();
+  }, [notePrompt, noteText, metrics, create, style.color, consumeTool]);
 
   // Escape abandons the draft note, matching the menu's Escape handling.
   useEffect(() => {

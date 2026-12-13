@@ -76,7 +76,8 @@ export const RAIL_MODES: RailMode[] = [
 ];
 
 export function ToolRail() {
-  const { activeTool, setActiveTool, redactMode, setRedactMode } = useEditor();
+  const { activeTool, setActiveTool, redactMode, setRedactMode, toolPinned, setToolPinned } =
+    useEditor();
   // Which mode's variant dropdown is open, if any. One at a time: two open menus would offer two
   // different "current" tools on the same page.
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -189,6 +190,21 @@ export function ToolRail() {
         }}
       >
         ▨
+      </button>
+
+      {/* P3.6 S2.2 (Q4): one flag for the whole rail, not per-kind -- the design asks for the
+          behaviour, not a per-tool setting, and a single control says what the next placement
+          will do. Pinned is the default, so a user who never presses it keeps the behaviour the
+          palette had; pressed means the tool stays for repeated use, unpressed means one shot. */}
+      <button
+        type="button"
+        className="tool-rail-icon tool-rail-pin"
+        aria-label="Keep tool active"
+        aria-pressed={toolPinned}
+        title={toolPinned ? "Tool stays active after each mark" : "Tool reverts to Select after one mark"}
+        onClick={() => setToolPinned(!toolPinned)}
+      >
+        ⌾
       </button>
     </nav>
   );
