@@ -1341,3 +1341,131 @@ follow without a new ruling).
 - [ ] Update `LOOP_LOG.md` with the iteration record.
 - [ ] Remove any probe/example file created for investigation.
 - [ ] `git status` must show only the intended files before committing.
+
+---
+
+## P3.6 — the UX shell, from the P3.6a design
+
+**Rulings:** all six sign-off questions in `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` §6 were
+**accepted by the operator on 2026-12-13**, verbatim: *"All recommendations accepted."* Those
+answers are binding on this section the same way §F rulings bind P2.7:
+
+- **Q1 accepted** — add a minimal Home surface (recent documents + a tool entry point; no
+  promotion, no cloud).
+- **Q2 accepted** — build the tab strip as part of this shell work; P3.6 fills it.
+- **Q2a accepted** — **a navigation surface and the panel it opened have independent
+  lifetimes.** Closing the surface that led to a tool must not dismiss the tool.
+- **Q3 accepted** — add "Recognize text" to the **selection menu**, while **keeping** automatic
+  indexing at import.
+- **Q4 accepted** — adopt **pinned vs one-shot** tools.
+- **Q5 accepted** — Compress keeps its **dialog** (the §5.1 disclosure obligation); panels are
+  for tools that configure repeatedly.
+- **Q6 accepted** — promise **nothing** from the `docs/P3-PLAN.md` §2 ledger.
+
+**Order matters and is deliberate.** The shell comes first because the design's central claim is
+that DocuPro's defect is structural: a panel-stack has no *place* for a tool, which is how
+`CompressDialog` and `OrganizePanel` shipped imported-by-nothing in 1.5.0. Building view modes on
+top of the old stack would rebuild them on the stack.
+
+**Definition of done for the whole section:** every feature in the All-tools catalogue is
+reachable in a **mounted** application, asserted by a test (design §10.7). Reachability is not
+"the component exists"; it is "a user can click it".
+
+---
+
+### S1 — the shell: tab strip with independent lifetimes
+
+- [ ] **S1.1** A tab strip with **one fixed tab** (Home, icon-only, no close control) and
+      **closable tabs** for `All tools` and for each open document.
+      Acceptance: opening two documents yields three closable-ish tabs plus the fixed Home;
+      closing `All tools` leaves it absent from the strip. A test mounts the real app, opens two
+      documents, asserts the tab count and that Home has no close affordance.
+      **Mutation:** give Home a close control → the test dies.
+
+- [ ] **S1.2** **The independent-lifetime rule (Q2a).** Closing the `All tools` tab must leave
+      the document's tool panel mounted.
+      Acceptance: with the All-tools panel open beside a document, close the `All tools` tab;
+      the panel is still present and still functional. Test asserts the panel survives.
+      **Mutation:** couple panel dismissal to tab closure → the test dies. This is the ruling;
+      the test is what makes it a rule rather than a sentence.
+
+- [ ] **S1.3** Active vs inactive tab styling, and a **favourite toggle inside the document
+      tab** (design §2, measured in shot 08).
+
+- [ ] **S1.4** A minimal **Home** surface (Q1): recent documents and a tool entry point. No
+      promotion, no cloud, no sign-in affordances. An honest empty state: *"No documents yet.
+      Open a PDF to begin."*
+
+### S2 — the three-level tool container
+
+- [ ] **S2.1** An **icon rail** where each icon is a **mode**, and a **variant dropdown** per
+      icon (design §4.1). Start with the tools we ship, not a speculative set.
+      Acceptance: the comment icon offers its variants with a tick on the current one; selecting
+      a variant changes what a click on the page does. Test asserts the dropdown exists, that the
+      tick follows selection, and that the page-mode actually switched (by asserting the mode
+      state, not by reading source text).
+
+- [ ] **S2.2** **Pinned vs one-shot** (Q4). A pinned tool stays active for repeated use; an
+      unpinned tool fires once and reverts.
+      Acceptance: with a tool unpinned, placing one annotation reverts to select; pinned, two
+      consecutive placements both use it.
+      **Mutation:** ignore the pinned flag → the test dies.
+
+- [ ] **S2.3** **The left panel configures; the rail changes the mode** (design §1). The panel
+      must not be the mechanism by which a mode is chosen.
+      Acceptance: switching mode via the rail updates the panel's contents; the panel contains
+      no mode-switching control.
+
+### S3 — three page behaviours
+
+- [ ] **S3.1** **Pane resizes** the page (design §2): an open pane narrows the page column and
+      the page re-flows. The page is never covered.
+- [ ] **S3.2** **Floating menu / toast overlays** the page, leaving layout untouched.
+- [ ] **S3.3** **Banner sits above** in the page column, shrinking the page area.
+
+### S4 — the catalogue and reachability
+
+- [ ] **S4.1** An **All tools catalogue**, flat grid, **no gating badges** (design §3 — nothing
+      is withheld in DocuPro). Search field above it.
+      Acceptance: every shipped feature of design §9.1 appears in the catalogue.
+
+- [ ] **S4.2** **The reachability guard (design §10.7, and the P3.4 defect class).** A test that
+      mounts the real application and asserts **every catalogue entry can be clicked and produces
+      its surface**. A source-text assertion does not satisfy this: 1.5.0's
+      `command_callers.rs` proved an invoke name exists while `CompressDialog` was imported by
+      nothing.
+      **Mutation:** remove any one mount → the guard must name the feature that became
+      unreachable, not just fail.
+
+### S5 — contextual entries
+
+- [ ] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
+      Acceptance: selecting text on an image-only page offers the action; invoking it runs
+      recognition for the document; selecting text on a born-digital page does not offer it.
+      **Mutation:** offer it unconditionally → the second assertion dies.
+
+- [ ] **S5.2** The selection menu **anchors to the selection**, not the pointer (design §4.3),
+      with icon actions in row 1 and labelled actions in row 2.
+
+### S6 — comments: two entry points, one list
+
+- [ ] **S6.1** A compose box at the top of the Comments pane for a **document-level** comment,
+      alongside the existing page-anchored popup. Both land in the same list.
+      Acceptance: a pane-composed comment and a page-anchored comment both appear in the list,
+      and the pane-composed one carries no page anchor.
+      **Mutation:** drop the anchorless case → the test dies.
+
+---
+
+## Loop notes for this section
+
+- **The design is the contract.** `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` records each decision
+  with the screenshot behind it. A task that contradicts it is a task to stop on and ask, not to
+  reinterpret.
+- **Do not adopt Acrobat's Fill & Sign copy.** Design §5.1: its *"read-only certified copy with
+  an audit trail"* blurs visual with cryptographic signing, which P3.3a Q2 forbids. The label
+  stays *"Visual signature — no cryptographic signature weight."*
+- **Counts are pins.** Adding a test moves them in every place they are stated; the existing
+  rule applies unchanged.
+- **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to
+  install.

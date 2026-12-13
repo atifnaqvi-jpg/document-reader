@@ -14,6 +14,25 @@ previous iterations**; everything you need is in the files named below. Read the
 4. `docs/P2.7-TEXT-EDITING-PARITY-PLAN.md` — scope and sequencing.
 5. The design doc for the phase you are touching (e.g. `docs/P2.7.1-mcid-DESIGN.md`).
 
+**Two programmes live in the plan.** `H0`/`P2.7.*` are the text-editing parity programme.
+`P3.6` is the UX shell, and its tasks are the `S`-prefixed ones at the end. **Work the
+P3.6 tasks.** The P2.7 rows that remain are `[~]` awaiting a user hand test, not work you can
+do. If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
+
+**For P3.6 the design doc is `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`** and its §6 rulings were
+accepted by the operator on 2026-12-13. Those answers are binding, not advisory. Two of them are
+easy to violate by accident:
+
+- **Q2a: a navigation surface and the panel it opened have independent lifetimes.** Closing the
+  `All tools` tab must NOT close the tool panel. S1.2 tests exactly this.
+- **Q3: keep automatic OCR indexing at import** AND add "Recognize text" to the selection menu.
+  It is an addition, not a replacement.
+
+**And one thing the design says to refuse:** Acrobat's Fill & Sign copy (*"create a read-only
+certified copy with an audit trail"*) blurs a visual signature with a cryptographic one, which
+`docs/P3.3a-fill-and-sign-DESIGN.md` Q2 forbids. Our label stays *"Visual signature — no
+cryptographic signature weight."* Do not copy their sentence.
+
 ## Do
 
 1. State, in one line, which task you are doing.
@@ -81,6 +100,9 @@ previous iterations**; everything you need is in the files named below. Read the
   user has confirmed the installer (ruling Q9). Gate-green-not-yet-confirmed is `[~]`.
 - Never bump to **1.0.0** — it is reserved for P2.8 (ruling Q7).
 - Never commit `target/`, `node_modules/`, or `artifacts/`.
+- Never satisfy a P3.6 reachability task (S4.2) with a source-text assertion. The P3.4 defect
+  was an invoke name that existed while its dialog was imported by nothing; the guard must mount
+  the application and click.
 
 ## Finish
 
