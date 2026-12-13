@@ -124,7 +124,11 @@ fn read(relative: &str) -> String {
 /// `tests/app_css_chrome.rs`'s `an_open_pane_resizes_the_page_rather_than_landing_below_it` and its
 /// parser test `the_rule_parser_finds_one_rule_among_many_and_ignores_comments`. Both read
 /// `App.css` as text, so neither is `#[ignore]`d and `1347 - 127 = 1220` is the plain count.
-pub const PLAIN_PASSED: usize = 1220;
+///
+/// 2026-12-13 (P3.6 S3.2): 1220 -> **1221**, +1 in both shapes, measured on this host. The one is
+/// `tests/app_css_chrome.rs`'s `the_page_notice_overlays_the_page_rather_than_sitting_in_its_layout`.
+/// It reads `App.css` as text, so it is not `#[ignore]`d and `1348 - 127 = 1221` holds.
+pub const PLAIN_PASSED: usize = 1221;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -179,7 +183,11 @@ pub const PLAIN_IGNORED: usize = 127;
 /// 2026-12-13 (P3.6 S2.1): 1341 -> **1343**, +2 in both shapes, measured here. The same two rail
 /// guards as [`PLAIN_PASSED`]: cross-platform text guards, so neither is `#[ignore]`d and
 /// `1343 - 127 = 1216` holds.
-pub const INCLUDED_PASSED: usize = 1347;
+///
+/// 2026-12-13 (P3.6 S3.2): 1347 -> **1348**, +1 in both shapes, measured here. The same notice
+/// guard as [`PLAIN_PASSED`]: a cross-platform text read, so it is not `#[ignore]`d and
+/// `1348 - 127 = 1221` holds.
+pub const INCLUDED_PASSED: usize = 1348;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -200,7 +208,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-13 (P3.6 S2.1): 1214 -> **1216**, the measured plain count; it is a floor, so it must
 /// equal the measured value rather than sit under it.
 /// 2026-12-13 (P3.6 S3.1): 1218 -> **1220**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1220;
+/// 2026-12-13 (P3.6 S3.2): 1220 -> **1221**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1221;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -279,7 +288,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1220;
 /// 2026-12-13 (P3.6 S3.1): 1324 -> **1326**, +2 for the same reason -- the two new `App.css` guards
 /// are cross-platform text reads. `1347 - 3 - 20 + 3 - 1 = 1326`. Still derived, not yet run on
 /// Windows; compare the first shipping-target run to 1326.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1326;
+///
+/// 2026-12-13 (P3.6 S3.2): 1326 -> **1327**, +1 for the same reason -- the notice guard is a
+/// cross-platform `App.css` text read. The accounted-for delta is unchanged: `1348 - 3 - 20 + 3 -
+/// 1 = 1327`. Still derived, not yet run on Windows; compare the first shipping-target run to 1327.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1327;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

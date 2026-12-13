@@ -1383,6 +1383,29 @@ button:disabled {
   color: #b3261e;
 }
 
+/* The page notice (P3.6 S3.2, design §2). It **overlays** the page: `position: absolute` takes
+   it out of flow, so the raster's size and the column's layout do not move whether or not a
+   notice is showing, and the sentence appears over the sheet rather than under it. This is the
+   third of the page area's three behaviours -- a pane resizes (S3.1), a notice overlays, a
+   banner sits above (S3.3) -- and the difference is exactly this declaration. */
+.page-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: 80%;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  color: var(--text);
+  font-size: 13px;
+  pointer-events: none;
+}
+
 /* D14: the row is a flex container so the remove control sits beside the title button rather
    than inside it. `min-width: 0` on the select button is what stops a long title from pushing
    the remove control out of the row. */

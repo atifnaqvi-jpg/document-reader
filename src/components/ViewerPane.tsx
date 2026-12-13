@@ -129,6 +129,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     // A refusal belongs to the document it was raised against, so it must not follow the user
     // to the next one.
     setFillError(null);
+    setSignNotice(null);
     // Unsaved edits belong to the document too: carrying them onto another document would write
     // one document's values into another's fields.
     setPendingFills([]);
@@ -488,16 +489,22 @@ export const ViewerPane = forwardRef<ViewerHandle, {
                 ) : null}
               </>
             )}
+            {/* The refusal notice (P3.6 S3.2, design §2). It **overlays** the page rather than
+                sitting below it: a sentence explaining a refused stroke must appear where the
+                stroke was, and a notice in the scrolling column landed under the raster and took
+                a line of layout whether or not anything had been refused. It is a descendant of
+                `.page-stage`, so it is anchored to the sheet (`position: absolute`; the CSS fact
+                is guarded in `tests/app_css_chrome.rs`). A refusal is not an error -- the document
+                is fine -- so it is a status, not an alert. */}
+            {signNotice ? (
+              <p className="page-toast" data-testid="page-toast" role="status">
+                {signNotice}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
         {rendering ? <p className="muted">Rendering page…</p> : null}
-
-        {signNotice ? (
-          <p className="form-notice" role="status">
-            {signNotice}
-          </p>
-        ) : null}
 
         {fillError ? (
           <p className="form-error" role="alert">

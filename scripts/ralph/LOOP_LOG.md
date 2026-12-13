@@ -2653,3 +2653,53 @@ the library or not -- and then both pins consulted.
     line number after an edit to the same file is the trap; `git diff --stat` showed a change, but
     not the one intended -- read the diff, not just its presence.
   - Next startable: **S3.2** (a floating menu/toast overlays the page, leaving layout untouched).
+
+## Iteration 38 — P3.6 S3.2 (a notice overlays the page) — green
+- Task: The page's floating notice **overlays** the page and leaves its layout untouched
+  (design §2), the second of the page area's three behaviours after S3.1's "a pane resizes".
+- Test: `src/App.page-toast.test.tsx` (3 cases) + `the_page_notice_overlays_the_page_rather_than_
+  sitting_in_its_layout` in `src-tauri/tests/app_css_chrome.rs`. Red before: yes — all three
+  mounted cases failed on `getByTestId("page-toast")` (no such element existed), and the CSS
+  guard failed because `.page-toast` had no rule.
+- Files: `src/components/ViewerPane.tsx` (the Fill & Sign refusal `<p class="form-notice">` below
+  the raster became `.page-toast` *inside* `.page-stage`; `setSignNotice(null)` added to the
+  per-document reset), `src/App.css` (new `.page-toast` rule), `src/App.page-toast.test.tsx`
+  (new), `src-tauri/tests/app_css_chrome.rs` (the CSS guard), and the six count carriers
+  (`test_count_pins.rs`, `gate.sh`, `ci.yml` Linux+Windows, `release-windows.yml`, `ci_workflow.rs`).
+  The `Menu` panel was **already** an absolute overlay (`.menu-panel { position: absolute }`), so
+  no new menu surface was invented — this step fixed the toast, which really was below the page.
+- Gate: cargo test **1221 passed / 127 ignored**, AND `--include-ignored` **1348 passed / 0
+  ignored** (both measured on this host, PDFium fetched, `OCR_EXE=tesseract`), clippy clean
+  (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **376 passed** (35 files; +3 from
+  the new test, 373 -> 376). One Rust test added (both shapes), so the Rust pins moved
+  **1220->1221**, **1347->1348**, Windows derived **1326->1327**; measured, not incremented:
+  `1221 + 127 = 1348`, and `1348 - 3 - 20 + 3 - 1 = 1327`.
+- Commit: `feat(p3.6): a page notice overlays the page (S3.2)`.
+- Learned:
+  - **Two halves for one CSS fact, the S3.1 pattern again.** jsdom cannot lay out, so "the notice
+    leaves layout untouched" is proved twice: the mounted test proves it is a **descendant of
+    `.page-stage`** (not a sibling in the scrolling column, which was the defect — the refusal
+    sentence landed *under* a zoomed raster and took a line of layout whether or not anything was
+    refused), and the Rust guard proves `position: absolute` + `pointer-events: none` in `App.css`.
+    A mounted-only test would pass with `position: static`; a CSS-only guard would pass with no
+    notice in the DOM. Neither alone is coverage.
+  - **The overlay must pass the pointer through.** `pointer-events: none` is not cosmetic here:
+    an absolutely positioned notice covers the region it describes, and with default pointer
+    events it would *block* the very page under it — "leaves layout untouched" for a click as well
+    as a pixel. The guard names it separately because it is the easy half to omit.
+  - **A refusal is a status, not an alert.** It is a rule the user hit (e.g. a refused empty typed
+    signature), not an application error, so `role="status"`. The role mutant (`status` -> `alert`)
+    was caught; the existing `role="alert"` surfaces (`fillError`, the ErrorBoundary panel) stay
+    alerts.
+  - **Mutations, all caught, all in the file the guard reads.** `.page-toast` `position: absolute`
+    removed -> Rust guard CAUGHT; `pointer-events: none` removed -> CAUGHT; toast moved to a
+    sibling after `.page-stage` -> mounted case 1 died; `role="alert"` -> case 2 died;
+    `setSignNotice(null)` removed from the document reset -> case 3 died. Both pin floors
+    (`1221`, `1327`) mutated *in `ci.yml`* -> CAUGHT by `ci_workflow` / `test_count_pins`;
+    restored green. No mutation edited only the guard.
+  - **`App.page-toast.test.tsx` uses a real `MouseEvent` named `pointerdown`.** jsdom has no
+    `PointerEvent`; `fireEvent(el, new MouseEvent("pointerdown", {clientX,…}))` is what a
+    browser's pointer event is plus the fields the Fill & Sign surface reads, so the press lands
+    on a real code path rather than a mocked handler.
+  - Next startable: **S3.3** (a banner sits above the page column and shrinks the page area — the
+    third behaviour, and the one that is *in flow* by design, the contrast to this overlay).

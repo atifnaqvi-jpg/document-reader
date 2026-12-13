@@ -1532,7 +1532,15 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       page column (2 dies), close button a no-op (1 dies). Two Rust tests added, so the six count
       carriers moved 1220/1347/1326, measured.
 
-- [ ] **S3.2** **Floating menu / toast overlays** the page, leaving layout untouched.
+- [x] **S3.2** **Floating menu / toast overlays** the page, leaving layout untouched.
+      The Fill & Sign refusal notice (previously a `<p class="form-notice">` below the raster) is
+      now `.page-toast`, a `position: absolute` descendant of `.page-stage` with `pointer-events:
+      none`, so it floats over the sheet and neither moves the raster nor adds a line to the column.
+      Guarded in `src/App.page-toast.test.tsx` (mounted: containment + role + per-document clear)
+      and `src-tauri/tests/app_css_chrome.rs` (`position: absolute` + `pointer-events: none`).
+      Carriers moved 1221/1348/1327, measured. **Note:** the task wording names a "floating menu"
+      as well; the menu is already an absolute overlay and was not touched — this task delivered the
+      *toast* half against a real defect, not a new menu surface.
 - [ ] **S3.3** **Banner sits above** in the page column, shrinking the page area.
 
 ### S4 — the catalogue and reachability

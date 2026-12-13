@@ -741,3 +741,46 @@ fn the_rule_parser_finds_one_rule_among_many_and_ignores_comments() {
         "a selector inside a block comment is not a rule"
     );
 }
+
+/// The page notice **overlays** the page (P3.6 S3.2, design §2).
+///
+/// Design §2 keeps the page area's three behaviours apart: a pane **resizes** the page (S3.1), a
+/// floating surface **overlays** it, and a banner sits **above** it (S3.3). S3.1 proved its half in
+/// `an_open_pane_resizes_the_page_rather_than_landing_below_it`; this is the overlaying half.
+///
+/// A mounted test (`src/App.page-toast.test.tsx`) proves the notice is a descendant of the page
+/// stage rather than a sibling of it in the scrolling column. What jsdom cannot see is the
+/// *mechanism* that makes "descendant" mean "overlays": `position: absolute` takes the box out of
+/// flow, so it neither moves the raster nor adds a line to the column. Every other value --
+/// `static`, `relative`, `sticky` -- leaves the notice in flow, where it either lands below the
+/// page (the defect this step removes) or shifts it. So the guard names the one declaration whose
+/// absence is the defect.
+///
+/// Mutation pair (each in `App.css`, the file this reads): `.page-toast` `position: absolute`
+/// removed (CAUGHT -- "leaves layout untouched" stops holding), and the rule deleted entirely
+/// (CAUGHT -- the selector no longer exists, so `declarations_of_rule` panics).
+#[test]
+fn the_page_notice_overlays_the_page_rather_than_sitting_in_its_layout() {
+    let css = app_css();
+
+    // A rule at all: `declarations_of_rule` panics if `.page-toast` has none, which is the
+    // "notice exists in the tree but has no styles" shape -- it would flow below the page.
+    let toast = declarations_of_rule(&css, ".page-toast");
+    assert_eq!(
+        declaration(&toast, "position"),
+        Some("absolute"),
+        "the page notice must be `position: absolute` so it overlays the page and leaves the \
+         page's layout untouched; any in-flow value puts it back below the raster, which is the \
+         defect S3.2 removes. Declarations: {toast:?}"
+    );
+
+    // And it must not take clicks meant for the page beneath it: a notice is read, not operated,
+    // so a passive surface is the honest default. Without this an overlaying box would swallow a
+    // press in the region it covers -- the opposite of "leaves layout untouched" for a pointer.
+    assert_eq!(
+        declaration(&toast, "pointer-events"),
+        Some("none"),
+        "an overlaying notice must pass the pointer through; otherwise it blocks the page it is \
+         describing. Declarations: {toast:?}"
+    );
+}
