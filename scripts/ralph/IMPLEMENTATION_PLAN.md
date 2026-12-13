@@ -1393,12 +1393,24 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       `closeAllToolsTab` a no-op makes `removes the All tools tab…` fail (CAUGHT). The Home
       *surface* (S1.4) is deliberately not claimed here --- the strip renders a labelled stub.
 
-- [ ] **S1.2** **The independent-lifetime rule (Q2a).** Closing the `All tools` tab must leave
+- [x] **S1.2** **The independent-lifetime rule (Q2a).** Closing the `All tools` tab must leave
       the document's tool panel mounted.
       Acceptance: with the All-tools panel open beside a document, close the `All tools` tab;
       the panel is still present and still functional. Test asserts the panel survives.
       **Mutation:** couple panel dismissal to tab closure → the test dies. This is the ruling;
       the test is what makes it a rule rather than a sentence.
+      **Landed 2026-12-13.** `AllToolsPanel.tsx` (a sibling of `.content`, not a child of the tab)
+      and `App.tsx` state: `toolsPanelOpen` is its own boolean, written only by the tab's
+      `openToolsPanel` and the panel's own close control — **never** by `closeAllToolsTab`. The
+      `All tools` tab is no longer an `ActiveTab` destination; selecting it opens the panel, and
+      its selected state is `toolsPanelOpen`. Tests: `src/App.tools-panel.test.tsx`, three cases
+      on the mounted app — the panel opens beside the document (not instead of it); it survives
+      `Close All tools tab`; and closing the panel itself leaves the tab and document in place
+      (independence runs both ways). **Mutations, both in `App.tsx` (the file the test reads),
+      both a red/green pair:** `closeAllToolsTab` also calling `setToolsPanelOpen(false)` fails
+      `keeps the panel when the All tools tab is closed` (CAUGHT); the panel's `onClose` also
+      calling `setAllToolsOpen(false)` fails `closes the panel without closing the tab…` (CAUGHT).
+      The catalogue itself is still S4.1 — the panel renders the honest empty `AllToolsSurface`.
 
 - [ ] **S1.3** Active vs inactive tab styling, and a **favourite toggle inside the document
       tab** (design §2, measured in shot 08).

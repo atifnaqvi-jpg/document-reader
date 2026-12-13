@@ -302,7 +302,8 @@ button:disabled {
 /* Fullscreen reading mode (P1.9 D1, D8). The toolbar deliberately stays: it holds the
    Menu and the exit control, so a mouse user is never stranded in fullscreen. */
 .workspace.chrome-hidden .sidebar,
-.workspace.chrome-hidden .search-sidebar {
+.workspace.chrome-hidden .search-sidebar,
+.workspace.chrome-hidden .tools-panel {
   display: none;
 }
 
@@ -1468,4 +1469,32 @@ button:disabled {
 .all-tools-surface h1 {
   margin-top: 0;
   font-size: 18px;
+}
+
+/* The tool panel the `All tools` tab opens (P3.6 S1.2). A fixed column like the other side
+   panes -- it resizes the page rather than covering it (design §2) -- with its close control in
+   the top-right corner. It is a sibling of `.content`, so its lifetime is its own. */
+.tools-panel {
+  position: relative;
+  width: 280px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+
+.tools-panel-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0 6px;
+  line-height: 1.4;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tools-panel-close:hover {
+  color: var(--text);
 }

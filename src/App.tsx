@@ -13,7 +13,7 @@ import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
 import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
-import { AllToolsSurface } from "./components/AllToolsSurface";
+import { AllToolsPanel } from "./components/AllToolsPanel";
 import { TabStrip } from "./components/TabStrip";
 import type { ActiveTab } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
@@ -41,9 +41,13 @@ function Workspace() {
   // is keyed by id. `selected` remains the viewer's source of truth; `active` merely decides
   // which body is on screen.
   const [active, setActive] = useState<ActiveTab>({ kind: "home" });
-  // The catalogue tab is closable and its closure is independent of `active`: closing it while a
-  // document is open must not change what is shown (Q2a extends to the tab/panel pair).
+  // The catalogue tab is closable and its closure is independent of `active` (Q2a). The panel it
+  // opens is a *separate* object with its own lifetime (`toolsPanelOpen`): closing this tab must
+  // not dismiss the panel, which is exactly what S1.2 pins.
   const [allToolsOpen, setAllToolsOpen] = useState(true);
+  // Whether the tool panel is showing. Opening it is what selecting the `All tools` tab does; it
+  // outlives that tab's closure, and its own close control is the only thing that hides it.
+  const [toolsPanelOpen, setToolsPanelOpen] = useState(false);
   // Bumped after a successful sign so the badge re-reads the file it describes.
   const [signedTick, setSignedTick] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
@@ -129,8 +133,13 @@ function Workspace() {
 
   const closeAllToolsTab = useCallback(() => {
     setAllToolsOpen(false);
-    // If the catalogue was on screen, the strip must not be left showing a tab that is gone.
-    setActive((current) => (current.kind === "all-tools" ? { kind: "home" } : current));
+    // Q2a: closing the navigation surface does **not** close the panel it opened. Deliberately
+    // no `setToolsPanelOpen(false)` here -- coupling them is the defect S1.2 guards against.
+  }, []);
+
+  /** Selecting the `All tools` tab opens its panel. The tab is a navigation surface, not a page. */
+  const openToolsPanel = useCallback(() => {
+    setToolsPanelOpen(true);
   }, []);
 
   /**
@@ -306,9 +315,10 @@ function Workspace() {
       <TabStrip
         active={active}
         allToolsOpen={allToolsOpen}
+        toolsPanelOpen={toolsPanelOpen}
         documents={openDocuments}
         onSelectHome={() => setActive({ kind: "home" })}
-        onSelectAllTools={() => setActive({ kind: "all-tools" })}
+        onSelectAllTools={openToolsPanel}
         onSelectDocument={(entry) => {
           setJump(null);
           setSelected(entry);
@@ -329,6 +339,13 @@ function Workspace() {
         <aside className="search-sidebar">
           <SearchPane entries={entries} onOpenHit={handleOpenHit} docId={selected?.id ?? null} />
         </aside>
+        {/* The tool panel the `All tools` tab opens (P3.6 S1.2). It is a sibling of the content,
+            not a child of the tab, so its lifetime is its own: closing the tab leaves it mounted,
+            and closing it leaves the tab alone (Q2a). Rendered only when a tool panel is wanted;
+            whether it survives is `toolsPanelOpen`, which tab closure never writes. */}
+        {toolsPanelOpen ? (
+          <AllToolsPanel onClose={() => setToolsPanelOpen(false)} />
+        ) : null}
         <section className="content">
           {active.kind === "document" ? (
             <>
@@ -388,8 +405,6 @@ function Workspace() {
                 )}
               </EditorProvider>
             </>
-          ) : active.kind === "all-tools" ? (
-            <AllToolsSurface />
           ) : (
             <section className="home-surface" aria-label="Home">
               <h1>Home</h1>

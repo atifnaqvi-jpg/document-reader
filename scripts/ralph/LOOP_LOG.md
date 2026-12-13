@@ -2279,3 +2279,58 @@ the library or not -- and then both pins consulted.
   - Next startable: **S1.2** (the independent-lifetime rule, Q2a) — `active`/`allToolsOpen` are
     already separate state, so the test can close the `All tools` tab with a document's panel open
     and assert the panel survives.
+
+## Iteration 31 — 2026-12-13 — P3.6 S1.2 (independent lifetimes) — green
+
+- Task: P3.6 S1.2 — the Q2a ruling: closing the `All tools` **tab** must leave the **tool panel**
+  it opened mounted and functional, and (the other direction) closing the panel must leave the tab
+  and the document alone. The two are independent objects with separate lifetimes.
+- Test: `src/App.tools-panel.test.tsx` (red before: **yes** — all three cases failed with
+  `expected null to be in the document`, i.e. there was no `role="complementary"` region named
+  "All tools panel"; the panel did not exist). Cases: the panel opens *beside* the document (the
+  page is still on screen, so it is a panel, not a page replacement); `Close All tools tab` leaves
+  the panel present; closing the panel leaves the `All tools` tab and the document in place.
+- Files: `src/components/AllToolsPanel.tsx` (new), `src/components/TabStrip.tsx`,
+  `src/App.tsx`, `src/App.css`, `src/App.tools-panel.test.tsx` (new).
+- Gate: cargo test **1212 passed / 127 ignored**, AND `--include-ignored` **1339 passed / 0
+  ignored** (both equal to their pins — no Rust test was added or removed, so the pins did not
+  move), clippy clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **341 passed**
+  (27 files; +3 tests, +1 file from the new suite). Both Rust counts measured on this host with
+  the fetched PDFium and `OCR_EXE=tesseract`, not incremented.
+- Commit: `feat(p3.6): the tool panel has its own lifetime (S1.2)` (this entry is in the commit
+  it describes).
+- Learned:
+  - **`All tools` stopped being an `ActiveTab` destination, and that is the point.** A tab that
+    *replaced* the document (the S1.1 shape: `active.kind === "all-tools"` showed `AllToolsSurface`
+    in `.content`) cannot leave a panel "beside the document" — there is no document beside it.
+    Q2a needs the panel to be a sibling of `.content`, so the tab is now purely a navigation
+    surface whose *selected* state is `toolsPanelOpen`. Removing the `all-tools` member from
+    `ActiveTab` is what made the ruling expressible; keeping it and adding a separate panel would
+    have left two ways to "show All tools" that could disagree.
+  - **The panel's lifetime is one boolean no closer writes across.** `toolsPanelOpen` is written
+    only by `openToolsPanel` (the tab's handler) and the panel's own `onClose`. `closeAllToolsTab`
+    deliberately does **not** touch it — that omission is the whole ruling, and the mutation that
+    restores it (calling `setToolsPanelOpen(false)` there) is what the second test catches.
+  - **Independence had to be pinned in both directions.** Closing the tab must not close the
+    panel; closing the panel must not close the tab. A single-direction test pins half a
+    two-object rule. The third case asserts the reverse, and its mutation (panel `onClose` also
+    calling `setAllToolsOpen(false)`) is CAUGHT — so neither direction is a rehearsal.
+  - **`role="complementary"` named "All tools panel" is the handle**, distinct from the tab's
+    accessible name "All tools" and from the surface heading. That let the test ask "is the
+    *panel* still here" without colliding with the tab of nearly the same name — the same naming
+    discipline S1.1 used to separate a tab from a library row.
+  - **Mutations were pairs, both in the guarded file (`App.tsx`), both reproduced.** Coupling
+    dismissal to closure → `keeps the panel…` fails at `expect(panel()).toBeInTheDocument()`;
+    restored → 3 passed. Coupling tab closure to the panel's own close → `closes the panel…`
+    fails at `getByRole("tab", { name: /All tools/i })`; restored → 3 passed. `grep` confirmed each
+    mutation landed before the run, per the standing rule that a mutation must be in the file the
+    guard reads.
+  - **No Rust pin moved, and that is the expected result.** The three new tests are vitest, not
+    `cargo test`; the frontend suite has no count pin (only `cargo test` shapes do). 341 vs the
+    prior 338 is the vitest total, reported here for the log's own arithmetic, not a pin to update.
+  - **The catalogue is still S4.1.** The panel reuses the honest empty `AllToolsSurface`; S1.2 is
+    the *lifetime* rule, not the catalogue. S4.1 fills it, S4.2 proves every entry reachable in a
+    mounted app.
+  - Next startable: **S1.3** (active vs inactive tab styling + the in-tab favourite toggle) — the
+    strip already carries per-tab `selected`; S1.3 adds the styling and the star control. S1.4
+    (the Home surface) is the other independent piece. Neither depends on the tool panel.

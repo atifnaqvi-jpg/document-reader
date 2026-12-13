@@ -3,18 +3,18 @@ import type { LibraryEntry } from "../api/types";
 /**
  * Which surface the tab strip has focused (P3.6 S1.1).
  *
- * Home and the tool catalogue are single, unkeyed surfaces; documents are keyed by library id.
  * The document is not held here: the tab strip names what to show, `App` owns the open list.
+ * `All tools` is not a member: it is a navigation surface for the tool panel (S1.2), and its
+ * selected state is `toolsPanelOpen`, not a destination that replaces the document.
  */
-export type ActiveTab =
-  | { kind: "home" }
-  | { kind: "all-tools" }
-  | { kind: "document"; id: string };
+export type ActiveTab = { kind: "home" } | { kind: "document"; id: string };
 
 interface Props {
   active: ActiveTab;
   /** The catalogue tab is closable; false once the user has closed it. */
   allToolsOpen: boolean;
+  /** Whether the tool panel the tab opens is showing. The tab's selected state (Q2a). */
+  toolsPanelOpen: boolean;
   /** Open document tabs, in the order they were opened. */
   documents: LibraryEntry[];
   onSelectHome: () => void;
@@ -39,6 +39,7 @@ interface Props {
 export function TabStrip({
   active,
   allToolsOpen,
+  toolsPanelOpen,
   documents,
   onSelectHome,
   onSelectAllTools,
@@ -57,7 +58,7 @@ export function TabStrip({
       {allToolsOpen ? (
         <Tab
           label="All tools"
-          selected={active.kind === "all-tools"}
+          selected={toolsPanelOpen}
           onSelect={onSelectAllTools}
           onClose={onCloseAllTools}
           closeLabel="Close All tools tab"
