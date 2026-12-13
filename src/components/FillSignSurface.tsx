@@ -26,8 +26,8 @@ import { pdfToPage, pointToPdf } from "../state/geometry";
  *
  * ## Why it is its own layer rather than a tool in the annotation palette
  *
- * `TOOLS` in `EditorPane` writes rows of a kind the user picks. A signature is the same row kind
- * (`ink`, or `textbox` for the typed case) but with a *different guarantee attached*: D-N2's label
+ * The rail (`ToolRail`, P3.6 S2.3) writes rows of a kind the user picks. A signature is the
+ * same row kind (`ink`, or `textbox` for the typed case) but with a *different guarantee attached*: D-N2's label
  * is written into the artifact, and I-F6 says no code path may return a cryptographic verdict for
  * it. Making it a palette entry would put "Ink" and "Signature" in one list where the only visible
  * difference is a checkbox's worth of JSON -- which is exactly how the flag came to be forgotten.

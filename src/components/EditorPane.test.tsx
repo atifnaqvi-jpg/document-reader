@@ -15,6 +15,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorPane } from "./EditorPane";
+import { RAIL_MODES, ToolRail } from "./ToolRail";
+import { selectToolFromRail } from "../test/toolRail";
 import { EditorProvider } from "../state/EditorProvider";
 import type { LibraryEntry } from "../api/types";
 import { installFakeBackend } from "../test/tauri";
@@ -41,6 +43,9 @@ function renderPane(currentPage: number, overrides: Partial<LibraryEntry> = {}) 
 
   const view = render(
     <EditorProvider documentId="doc-1" page={currentPage}>
+      {/* The rail chooses the mode (P3.6 S2.3); the pane only configures it, so a test that
+          needs a tool in force goes through the same surface a user does. */}
+      <ToolRail />
       <EditorPane entry={{ ...entry, ...overrides }} currentPage={currentPage} />
     </EditorProvider>,
   );
@@ -79,6 +84,7 @@ describe("EditorPane: page tools start on the visible page", () => {
 
     view.rerender(
       <EditorProvider documentId="doc-1" page={9}>
+        <ToolRail />
         <EditorPane entry={entry} currentPage={9} />
       </EditorProvider>,
     );
@@ -106,6 +112,7 @@ describe("EditorPane: typing overrides the viewer page", () => {
 
     view.rerender(
       <EditorProvider documentId="doc-1" page={3}>
+        <ToolRail />
         <EditorPane entry={entry} currentPage={3} />
       </EditorProvider>,
     );
@@ -137,28 +144,29 @@ describe("EditorPane: absent document", () => {
   });
 });
 
-describe("EditorPane: the palette reaches the P3.1 kinds", () => {
-  // A plan row is only landed when the type is reachable from the palette: a kind with a
-  // dictionary builder and no tool is not shipped, however green its backend tests are.
-  it("offers a button for every free-text and markup tool", () => {
+describe("EditorPane: the rail reaches the P3.1 kinds", () => {
+  // A plan row is only landed when the type is reachable from the rail: a kind with a
+  // dictionary builder and no mode is not shipped, however green its backend tests are.
+  // P3.6 S2.3 moved the choice of tool from this pane to the rail, so the reachability claim
+  // now belongs to the rail's data -- asserted here so this file still names the kinds.
+  it("offers an annotation kind for every free-text and markup tool", () => {
     const { backend } = renderPane(0);
     open = backend;
+    const offered = RAIL_MODES.flatMap((entry) => entry.variants.map((variant) => variant.label));
     for (const label of ["Highlight", "Underline", "Strike out", "Squiggly", "Text box", "Callout", "Typewriter", "Line", "Arrow", "Oval"]) {
-      expect(screen.getByRole("button", { name: label }), label).toBeInTheDocument();
+      expect(offered, label).toContain(label);
     }
   });
 
   it("offers no annotation type whose writer refuses", () => {
-    // A-5 and A-6 landed in row order, so the refused list is now empty: every kind the
-    // palette offers has a dictionary builder. The test is kept rather than deleted, and it
-    // checks the real invariant -- that the offered set never contains a type with no
-    // writer -- instead of a named label being absent, which would pass forever once Oval
-    // shipped. A future AnnotationKind added to the palette without a builder fails here.
+    // A-5 and A-6 landed in row order, so the refused list is now empty: every kind the rail
+    // offers has a dictionary builder. The test is kept rather than deleted, and it checks the
+    // real invariant -- that the offered set never contains a type with no writer -- instead of
+    // a named label being absent, which would pass forever once Oval shipped. A future
+    // AnnotationKind added to the rail without a builder fails here.
     const { backend } = renderPane(0);
     open = backend;
-    const offered = screen
-      .getAllByRole("button")
-      .map((button) => button.textContent?.trim() ?? "");
+    const offered = RAIL_MODES.flatMap((entry) => entry.variants.map((variant) => variant.label));
     for (const unwritten of ["Polygon", "PolyLine", "Cloud", "Sound", "FileAttachment"]) {
       expect(offered, unwritten).not.toContain(unwritten);
     }
@@ -181,7 +189,7 @@ describe("EditorPane: the colour picker is labelled, not hex (D4)", () => {
     const { backend } = renderPane(0);
     open = backend;
 
-    await userEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    selectToolFromRail("Highlight");
 
     const colour = screen.getByLabelText("Colour") as HTMLSelectElement;
     const labels = Array.from(colour.options).map((option) => option.textContent ?? "");
@@ -226,6 +234,7 @@ describe("the annotation draft is painted from the chosen colour", () => {
 
     const view = render(
       <EditorProvider documentId="doc-1" page={0}>
+        <ToolRail />
         <EditorPane entry={entry} currentPage={0} />
         <AnnotationOverlay
           metrics={{
@@ -248,7 +257,7 @@ describe("the annotation draft is painted from the chosen colour", () => {
 
     // The pane is the only thing that sets the tool, so the preview is driven the way a user
     // reaches it rather than by injecting context.
-    await userEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    selectToolFromRail("Highlight");
 
     const overlay = container.querySelector(".annotation-overlay") as HTMLElement | null;
     expect(overlay, "the overlay must render").toBeTruthy();

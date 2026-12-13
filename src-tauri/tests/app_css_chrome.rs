@@ -511,3 +511,129 @@ fn the_rail_holder_lays_the_modes_out_beside_the_viewer() {
         "the rail must not shrink; it is a fixed column beside the page. Declarations: {rail:?}"
     );
 }
+
+/// The settings panel names the rail's mode, and the name is a *statement*, not a control
+/// (P3.6 S2.3, design §1). It must therefore read as muted text: an accent background here
+/// would make the label look like the pressed state the rail owns, and a user who clicked it
+/// looking for a mode switch would find nothing happens.
+///
+/// The inverse is guarded too: the flat palette's selected-button rule is gone, so its styling
+/// cannot outlive the buttons and make a later re-add look finished. Both halves are read from
+/// the stylesheet the app ships, because a rule that is deleted renders nothing and fails no
+/// mounted test.
+#[test]
+fn the_settings_panel_names_the_mode_without_looking_like_a_mode_switch() {
+    let css = app_css();
+    let label = declarations_of_rule(&css, ".editor-style-mode");
+
+    assert!(
+        declaration(&label, "color").is_some(),
+        "the settings label must set a colour, so it reads as muted chrome rather than body \
+         text. Declarations: {label:?}"
+    );
+    assert!(
+        declaration(&label, "background").is_none(),
+        "the settings label must not carry a background; an accent here would imitate the rail's \
+         pressed state. Declarations: {label:?}"
+    );
+
+    // The removed palette's rule must not survive. `.editor-tools` no longer names any element,
+    // so a rule for it is dead chrome that a future edit could resurrect by re-adding the class.
+    // Matched as a class *token inside a selector*, not as a substring: comments in this file name
+    // the old class in the past tense, and `.editor-tools-extra` is a different class.
+    assert!(
+        !any_rule_styles(&css, ".editor-tools"),
+        "a rule that styles the flat palette's `.editor-tools` survives in App.css; S2.3 removed \
+         the palette, so its styling must go with it"
+    );
+}
+
+/// `any_rule_styles` decides whether the palette's selector survived, so a parser that silently
+/// stops recognising rules would make the guard pass on a stylesheet that still styles the
+/// palette. Fed crafted samples in both shapes: a real rule, a descendant selector (the shape a
+/// first version missed -- `cargo test` stayed green while the mutant was in the file), a comment,
+/// and a longer class that only shares the prefix.
+#[test]
+fn the_rule_parser_finds_a_rule_and_ignores_a_comment() {
+    let css = ".editor-tools {\n  gap: 1px;\n}";
+    assert!(
+        any_rule_styles(css, ".editor-tools"),
+        "a plain rule must be found"
+    );
+
+    let list = ".editor-tools,\n.editor-actions {\n  display: flex;\n}";
+    assert!(
+        any_rule_styles(list, ".editor-tools"),
+        "a selector in a list must be found"
+    );
+
+    let descendant = ".editor-tools button[aria-pressed=\"true\"] {\n  background: red;\n}";
+    assert!(
+        any_rule_styles(descendant, ".editor-tools"),
+        "a descendant selector styles the palette too, so it must be found"
+    );
+
+    let comment = "/* the old .editor-tools rule is gone */\n.a { color: red; }";
+    assert!(
+        !any_rule_styles(comment, ".editor-tools"),
+        "a mention in a comment is not a rule; this stylesheet's own notes name the removed class"
+    );
+
+    let prefix = ".editor-tools-extra {\n  gap: 1px;\n}";
+    assert!(
+        !any_rule_styles(prefix, ".editor-tools"),
+        "a longer class that shares the prefix is a different selector"
+    );
+}
+
+/// Whether any rule in `css` styles `class`, where `class` is a class token such as
+/// `.editor-tools`.
+///
+/// A class is matched as a *token*: `.editor-tools button` and `.editor-tools:hover` both style
+/// the palette, while `.editor-tools-extra` does not and a comment is not a rule. Comments are
+/// stripped first so a note about a removed selector cannot masquerade as one.
+fn any_rule_styles(css: &str, class: &str) -> bool {
+    strip_comments(css).split('}').any(|block| {
+        let Some((selectors, _)) = block.split_once('{') else {
+            return false;
+        };
+        selectors
+            .split(',')
+            .any(|selector| selector_has_class(selector, class))
+    })
+}
+
+/// Strips `/* ... */` comments, so selectors can be read without their surrounding prose.
+fn strip_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        out.push_str(&rest[..start]);
+        match rest[start + 2..].find("*/") {
+            Some(end) => rest = &rest[start + 2 + end + 2..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether `selector` contains `class` as a complete class token. The character after the name
+/// must end it -- not a name character (`-`, `_`, alphanumeric) -- so `.editor-tools-extra` and
+/// `.editor-tools2` are different classes, while `.editor-tools:hover`, `.editor-tools .x` and
+/// `.editor-tools` itself are not.
+fn selector_has_class(selector: &str, class: &str) -> bool {
+    let mut rest = selector;
+    while let Some(at) = rest.find(class) {
+        let after = &rest[at + class.len()..];
+        let ends = after
+            .chars()
+            .next()
+            .is_none_or(|next| !(next.is_alphanumeric() || next == '-' || next == '_'));
+        if ends {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}

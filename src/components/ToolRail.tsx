@@ -27,6 +27,11 @@ export interface RailVariant {
   kind: AnnotationKind;
   /** The label the user reads in the dropdown; the same words the palette used. */
   label: string;
+  /**
+   * How the tool is used, shown in the settings panel. Carried here rather than duplicated in
+   * the panel so the two cannot drift: the panel describes the variant the rail put in force.
+   */
+  hint: string;
 }
 
 export interface RailMode {
@@ -38,16 +43,34 @@ export interface RailMode {
   variants: RailVariant[];
 }
 
+/**
+ * The mode and variant that own `kind`, or `null` for no tool.
+ *
+ * The rail is the only thing that chooses a tool (P3.6 S2.3), so the panel that configures it
+ * must be able to name what is in force without keeping a second copy of the choice. Reading it
+ * back from `RAIL_MODES` means the panel and the tick in the dropdown cannot disagree.
+ */
+export function selectionForTool(
+  kind: AnnotationKind | null,
+): { mode: RailMode; variant: RailVariant } | null {
+  if (kind === null) return null;
+  for (const mode of RAIL_MODES) {
+    const variant = mode.variants.find((candidate) => candidate.kind === kind);
+    if (variant) return { mode, variant };
+  }
+  return null;
+}
+
 export const RAIL_MODES: RailMode[] = [
   {
     id: "comment",
     label: "Comment",
     glyph: "✎",
     variants: [
-      { kind: "highlight", label: "Highlight" },
-      { kind: "underline", label: "Underline" },
-      { kind: "strikeout", label: "Strike out" },
-      { kind: "squiggly", label: "Squiggly" },
+      { kind: "highlight", label: "Highlight", hint: "Drag over text" },
+      { kind: "underline", label: "Underline", hint: "Drag under text" },
+      { kind: "strikeout", label: "Strike out", hint: "Drag over text" },
+      { kind: "squiggly", label: "Squiggly", hint: "Drag under text" },
     ],
   },
   {
@@ -55,10 +78,10 @@ export const RAIL_MODES: RailMode[] = [
     label: "Text",
     glyph: "T",
     variants: [
-      { kind: "note", label: "Note" },
-      { kind: "textbox", label: "Text box" },
-      { kind: "callout", label: "Callout" },
-      { kind: "typewriter", label: "Typewriter" },
+      { kind: "note", label: "Note", hint: "Click to place, then type" },
+      { kind: "textbox", label: "Text box", hint: "Drag a box, then type" },
+      { kind: "callout", label: "Callout", hint: "Drag a box, then drag from it to point" },
+      { kind: "typewriter", label: "Typewriter", hint: "Drag a box, then type" },
     ],
   },
   {
@@ -66,11 +89,11 @@ export const RAIL_MODES: RailMode[] = [
     label: "Draw",
     glyph: "◇",
     variants: [
-      { kind: "ink", label: "Ink" },
-      { kind: "line", label: "Line" },
-      { kind: "arrow", label: "Arrow" },
-      { kind: "rect", label: "Box" },
-      { kind: "oval", label: "Oval" },
+      { kind: "ink", label: "Ink", hint: "Drag to draw" },
+      { kind: "line", label: "Line", hint: "Drag from one end to the other" },
+      { kind: "arrow", label: "Arrow", hint: "Drag from tail to tip" },
+      { kind: "rect", label: "Box", hint: "Drag to draw a box" },
+      { kind: "oval", label: "Oval", hint: "Drag a box" },
     ],
   },
 ];

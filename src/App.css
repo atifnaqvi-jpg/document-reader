@@ -665,7 +665,6 @@ button:disabled {
   border-bottom: 1px solid var(--border, #d0d7de);
 }
 
-.editor-tools,
 .editor-actions,
 .editor-style {
   display: flex;
@@ -673,9 +672,20 @@ button:disabled {
   align-items: center;
 }
 
-.editor-tools button[aria-pressed="true"] {
-  background: var(--accent, #1f6feb);
-  color: #fff;
+/* P3.6 S2.3: the panel configures the rail's mode, so it names that mode rather than listing
+   tools. Muted, because it is a statement of what the rail already shows, not a control. */
+.editor-style-mode {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-muted, #57606a);
+}
+
+/* The palette carried each tool's usage hint as a `title`. The palette is gone, so the hint
+   moves here rather than being lost with it. */
+.editor-style-hint {
+  font-size: 0.8em;
+  color: var(--text-muted, #57606a);
 }
 
 .editor-confirm {

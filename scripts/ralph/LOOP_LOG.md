@@ -2547,3 +2547,52 @@ the library or not -- and then both pins consulted.
     `[toolPinned]`) is the honest form and is what the toggle test exercises.
   - Next startable: **S2.3** (panel configures, rail changes the mode) removes the flat palette
     the rail now duplicates, and builds on the same mode model S2.1/S2.2 established.
+
+## Iteration 36 — 2026-12-13 — P3.6 S2.3 (panel configures, rail changes mode) — green
+- Task: P3.6 S2.3 — remove the flat tool palette duplicated from the left panel, so the rail is
+  the sole mode selector and the panel only configures the active tool's style (design §1).
+- Test: `src/App.mode-panel.test.tsx` (red before: **yes** — there was no `Tool settings` region
+  at all, so all three cases failed looking for `region name="Tool settings"` and the panel still
+  rendered the `TOOLS` row of mode buttons). It mounts `Root`, opens a library document, drives
+  the rail and reads the panel. Plus two new Rust guards in `tests/app_css_chrome.rs`:
+  `the_settings_panel_names_the_mode_without_looking_like_a_mode_switch` and
+  `the_rule_parser_finds_a_rule_and_ignores_a_comment`.
+- Files: `src/components/EditorPane.tsx` (`TOOLS` palette deleted; `Tool settings` region names
+  `selectionForTool(activeTool)` and configures colour/opacity only; reads `redactMode`), 
+  `src/components/ToolRail.tsx` (`RailVariant.hint`, `selectionForTool`), `src/App.css`
+  (palette rule removed; `.editor-style-mode`/`.editor-style-hint` added), 
+  `src/components/FillSignSurface.tsx` (comment: palette -> rail), `src/test/toolRail.ts` (new
+  `selectToolFromRail`), `src/App.mode-panel.test.tsx` (new), and the three migrated
+  `EditorPane*.test.tsx` files (mount `<ToolRail />` beside `<EditorPane />`, including every
+  `rerender`, which otherwise remounts the pane and resets its input). Count carriers:
+  `src-tauri/tests/test_count_pins.rs`, `scripts/ralph/gate.sh`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `src-tauri/tests/ci_workflow.rs`.
+- Gate: cargo test **1218 passed / 127 ignored**, AND `--include-ignored` **1345 passed / 0
+  ignored** (both measured on this host, PDFium fetched, `OCR_EXE=tesseract`), clippy clean
+  (`-D warnings`, test targets included — verified by injecting `assert!(true)` and seeing it
+  fail), `cargo fmt --check` clean, tsc clean, vitest **370 passed** (33 files). Two Rust tests
+  added, so the Rust pins moved **1216->1218**, **1343->1345**, Windows derived **1322->1324**;
+  these are *measured*, not incremented: `1218 + 127 = 1345`, and `1345 - 3 - 20 + 3 - 1 = 1324`.
+- Commit: `feat(p3.6): panel configures, rail changes the mode (S2.3)`.
+- Learned:
+  - **The CSS guard's first parser SURVIVED a real mutant, and that is the useful result.** The
+    mutant re-added `.editor-tools button[aria-pressed="true"] { … }` to `App.css`; `cargo test`
+    stayed green because exact-selector matching only looked for `.editor-tools` as a whole
+    selector, not as a token in a descendant selector. The parser now strips comments and matches
+    a class as a *token* (`selector_has_class`), and the same mutant is CAUGHT. The parser has its
+    own crafted-sample test (plain rule, comma list, descendant, comment, longer prefix) so a
+    broken parser fails on its own test rather than silently answering "nothing found".
+  - **A rail-driven rerender must include `<ToolRail />`.** `EditorPane.test.tsx`'s page-follow
+    case failed after the migration because `view.rerender(<EditorProvider>…<EditorPane/></…>)`
+    dropped the rail, changing the child list and remounting `EditorPane` (its page input reset
+    342 -> 4). The provider is not the only thing that must survive a rerender; the tree shape is.
+  - **The settings panel earns the hint the palette carried.** Each `RailVariant` now holds its
+    `hint`, so the panel describes the variant the rail put in force; moving the string to the
+    rail's data keeps the two from drifting, and the totality test (`EditorPane.test.tsx`) still
+    pins that every shipped kind is reachable.
+  - **A panel that only configures needs no `setActiveTool`.** `EditorPane` dropped its
+    `setActiveTool` from `useEditor()` entirely; if a later edit wants a mode button here, the
+    compiler will not stop it but `App.mode-panel.test.tsx`'s second describe will. That test is
+    the guard for the structural rule, not the presence of any one class name.
+  - Next startable: **S3.1** (an open pane narrows the page column and the page re-flows; design
+    §2). The rail is now the only mode surface, so S3's three page behaviours build on it.

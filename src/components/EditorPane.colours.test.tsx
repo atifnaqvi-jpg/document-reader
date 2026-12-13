@@ -17,9 +17,11 @@
  *      that has one. That is the assertion the phantom selection would have failed.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorPane, COLOURS, colourOptions } from "./EditorPane";
+import { ToolRail } from "./ToolRail";
+import { selectToolFromRail } from "../test/toolRail";
 import { DEFAULT_STYLES, EditorProvider } from "../state/EditorProvider";
 import type { AnnotationKind, LibraryEntry } from "../api/types";
 import { installFakeBackend } from "../test/tauri";
@@ -75,6 +77,7 @@ function renderPane(appState: Record<string, string> = {}) {
 
   const view = render(
     <EditorProvider documentId="doc-1" page={0}>
+      <ToolRail />
       <EditorPane entry={entry} currentPage={0} />
     </EditorProvider>,
   );
@@ -144,7 +147,7 @@ describe("D15: the control shows the colour that will be drawn", () => {
     renderPane();
 
     for (const [kind, label] of Object.entries(TOOL_LABELS)) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      selectToolFromRail(label);
 
       // The style loads asynchronously, so wait for the value rather than reading the first
       // paint -- a transient phantom during loading is still a phantom the user can see.
@@ -168,7 +171,7 @@ describe("D15: the control shows the colour that will be drawn", () => {
   it("names the current colour in words, so the closed control is readable", async () => {
     renderPane();
 
-    fireEvent.click(screen.getByRole("button", { name: "Text box" }));
+    selectToolFromRail("Text box");
 
     await waitFor(() => expect(colourSelect().value).toBe(DEFAULT_STYLES.textbox.color));
     // The closed native control shows the option's text, which is why Black had to have a label
@@ -181,7 +184,7 @@ describe("D15: the control shows the colour that will be drawn", () => {
     // label; the requirement is the other direction -- show what will actually be used.
     renderPane({ "annotation.style.textbox": JSON.stringify({ color: "#00ff00", opacity: 1 }) });
 
-    fireEvent.click(screen.getByRole("button", { name: "Text box" }));
+    selectToolFromRail("Text box");
 
     await waitFor(() => expect(colourSelect().value).toBe("#00ff00"));
     // Shown as its own value rather than silently swapped for a pastel that is not in force.

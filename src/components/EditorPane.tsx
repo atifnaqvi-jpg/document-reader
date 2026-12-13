@@ -17,30 +17,16 @@ import { useEditor } from "../state/EditorProvider";
 import { CompressAction } from "./CompressDialog";
 import { OrganizePanel } from "./OrganizePanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
+import { selectionForTool } from "./ToolRail";
 
 /**
  * Editing tools (docs/P2-DESIGN.md D9/D10).
  *
- * The palette drives {@link useEditor}, which owns the active tool and the per-tool
- * style. Nothing here talks to the backend directly except "save edits", because a
- * tool's whole job is to set state the overlay reads.
+ * The mode is chosen on the rail (P3.6 S2.3); this pane only **configures** the tool the rail
+ * put in force. It names the rail's mode and offers that tool's style. Nothing here talks to
+ * the backend directly except "save edits", because a tool's whole job is to set state the
+ * overlay reads.
  */
-
-const TOOLS: { kind: AnnotationKind; label: string; hint: string }[] = [
-  { kind: "highlight", label: "Highlight", hint: "Drag over text" },
-  { kind: "underline", label: "Underline", hint: "Drag under text" },
-  { kind: "strikeout", label: "Strike out", hint: "Drag over text" },
-  { kind: "squiggly", label: "Squiggly", hint: "Drag under text" },
-  { kind: "note", label: "Note", hint: "Click to place, then type" },
-  { kind: "textbox", label: "Text box", hint: "Drag a box, then type" },
-  { kind: "callout", label: "Callout", hint: "Drag a box, then drag from it to point" },
-  { kind: "typewriter", label: "Typewriter", hint: "Drag a box, then type" },
-  { kind: "ink", label: "Ink", hint: "Drag to draw" },
-  { kind: "line", label: "Line", hint: "Drag from one end to the other" },
-  { kind: "arrow", label: "Arrow", hint: "Drag from tail to tip" },
-  { kind: "rect", label: "Box", hint: "Drag to draw a box" },
-  { kind: "oval", label: "Oval", hint: "Drag a box" },
-];
 
 /**
  * Opens a PDF picker and resolves to the chosen paths.
@@ -140,7 +126,7 @@ export function EditorPane({
 }) {
   const {
     activeTool,
-    setActiveTool,
+    redactMode,
     style,
     setStyle,
     canUndo,
@@ -157,6 +143,8 @@ export function EditorPane({
   } = useEditor();
 
   const selected = annotations.find((row) => row.id === selectedId) ?? null;
+  // The rail owns the choice; the panel only names and configures it (P3.6 S2.3).
+  const selection = selectionForTool(activeTool);
 
   const [saveError, setSaveError] = useState<AppError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -291,55 +279,59 @@ export function EditorPane({
 
   return (
     <section className="editor-pane" aria-label="Editing tools">
-      <div className="editor-tools">
-        {TOOLS.map((tool) => (
-          <button
-            key={tool.kind}
-            type="button"
-            title={tool.hint}
-            aria-pressed={activeTool === tool.kind}
-            className={activeTool === tool.kind ? "active" : undefined}
-            // Clicking the active tool turns it off, which is how a user stops drawing
-            // and goes back to reading without hunting for a "select" tool.
-            onClick={() => setActiveTool(activeTool === tool.kind ? null : tool.kind)}
-          >
-            {tool.label}
-          </button>
-        ))}
-      </div>
-
-      {activeTool ? (
-        <div className="editor-style">
-          <label>
-            Colour
-            <select
-              value={style.color}
-              onChange={(event) => setStyle({ ...style, color: event.target.value })}
-            >
-              {colourOptions(style.color).map((colour) => (
-                <option key={colour.value} value={colour.value}>
-                  {colour.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {/* D16: only rendered where the stored blob has the field. A slider that moves and
-              changes nothing is worse than no slider -- see STORES_OPACITY. */}
-          {storesOpacity(activeTool) ? (
+      {/* P3.6 S2.3 (design §1): the panel **configures**; it does not choose the mode. The mode
+          is set on the rail, and this region names the rail's choice so the two surfaces agree
+          about what a press on the page will do. The flat palette that used to live here listed
+          every tool, which made the panel a second way to change the mode -- the structural
+          defect the shell exists to remove. It stays mounted with nothing selected (it says
+          Select) so the user sees a stable region rather than one that appears with the first
+          tool. Settings are offered only when there is a tool to configure. */}
+      <section className="editor-style" role="region" aria-label="Tool settings">
+        <p className="editor-style-mode">
+          {selection ? (
+            <>
+              {`${selection.mode.label} — ${selection.variant.label}`}
+              <span className="editor-style-hint">{selection.variant.hint}</span>
+            </>
+          ) : redactMode ? (
+            "Redact"
+          ) : (
+            "Select"
+          )}
+        </p>
+        {selection ? (
+          <>
             <label>
-              Opacity
-              <input
-                type="range"
-                min={0.1}
-                max={1}
-                step={0.1}
-                value={style.opacity}
-                onChange={(event) => setStyle({ ...style, opacity: Number(event.target.value) })}
-              />
+              Colour
+              <select
+                value={style.color}
+                onChange={(event) => setStyle({ ...style, color: event.target.value })}
+              >
+                {colourOptions(style.color).map((colour) => (
+                  <option key={colour.value} value={colour.value}>
+                    {colour.label}
+                  </option>
+                ))}
+              </select>
             </label>
-          ) : null}
-        </div>
-      ) : null}
+            {/* D16: only rendered where the stored blob has the field. A slider that moves and
+                changes nothing is worse than no slider -- see STORES_OPACITY. */}
+            {storesOpacity(activeTool) ? (
+              <label>
+                Opacity
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.1}
+                  value={style.opacity}
+                  onChange={(event) => setStyle({ ...style, opacity: Number(event.target.value) })}
+                />
+              </label>
+            ) : null}
+          </>
+        ) : null}
+      </section>
 
       <fieldset className="editor-pages">
         <legend>Pages and export</legend>

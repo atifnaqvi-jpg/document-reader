@@ -19,6 +19,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorPane, storesOpacity } from "./EditorPane";
+import { ToolRail } from "./ToolRail";
+import { selectToolFromRail } from "../test/toolRail";
 import { EditorProvider } from "../state/EditorProvider";
 import type { AnnotationKind, LibraryEntry } from "../api/types";
 import { installFakeBackend } from "../test/tauri";
@@ -106,6 +108,7 @@ function renderPane(appState: Record<string, string> = {}) {
 
   render(
     <EditorProvider documentId="doc-1" page={0}>
+      <ToolRail />
       <EditorPane entry={entry} currentPage={0} />
       <AnnotationOverlay
         metrics={{ pageNumber: 0, width: 612, height: 792, pageHeightPoints: 792, scale: 1 }}
@@ -150,14 +153,14 @@ describe("D16: the opacity control is only where opacity is stored", () => {
     renderPane();
 
     for (const kind of CARRIES_OPACITY) {
-      fireEvent.click(screen.getByRole("button", { name: TOOL_LABELS[kind] }));
+      selectToolFromRail(TOOL_LABELS[kind]);
       // The style loads asynchronously; wait for the panel, then require the slider.
       await waitFor(() => expect(screen.getByLabelText("Colour")).toBeTruthy());
       expect(opacitySlider(), `${kind} stores opacity and must offer the control`).not.toBeNull();
     }
 
     for (const kind of NO_OPACITY) {
-      fireEvent.click(screen.getByRole("button", { name: TOOL_LABELS[kind] }));
+      selectToolFromRail(TOOL_LABELS[kind]);
       await waitFor(() => expect(screen.getByLabelText("Colour")).toBeTruthy());
       // Not merely disabled: a disabled slider still reads as "this could apply if...", so the
       // honest control is no control. The assertion is absence.
@@ -179,7 +182,7 @@ describe("D16: the highlight path still stores what the slider sets", () => {
   it("carries a chosen opacity into the annotation data", async () => {
     const backend = renderPane();
 
-    fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    selectToolFromRail("Highlight");
     await waitFor(() => expect(opacitySlider()).not.toBeNull());
 
     // 0.4 is the highlight default; 0.7 is a value the slider can reach and a change the stored

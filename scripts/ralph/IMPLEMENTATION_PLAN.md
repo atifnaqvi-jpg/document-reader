@@ -1498,10 +1498,21 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       pin button cannot unpin (2 fail). Each restored and re-run green. No Rust test changed, so
       both Rust pins and the six count carriers are unchanged.
 
-- [ ] **S2.3** **The left panel configures; the rail changes the mode** (design §1). The panel
+- [x] **S2.3** **The left panel configures; the rail changes the mode** (design §1). The panel
       must not be the mechanism by which a mode is chosen.
       Acceptance: switching mode via the rail updates the panel's contents; the panel contains
       no mode-switching control.
+      *Landed 2026-12-13 (iteration 36).* `src/App.mode-panel.test.tsx` mounts `Root`, opens a
+      document, drives the rail and reads the `Tool settings` region: the panel names
+      `Comment — Highlight`, then `Draw — Ink` on a rail switch, and offers no control whose label
+      is a mode or variant. The flat `TOOLS` palette is gone from `EditorPane`; the panel names
+      the rail's choice via `selectionForTool` and configures only colour/opacity. Mutations run
+      in the guarded files (`EditorPane.tsx`, `ToolRail.tsx`): a palette button inside the panel,
+      a hardcoded label, and a rail that stops writing the active tool -- all CAUGHT. The new
+      `App.css` guards (`the_settings_panel_names_the_mode_without_looking_like_a_mode_switch`
+      plus its parser test) were mutation-verified against `App.css` itself; the first parser
+      version missed a descendant selector (`.editor-tools button[...]`) and SURVIVED, which is
+      why it now matches a class *token*. Two Rust tests added, so the six count carriers moved.
 
 ### S3 — three page behaviours
 
