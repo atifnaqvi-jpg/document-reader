@@ -17,6 +17,9 @@ interface Props {
   toolsPanelOpen: boolean;
   /** Open document tabs, in the order they were opened. */
   documents: LibraryEntry[];
+  /** The document ids the user has starred (S1.3). A property of the document, not the strip. */
+  favourites: Set<string>;
+  onToggleFavourite: (entry: LibraryEntry) => void;
   onSelectHome: () => void;
   onSelectAllTools: () => void;
   onSelectDocument: (entry: LibraryEntry) => void;
@@ -41,6 +44,8 @@ export function TabStrip({
   allToolsOpen,
   toolsPanelOpen,
   documents,
+  favourites,
+  onToggleFavourite,
   onSelectHome,
   onSelectAllTools,
   onSelectDocument,
@@ -74,6 +79,11 @@ export function TabStrip({
             onSelect={() => onSelectDocument(entry)}
             onClose={() => onCloseDocument(entry)}
             closeLabel={`Close ${label}`}
+            favourite={{
+              on: favourites.has(entry.id),
+              onToggle: () => onToggleFavourite(entry),
+              label: `Favourite ${label}`,
+            }}
           />
         );
       })}
@@ -88,6 +98,7 @@ function Tab({
   onSelect,
   onClose,
   closeLabel,
+  favourite,
 }: {
   label: string;
   /** Rendered instead of the label. The accessible name stays `label`. */
@@ -96,6 +107,8 @@ function Tab({
   onSelect: () => void;
   onClose?: () => void;
   closeLabel?: string;
+  /** The star a document tab carries (S1.3). Absent on Home and the catalogue, which are not documents. */
+  favourite?: { on: boolean; onToggle: () => void; label: string };
 }) {
   return (
     <div
@@ -115,6 +128,22 @@ function Tab({
       <span className="tab-label" aria-hidden="true">
         {icon ?? label}
       </span>
+      {favourite ? (
+        <button
+          type="button"
+          className="tab-favourite"
+          aria-label={favourite.label}
+          aria-pressed={favourite.on}
+          title={favourite.on ? "Remove from favourites" : "Add to favourites"}
+          onClick={(event) => {
+            // Like the close control: pressing the star must not also select the tab.
+            event.stopPropagation();
+            favourite.onToggle();
+          }}
+        >
+          <span aria-hidden="true">{favourite.on ? "★" : "☆"}</span>
+        </button>
+      ) : null}
       {onClose ? (
         <button
           type="button"

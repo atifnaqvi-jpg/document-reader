@@ -3,7 +3,14 @@ import "./App.css";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
-import { forgetDocument, listLibrary, openDocument, toAppError } from "./api/invoke";
+import {
+  forgetDocument,
+  getAppState,
+  listLibrary,
+  openDocument,
+  setAppState,
+  toAppError,
+} from "./api/invoke";
 import type { AppError, LibraryEntry } from "./api/types";
 import { CommentPane } from "./components/CommentPane";
 import { RedactPanel } from "./components/RedactPanel";
@@ -16,6 +23,12 @@ import { IndexingIndicator, SearchPane } from "./components/SearchPane";
 import { AllToolsPanel } from "./components/AllToolsPanel";
 import { TabStrip } from "./components/TabStrip";
 import type { ActiveTab } from "./components/TabStrip";
+import {
+  FAVOURITES_KEY,
+  parseFavourites,
+  serialiseFavourites,
+  toggleFavouriteIn,
+} from "./state/favourites";
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
@@ -48,6 +61,11 @@ function Workspace() {
   // Whether the tool panel is showing. Opening it is what selecting the `All tools` tab does; it
   // outlives that tab's closure, and its own close control is the only thing that hides it.
   const [toolsPanelOpen, setToolsPanelOpen] = useState(false);
+  // The starred document ids (S1.3). A property of the document, so it survives the tab closing
+  // and reopening. Read back on mount below; `favouritesReady` gates the write so the empty
+  // default cannot overwrite a stored set before it arrives (the ReadingMode pattern).
+  const [favourites, setFavourites] = useState<Set<string>>(new Set());
+  const [favouritesReady, setFavouritesReady] = useState(false);
   // Bumped after a successful sign so the badge re-reads the file it describes.
   const [signedTick, setSignedTick] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
@@ -84,6 +102,35 @@ function Workspace() {
   useEffect(() => {
     refreshLibrary().catch((e) => setError(toAppError(e)));
   }, [refreshLibrary]);
+
+  // Read the starred set back once (S1.3). A missing row is the normal first run and yields the
+  // empty set; a read failure must not break the mount, so it is left alone rather than reported.
+  useEffect(() => {
+    let cancelled = false;
+    getAppState(FAVOURITES_KEY)
+      .then((raw) => {
+        if (!cancelled) setFavourites(parseFavourites(raw));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setFavouritesReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist after the read-back, so the empty default cannot overwrite a stored set (S1.3).
+  useEffect(() => {
+    if (!favouritesReady) return;
+    void setAppState(FAVOURITES_KEY, serialiseFavourites(favourites)).catch(() => {
+      // A favourite is a preference; failing to save it must not interrupt the user.
+    });
+  }, [favourites, favouritesReady]);
+
+  const toggleFavourite = useCallback((entry: LibraryEntry) => {
+    setFavourites((current) => toggleFavouriteIn(current, entry.id));
+  }, []);
 
   const handleOpen = useCallback(async () => {
     setError(null);
@@ -317,6 +364,8 @@ function Workspace() {
         allToolsOpen={allToolsOpen}
         toolsPanelOpen={toolsPanelOpen}
         documents={openDocuments}
+        favourites={favourites}
+        onToggleFavourite={toggleFavourite}
         onSelectHome={() => setActive({ kind: "home" })}
         onSelectAllTools={openToolsPanel}
         onSelectDocument={(entry) => {

@@ -367,3 +367,86 @@ fn the_sign_dialog_defaults_to_an_approval_signature_not_to_a_level() {
          is an implicit DocMDP level, which D-SG6 forbids"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The tab strip's active/inactive distinction (P3.6 S1.3)
+// ---------------------------------------------------------------------------------------------
+
+/// The declarations of the rule whose selector list is exactly `selector`.
+///
+/// [`rule_containing`] is a substring match, which is right for a needle that appears in one rule
+/// only. The tab rules are not like that: `.tab` is a prefix of `.tab-strip`, `.tab-label` and
+/// `.tab-close`, so a substring scan for `.tab` finds `.tab-strip` first and answers about the
+/// wrong rule. An exact match on the selector is what tells `.tab` from its own descendants.
+fn declarations_of_rule(css: &str, selector: &str) -> Vec<(String, String)> {
+    for block in css.split('}') {
+        let Some((selectors, body)) = block.split_once('{') else {
+            continue;
+        };
+        let matches = selectors
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("/*") && !line.starts_with('*'))
+            .any(|line| line.split(',').map(str::trim).any(|part| part == selector));
+        if !matches {
+            continue;
+        }
+        return body
+            .split(';')
+            .filter_map(|decl| {
+                let (prop, value) = decl.split_once(':')?;
+                Some((prop.trim().to_string(), value.trim().to_string()))
+            })
+            .collect();
+    }
+    panic!("no rule in App.css has the selector `{selector}`");
+}
+
+/// Design §2, measured in shot 08: the tab in use is light and raised, the others are grey. The
+/// stylesheet is what carries that, and a stylesheet is exactly the kind of thing a later edit
+/// removes without any Rust test noticing -- the strip would still mount and still be a tablist.
+///
+/// Asserted as a *difference* between `.tab` and `.tab.active` rather than as two absolutes: the
+/// rule is "active is distinguishable from inactive", and a rule that sets the same background on
+/// both satisfies any check that only looks for the properties' presence.
+#[test]
+fn the_active_tab_is_styled_differently_from_the_inactive_ones() {
+    let css = app_css();
+    let base = declarations_of_rule(&css, ".tab");
+    let active = declarations_of_rule(&css, ".tab.active");
+
+    let base_bg = declaration(&base, "background");
+    let active_bg = declaration(&active, "background");
+    assert!(
+        active_bg.is_some(),
+        "`.tab.active` must set a background; without one the selected tab is indistinguishable \
+         from the rest. Declarations: {active:?}"
+    );
+    assert_ne!(
+        base_bg, active_bg,
+        "the active tab's background equals the inactive tab's, so the strip cannot show which \
+         document is in use"
+    );
+
+    // `font-weight` on the active rule is the second, redundant cue the design uses, so a
+    // background that happens to match the base still leaves a visible difference.
+    assert!(
+        declaration(&active, "font-weight").is_some(),
+        "`.tab.active` must also set a font-weight; the design uses two cues, and losing one \
+         weakens the distinction to a colour a theme may override"
+    );
+}
+
+/// The favourite control is a button *inside* the tab, and it must look like a control rather than
+/// plain text. Pinned because "the star renders" is already covered by the mounted test; this is
+/// the part a stylesheet edit can remove while every behavioural test stays green.
+#[test]
+fn the_tab_favourite_control_has_a_rule() {
+    let css = app_css();
+    let decls = declarations_of_rule(&css, ".tab-favourite");
+    assert!(
+        declaration(&decls, "cursor").is_some(),
+        "the tab favourite must declare a cursor, or it reads as decoration rather than a \
+         control. Declarations: {decls:?}"
+    );
+}
