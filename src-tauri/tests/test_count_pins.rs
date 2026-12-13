@@ -106,7 +106,7 @@ fn read(relative: &str) -> String {
 /// `the_windows_only_payload_is_not_declared_in_the_base_config` (`ocr_gates.rs`, the declaration
 /// half) and `every_fetched_resource_glob_has_a_fetch_step_in_both_workflows` (`ci_workflow.rs`,
 /// the fetch half). Both are cross-platform, so both reach the Linux floor as well.
-pub const PLAIN_PASSED: usize = 1166;
+pub const PLAIN_PASSED: usize = 1212;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -143,7 +143,15 @@ pub const PLAIN_IGNORED: usize = 127;
 /// 2026-12-06 (P3.5): 1239 -> 1267, the same 27 as [`PLAIN_PASSED`] plus the one `#[ignore]`d
 /// rotation gate that this shape promotes from ignored to run. `1146 + 121 = 1267`, which is the
 /// arithmetic check that the two shapes describe the same tree.
-pub const INCLUDED_PASSED: usize = 1298;
+///
+/// 2026-12-13 (P3.6 S1.1): 1298 -> **1339**, measured on this host with the fetched PDFium and a
+/// native recognition engine (`OCR_EXE=tesseract OCR_TESSDATA=…`). The 41 are the tests P3.5's
+/// post-pin repairs and D22/D27 added after `ea814ae` last moved this pin
+/// (`5ff521f`, `ffbe200`, `753d606`, `fd6e93b`, `850eb37`, `aa7f858`, `a06f244`). None is a new
+/// S1.1 test -- S1.1 is frontend only -- so this is a stale pin brought current, not a feature.
+/// The plain shape's `1212` is the same drift seen without `--include-ignored`: `1339 - 127
+/// ignored = 1212`, the arithmetic the two shapes must satisfy.
+pub const INCLUDED_PASSED: usize = 1339;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -161,7 +169,7 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1166;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1212;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -212,7 +220,15 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1166;
 /// recorded here with its run id rather than the arithmetic alone.
 ///
 /// A floor that does not name that arithmetic is a floor nobody can check.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1277;
+///
+/// 2026-12-13 (P3.6 S1.1): 1277 -> **1318**, derived from the measured Linux include-ignored
+/// count (1339) by the same accounted-for delta the arithmetic guard below asserts: `1339 - 3
+/// (pre-existing non-Windows) - 20 (P3.4 POSIX-shell compress) + 3 (P3.4 Windows-only row 9) - 1
+/// (P3.5 `cfg(unix)` tsv refusal) = 1318`. Every term is unchanged, because none of the 41
+/// tests that moved `INCLUDED_PASSED` is platform-gated. It has not yet run on Windows; the
+/// first shipping-target run after this lands must be compared to 1318 and the comment replaced
+/// with the measured figure, exactly as the 2026-12-07 entry did for 1249.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1318;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

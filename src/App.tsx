@@ -13,6 +13,9 @@ import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
 import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
+import { AllToolsSurface } from "./components/AllToolsSurface";
+import { TabStrip } from "./components/TabStrip";
+import type { ActiveTab } from "./components/TabStrip";
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
@@ -31,6 +34,16 @@ const OPEN_FILTERS = [
 function Workspace() {
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
   const [selected, setSelected] = useState<LibraryEntry | null>(null);
+  // The open document tabs (P3.6 S1.1). `selected` is the document the viewer shows; the tab
+  // strip names every open document, so closing one closes *its* tab without touching the other.
+  const [openDocuments, setOpenDocuments] = useState<LibraryEntry[]>([]);
+  // Which surface the tab strip has focused. Home and All tools are single tabs; a document tab
+  // is keyed by id. `selected` remains the viewer's source of truth; `active` merely decides
+  // which body is on screen.
+  const [active, setActive] = useState<ActiveTab>({ kind: "home" });
+  // The catalogue tab is closable and its closure is independent of `active`: closing it while a
+  // document is open must not change what is shown (Q2a extends to the tab/panel pair).
+  const [allToolsOpen, setAllToolsOpen] = useState(true);
   // Bumped after a successful sign so the badge re-reads the file it describes.
   const [signedTick, setSignedTick] = useState(0);
   const [error, setError] = useState<AppError | null>(null);
@@ -80,6 +93,47 @@ function Workspace() {
   }, []);
 
   /**
+   * Opens (or focuses) a document's tab.
+   *
+   * Selecting a document the user already has open must not add a second tab for it: the strip is
+   * a set of surfaces, not a click history. A re-open therefore only focuses the existing tab and
+   * makes its document active, keeping its position in the strip.
+   */
+  const openDocumentTab = useCallback((entry: LibraryEntry) => {
+    setOpenDocuments((current) =>
+      current.some((e) => e.id === entry.id) ? current : [...current, entry],
+    );
+    setActive({ kind: "document", id: entry.id });
+  }, []);
+
+  /**
+   * Closes one document's tab (P3.6 S1.1). **The document stays in the library**: a tab is a view,
+   * not a copy, and closing it is not removal (D14). If the closed document was the one on screen,
+   * focus falls back to the previous document's tab, or to Home when none is left -- never to a
+   * hidden `selected` the strip no longer names.
+   */
+  const closeDocumentTab = useCallback(
+    (entry: LibraryEntry) => {
+      const index = openDocuments.findIndex((e) => e.id === entry.id);
+      const remaining = openDocuments.filter((e) => e.id !== entry.id);
+      if (selected?.id === entry.id) {
+        const fallback = remaining[index - 1] ?? remaining[index] ?? null;
+        setSelected(fallback);
+        setJump(null);
+        setActive(fallback ? { kind: "document", id: fallback.id } : { kind: "home" });
+      }
+      setOpenDocuments(remaining);
+    },
+    [openDocuments, selected],
+  );
+
+  const closeAllToolsTab = useCallback(() => {
+    setAllToolsOpen(false);
+    // If the catalogue was on screen, the strip must not be left showing a tab that is gone.
+    setActive((current) => (current.kind === "all-tools" ? { kind: "home" } : current));
+  }, []);
+
+  /**
    * Imports a path, prompting for a password when the document needs one.
    *
    * The retry lives here rather than in a loop over `openDocument` because the prompt is a distinct
@@ -97,7 +151,9 @@ function Workspace() {
         // Opening a document starts from its first page, not wherever the previous
         // document was left, so any pending jump is dropped.
         setJump(null);
-        setSelected(list.find((e) => e.id === meta.id) ?? null);
+        const opened = list.find((e) => e.id === meta.id) ?? null;
+        setSelected(opened);
+        if (opened) openDocumentTab(opened);
         setPasswordAsk(null);
       } catch (e) {
         const failure = toAppError(e);
@@ -114,7 +170,7 @@ function Workspace() {
         setBusy(false);
       }
     },
-    [refreshLibrary],
+    [refreshLibrary, openDocumentTab],
   );
 
   useEffect(() => {
@@ -124,10 +180,14 @@ function Workspace() {
     void openPath(path);
   }, [pendingPath, openPath]);
 
-  const handleSelect = useCallback((entry: LibraryEntry) => {
-    setJump(null);
-    setSelected(entry);
-  }, []);
+  const handleSelect = useCallback(
+    (entry: LibraryEntry) => {
+      setJump(null);
+      setSelected(entry);
+      openDocumentTab(entry);
+    },
+    [openDocumentTab],
+  );
 
   /**
    * Removes a document from the library (D14). **The file is never touched.**
@@ -152,6 +212,10 @@ function Workspace() {
     async (entry: LibraryEntry) => {
       setJump(null);
       setSelected((current) => (current?.id === entry.id ? null : current));
+      // A removed document has no surface left to show, so its tab must go too. Leaving it would
+      // offer a tab that cannot render a document the library no longer holds.
+      setOpenDocuments((current) => current.filter((e) => e.id !== entry.id));
+      if (selected?.id === entry.id) setActive({ kind: "home" });
       try {
         await forgetDocument(entry.id);
       } finally {
@@ -160,7 +224,7 @@ function Workspace() {
         await refreshLibrary();
       }
     },
-    [refreshLibrary],
+    [refreshLibrary, selected],
   );
 
   // A search hit selects a document and asks the viewer for a page. The nonce must change
@@ -168,6 +232,7 @@ function Workspace() {
   const handleOpenHit = useCallback(
     (entry: LibraryEntry, page: number, annotationId: string | null) => {
       setSelected(entry);
+      openDocumentTab(entry);
       // A hit inside a note on another page has to move the viewer too, so annotation
       // hits navigate exactly like text hits (D5c).
       setJump((previous) => ({ page, nonce: (previous?.nonce ?? 0) + 1 }));
@@ -176,7 +241,7 @@ function Workspace() {
       // pane sits outside the provider; the nonce lets the same hit be reopened.
       setSelectRequest((previous) => nextSelectRequest(annotationId, previous));
     },
-    [],
+    [openDocumentTab],
   );
 
   const handleNavigate = useCallback((where: NavigationTarget) => {
@@ -238,6 +303,20 @@ function Workspace() {
           onCancel={() => setPasswordAsk(null)}
         />
       ) : null}
+      <TabStrip
+        active={active}
+        allToolsOpen={allToolsOpen}
+        documents={openDocuments}
+        onSelectHome={() => setActive({ kind: "home" })}
+        onSelectAllTools={() => setActive({ kind: "all-tools" })}
+        onSelectDocument={(entry) => {
+          setJump(null);
+          setSelected(entry);
+          setActive({ kind: "document", id: entry.id });
+        }}
+        onCloseAllTools={closeAllToolsTab}
+        onCloseDocument={closeDocumentTab}
+      />
       <main className={`workspace${chromeHidden ? " chrome-hidden" : ""}`}>
         <aside className="sidebar">
           <LibraryPane
@@ -251,61 +330,71 @@ function Workspace() {
           <SearchPane entries={entries} onOpenHit={handleOpenHit} docId={selected?.id ?? null} />
         </aside>
         <section className="content">
-          <IndexingIndicator docId={selected?.id ?? null} />
-          {/* The provider sits above both the palette and the viewer: the palette sets
-              the tool, the viewer's overlay draws with it, and the provider needs the
-              page the viewer is on. */}
-          <EditorProvider
-            documentId={selected?.id ?? null}
-            page={visiblePage}
-            selectRequest={selectRequest}
-          >
-            <EditorPane entry={selected} currentPage={visiblePage} />
-            <ViewerPane
-              ref={viewerRef}
-              entry={selected}
-              jump={jump}
-              annotationsVisible={annotationsVisible}
-              onPageChange={setVisiblePage}
-            />
-            {/* Inside the provider because the pane reads and edits annotations through it:
-                the same `refresh()` that feeds the overlay feeds this list, so the two
-                cannot disagree about which rows exist (D-A11). */}
-            <CommentPane
-              onJumpToPage={(page) => handleOpenHitPage(page)}
-              documentId={selected?.id ?? null}
-            />
-            {/* Inside the provider because the marks are provider state: the panel and the
-                overlay read the same list, so a mark drawn on the page appears in the list and a
-                removal in the list disappears from the page. */}
-            <RedactPanel documentId={selected?.id ?? null} />
-            {/* Fill & Sign. Mounted beside Redact rather than in the annotation palette: both are
-                a mode over the page rather than a mark kind, and the placement surface needs the
-                page to itself. This is also the only caller that sets `visualSignature`, so without
-                it the backend's label had no way to be reached. */}
-            <FillSignPanel documentId={selected?.id ?? null} page={visiblePage} />
-            {/* D-SG7 requires the badge to be *rendered*, not merely computed. Mounted here rather
-                than inside a pane so it is never conditional on which pane is open: a signature
-                the user cannot see is a check they cannot benefit from. */}
-            {selected && <SignatureBadgeChip documentId={selected.id} />}
-            {/* The badge reports; this is how a signature gets there in the first place. Placed
-                beside the badge so the state and the action that produces it are found together,
-                and outside any pane for the same reason the badge is. */}
-            {/* SCOPE-A's write path had no UI at all: `protect_document` was registered, tested and
-                unreachable. Placed beside Sign for the same reason Sign sits beside the badge --
-                the file-level actions are found together, and both write a sibling copy rather than
-                touching the original. */}
-            {selected && <ProtectAction documentId={selected.id} />}
-            {selected && (
-              <SignAction
-                documentId={selected.id}
-                // Re-read the badge after signing: the file is now signed, so leaving the old
-                // verdict on screen would show `unsigned` for a document the user just signed.
-                onSigned={() => setSignedTick((tick) => tick + 1)}
-                signedTick={signedTick}
-              />
-            )}
-          </EditorProvider>
+          {active.kind === "document" ? (
+            <>
+              <IndexingIndicator docId={selected?.id ?? null} />
+              {/* The provider sits above both the palette and the viewer: the palette sets
+                  the tool, the viewer's overlay draws with it, and the provider needs the
+                  page the viewer is on. */}
+              <EditorProvider
+                documentId={selected?.id ?? null}
+                page={visiblePage}
+                selectRequest={selectRequest}
+              >
+                <EditorPane entry={selected} currentPage={visiblePage} />
+                <ViewerPane
+                  ref={viewerRef}
+                  entry={selected}
+                  jump={jump}
+                  annotationsVisible={annotationsVisible}
+                  onPageChange={setVisiblePage}
+                />
+                {/* Inside the provider because the pane reads and edits annotations through it:
+                    the same `refresh()` that feeds the overlay feeds this list, so the two
+                    cannot disagree about which rows exist (D-A11). */}
+                <CommentPane
+                  onJumpToPage={(page) => handleOpenHitPage(page)}
+                  documentId={selected?.id ?? null}
+                />
+                {/* Inside the provider because the marks are provider state: the panel and the
+                    overlay read the same list, so a mark drawn on the page appears in the list and a
+                    removal in the list disappears from the page. */}
+                <RedactPanel documentId={selected?.id ?? null} />
+                {/* Fill & Sign. Mounted beside Redact rather than in the annotation palette: both are
+                    a mode over the page rather than a mark kind, and the placement surface needs the
+                    page to itself. This is also the only caller that sets `visualSignature`, so without
+                    it the backend's label had no way to be reached. */}
+                <FillSignPanel documentId={selected?.id ?? null} page={visiblePage} />
+                {/* D-SG7 requires the badge to be *rendered*, not merely computed. Mounted here rather
+                    than inside a pane so it is never conditional on which pane is open: a signature
+                    the user cannot see is a check they cannot benefit from. */}
+                {selected && <SignatureBadgeChip documentId={selected.id} />}
+                {/* The badge reports; this is how a signature gets there in the first place. Placed
+                    beside the badge so the state and the action that produces it are found together,
+                    and outside any pane for the same reason the badge is. */}
+                {/* SCOPE-A's write path had no UI at all: `protect_document` was registered, tested and
+                    unreachable. Placed beside Sign for the same reason Sign sits beside the badge --
+                    the file-level actions are found together, and both write a sibling copy rather than
+                    touching the original. */}
+                {selected && <ProtectAction documentId={selected.id} />}
+                {selected && (
+                  <SignAction
+                    documentId={selected.id}
+                    // Re-read the badge after signing: the file is now signed, so leaving the old
+                    // verdict on screen would show `unsigned` for a document the user just signed.
+                    onSigned={() => setSignedTick((tick) => tick + 1)}
+                    signedTick={signedTick}
+                  />
+                )}
+              </EditorProvider>
+            </>
+          ) : active.kind === "all-tools" ? (
+            <AllToolsSurface />
+          ) : (
+            <section className="home-surface" aria-label="Home">
+              <h1>Home</h1>
+            </section>
+          )}
         </section>
       </main>
     </div>

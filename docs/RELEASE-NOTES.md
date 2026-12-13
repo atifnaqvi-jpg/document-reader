@@ -178,6 +178,27 @@ on for this tree.
 
 ---
 
+## 1.6.2 — development version, **not a release** — the P3.6 shell begins
+
+**A development marker, not a shipping artefact.** The P3.6 work (the UX shell from
+`docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`) builds toward **1.7.0**, the version `docs/P3-PLAN.md`
+assigns to that phase. This patch does not ship anything: it moves the tree off `1.6.1`. That is
+required rather than cosmetic, because `the_tree_version_is_ahead_of_every_published_tag` refuses
+any untagged commit carrying a version a published tag already owns, and three documentation
+commits had landed after `v1.6.1` without a bump. No build was hand-run and none was published.
+
+That rule is the same one `1.2.1`, `1.3.1` and `1.4.1` serve: an in-flight phase carries a
+development number so the tree stays ahead of the last tag without claiming a release nobody
+confirmed.
+
+**What is in it.** The first unit of the shell, S1.1: a tab strip with a fixed Home tab, a
+closable `All tools` tab, and one closable tab per open document, mounted in the real application
+and exercised through it. The frontend gains `TabStrip`, `AllToolsSurface` and the `App` state
+that keeps the open-document tabs and the active surface. Nothing else changes.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain.
+
 ## 1.6.1 — Search finds the words on a scanned page
 
 **DocuPro 1.6.1 — the fix for a search that returned "No matches" on a page you can

@@ -1375,12 +1375,23 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S1 — the shell: tab strip with independent lifetimes
 
-- [ ] **S1.1** A tab strip with **one fixed tab** (Home, icon-only, no close control) and
+- [x] **S1.1** A tab strip with **one fixed tab** (Home, icon-only, no close control) and
       **closable tabs** for `All tools` and for each open document.
       Acceptance: opening two documents yields three closable-ish tabs plus the fixed Home;
       closing `All tools` leaves it absent from the strip. A test mounts the real app, opens two
       documents, asserts the tab count and that Home has no close affordance.
       **Mutation:** give Home a close control → the test dies.
+      **Landed 2026-12-13.** `src/components/TabStrip.tsx` (the strip), `AllToolsSurface.tsx` (an
+      honest empty destination; its catalogue is S4.1), and `App.tsx` state: `openDocuments`
+      (a set, so re-selecting a document focuses its tab rather than adding a second), `active`
+      (which surface is shown), `allToolsOpen` (closable independently of `active`). Tests:
+      `src/App.tabs.test.tsx`, four cases against the mounted app --- one fixed Home tab with no
+      button inside it, one closable tab per open document, the `All tools` tab absent after its
+      close, click-to-switch, and a close scoped to one document. **Mutations, both in the guarded
+      component and both a pair:** giving Home a `closeLabel`/`onClose` makes
+      `shows a fixed Home tab…` fail on `within(home).queryByRole("button")` (CAUGHT); making
+      `closeAllToolsTab` a no-op makes `removes the All tools tab…` fail (CAUGHT). The Home
+      *surface* (S1.4) is deliberately not claimed here --- the strip renders a labelled stub.
 
 - [ ] **S1.2** **The independent-lifetime rule (Q2a).** Closing the `All tools` tab must leave
       the document's tool panel mounted.

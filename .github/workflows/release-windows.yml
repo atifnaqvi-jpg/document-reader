@@ -269,7 +269,7 @@ jobs:
           foreach ($match in [regex]::Matches($output, "(\d+) passed")) {
             $passed += [int]$match.Groups[1].Value
           }
-          # The floor is 1277. It was 1267, measured on this target in run 48421397535 at
+          # The floor is 1318. It was 1267, measured on this target in run 48421397535 at
           # 2d30d53; run 48575156386 measured 1275 on the same target at `99ca6d2`, and the two
           # guards added with the blocking OCR proof step make 1277. It is the Linux INCLUDED_PASSED
           # (1287, measured with a native engine) less 20 for the tests that are `cfg(unix)`:
@@ -280,7 +280,7 @@ jobs:
           # Raised by 2 with the two guards added in the same commit as the blocking OCR step, on
           # the same reasoning the derivation below records: the floor tracks the suite, and the
           # measured Windows count was 1275 before those guards existed.
-          if ($passed -lt 1277) {
+          if ($passed -lt 1318) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
@@ -465,6 +465,12 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.6.2** — development version, not a release.
+
+            A development marker while the P3.6 UX shell is built toward 1.7.0. The tree moved off
+            1.6.1 so it stays ahead of the last published tag; no build was hand-run under this
+            number and none was published. What shipped is 1.6.1, below.
+
             **DocuPro 1.6.1** — Search finds the words on a scanned page.
 
             The fix for a search that returned "No matches" on a page you can plainly read. Two

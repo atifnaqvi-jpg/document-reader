@@ -2219,3 +2219,63 @@ and `ci_workflow.rs`'s assertion on the workflow text -- or the pair disagrees. 
 The general rule this turn paid for twice: **a local green run proves the tests pass, not that
 CI's arithmetic about them still holds.** Every new test has to be classified -- does it need
 the library or not -- and then both pins consulted.
+
+## Iteration 30 — 2026-12-13 — P3.6 S1.1 (the tab strip) — green
+
+- Task: P3.6 S1.1 — a tab strip with one fixed, icon-only Home tab (no close control) and
+  closable tabs for `All tools` and each open document; a test mounts the real app, opens two
+  documents, asserts the tab count, Home's missing close affordance, and that closing `All tools`
+  removes just that tab.
+- Test: `src/App.tabs.test.tsx` (red before: **yes** — all four cases failed with
+  `Unable to find role="tab"`, i.e. no tablist existed). Cases: fixed Home with
+  `within(home).queryByRole("button") == null`, one closable tab per open document, `All tools`
+  absent after close, click-to-switch, and a close scoped to one document.
+- Files: `src/components/TabStrip.tsx`, `src/components/AllToolsSurface.tsx` (both new),
+  `src/App.tsx`, `src/App.css`, `src/App.tabs.test.tsx` (new).
+- Gate: cargo test **1212 passed / 127 ignored**, AND `--include-ignored` **1339 passed / 0
+  ignored**, clippy clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest
+  **338 passed** (26 files; +4 tests, +1 file from the new suite). Both counts measured on this
+  host with the fetched PDFium and `OCR_EXE=tesseract`, not incremented.
+- Commit: `feat(p3.6): the tab strip` (this entry is in the commit it describes).
+- Learned:
+  - **Home is a `role="tab"` container, not a `<button>`.** That is what lets a per-document
+    close control live *inside* a tab without nested-button markup, and it makes "Home has no
+    close affordance" assertable as `within(home).queryByRole("button") === null` rather than as
+    a count somewhere else. `TabStrip` is the one component; `Tab` is internal.
+  - **The open-document list is a set, not a click history.** Re-selecting a library row focuses
+    its existing tab (`some((e) => e.id === entry.id) ? current : [...current, entry]`) instead
+    of appending a second. A tab is a surface, and two tabs for one document would be two views
+    of the same thing with independent scroll state for no reason.
+  - **Closing a tab is not removal.** `closeDocumentTab` drops the *view*; the document stays in
+    the library. `handleForget` (D14) now also drops the tab, because a removed document has no
+    surface left to render --- but the two are distinct paths and neither calls the other.
+  - **`active` and `selected` are deliberately separate.** `selected` is the viewer's source of
+    truth and the body still reads it; `active` only decides which surface is shown. Keeping them
+    apart is what lets S1.2's independent-lifetime rule (Q2a) be implemented next without
+    entangling the tab with the panel.
+  - **Two mutations, both in the guarded file, both a pair (red then restored green).**
+    (1) `TabStrip.tsx`: added `onClose`/`closeLabel` to the Home tab → `shows a fixed Home tab…`
+    failed at `expected <button> to be null`; restored → 4 passed. (2) `App.tsx`:
+    `setAllToolsOpen(true)` in place of `false` in `closeAllToolsTab` → `removes the All tools
+    tab…` failed; restored → 4 passed. `cmp`/`grep` confirmed each mutation landed.
+  - **Pre-existing branch reds, resolved as bookkeeping, not as S1.1 work.** `HEAD` (`e375274`)
+    was already red for two reasons unrelated to this task, both reproduced on a clean
+    `git stash`: (a) `the_tree_version_is_ahead_of_every_published_tag` failed because three
+    docs/chore commits (`d556086`, `6c4c2ac`, `e375274`) landed after tag `v1.6.1` without a
+    carrier bump; (b) the test-count pins in `test_count_pins.rs`/`gate.sh`/`ci.yml` said 1166 /
+    1298, while the tree reported 1212 / 1339 — ten commits since `ea814ae` (the last pin move)
+    added ~46 plain and ~41 include-ignored tests and moved no pin. Both are fixed here because
+    nothing can be committed under a red gate, and the R-H3 / dev-patch precedent (1.2.1, 1.3.1,
+    1.4.1) covers "in-flight phase carries a development number". The version moved to **1.6.2**
+    (all six carriers) with a `## 1.6.2` notes section and a release-body headline saying plainly
+    it is a development marker, not a 1.7.0 release; **1.7.0 stays reserved for P3.6**.
+  - **The Windows floor is derived, not measured, and says so.** `1339 - 3 - 20 + 3 - 1 = 1318`
+    by the arithmetic guard the file already holds (every delta term is unchanged because none of
+    the 41 new tests is platform-gated). The first shipping-target run after this must compare to
+    1318 and replace the comment with the measured figure, exactly as the 2026-12-07 entry did
+    for 1249. This is a prediction, and it is labelled as one.
+  - **`gate.sh` refuses to run with a dirty `gate.sh`.** The pins had to be committed before the
+    gate would even start; the full gate was therefore run after the commit below, not before.
+  - Next startable: **S1.2** (the independent-lifetime rule, Q2a) — `active`/`allToolsOpen` are
+    already separate state, so the test can close the `All tools` tab with a document's panel open
+    and assert the panel survives.
