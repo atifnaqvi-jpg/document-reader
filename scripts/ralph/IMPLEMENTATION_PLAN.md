@@ -1412,8 +1412,20 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       calling `setAllToolsOpen(false)` fails `closes the panel without closing the tab…` (CAUGHT).
       The catalogue itself is still S4.1 — the panel renders the honest empty `AllToolsSurface`.
 
-- [ ] **S1.3** Active vs inactive tab styling, and a **favourite toggle inside the document
+- [x] **S1.3** Active vs inactive tab styling, and a **favourite toggle inside the document
       tab** (design §2, measured in shot 08).
+      **Landed 2026-12-13.** Two cues on `.tab.active` (a raised background and a heavier weight)
+      versus the grey `.tab`, pinned by a stylesheet guard that asserts the *difference* rather
+      than two absolutes. The star lives in `TabStrip.tsx`'s `Tab`, rendered only when a document
+      supplies a `favourite` prop -- so Home and the catalogue tab carry none. The set of ids is
+      owned by `App` (`favourites`) and persisted under `tabs.favourites`; the read-back is gated
+      by `favouritesReady` so the empty default cannot overwrite a stored set. The helpers live in
+      `src/state/favourites.ts` and are total on corrupt input. Tests: `src/state/favourites.test.ts`
+      (helpers) and `src/App.favourites.test.tsx` (five mounted cases), plus two guards in
+      `tests/app_css_chrome.rs`. **Mutations, five, each a red/green pair:** removing the star's
+      `cursor` (CSS guard, CAUGHT), making active's background equal the base (CSS guard, CAUGHT),
+      giving Home a star (CAUGHT), dropping `stopPropagation` (CAUGHT), and sharing one favourite
+      across tabs (CAUGHT twice).
 
 - [ ] **S1.4** A minimal **Home** surface (Q1): recent documents and a tool entry point. No
       promotion, no cloud, no sign-in affordances. An honest empty state: *"No documents yet.

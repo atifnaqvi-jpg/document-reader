@@ -2334,3 +2334,67 @@ the library or not -- and then both pins consulted.
   - Next startable: **S1.3** (active vs inactive tab styling + the in-tab favourite toggle) — the
     strip already carries per-tab `selected`; S1.3 adds the styling and the star control. S1.4
     (the Home surface) is the other independent piece. Neither depends on the tool panel.
+
+## Iteration 32 — 2026-12-13 — P3.6 S1.3 (tab styling + in-tab favourite) — green
+
+- Task: P3.6 S1.3 — distinguish the active tab from the inactive ones (design §2), and put a
+  favourite toggle *inside the document tab* only (Home and the catalogue tab carry none), with the
+  favourite persisted and independent per document.
+- Test: `src/state/favourites.test.ts` + `src/App.favourites.test.tsx` (red before: **yes** —
+  the module did not resolve, so the suite failed to import; the mounted cases then failed on a
+  missing `Favourite <title>` control), and two guards in `src-tauri/tests/app_css_chrome.rs`
+  (`the_tab_favourite_control_has_a_rule` failed with "no rule … has the selector `.tab-favourite`").
+- Files: `src/state/favourites.ts` (new), `src/state/favourites.test.ts` (new),
+  `src/App.favourites.test.tsx` (new), `src/components/TabStrip.tsx`, `src/App.tsx`, `src/App.css`,
+  `src-tauri/tests/app_css_chrome.rs`, and the six count carriers (`test_count_pins.rs`,
+  `gate.sh`, `ci.yml`, `release-windows.yml`, `ci_workflow.rs`).
+- Gate: cargo test **1214 passed / 127 ignored**, AND `--include-ignored` **1341 passed / 0
+  ignored**, clippy clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **354
+  passed** (29 files). The gate was run **twice**, both green, so the pins are not a one-off read.
+  Both Rust counts are **measured** on this host with the fetched PDFium and `OCR_EXE=tesseract`,
+  not incremented: the delta is +2 in each shape, and `1341 - 127 = 1214` holds.
+- Commit: `feat(p3.6): tab styling and the in-tab favourite (S1.3)` (`ec7bd1b`; the plan/log update
+  is the follow-up commit this entry rides in).
+- Learned:
+  - **`.tab` cannot be found with `rule_containing`.** That helper is a substring match, and `.tab`
+    is a prefix of `.tab-strip`, `.tab-label` and `.tab-close`, so a scan for `.tab` answered about
+    `.tab-strip`. Added `declarations_of_rule`, which matches the selector exactly (splitting a
+    selector list on commas). The active/inactive guard uses it for both `.tab` and `.tab.active`.
+    Without it the guard would have compared the strip's background to the active tab's and passed
+    for the wrong reason — the vacuous-guard shape the agent notes warn about.
+  - **The styling rule mostly pre-existed.** S1.1's CSS already set `.tab.active { background: …;
+    font-weight: … }`. S1.3's styling half is therefore *making the inactive style explicit*
+    (`background: var(--bg-panel)` on `.tab`, so the difference is named on both sides rather than
+    inherited) plus a guard that pins the *difference*. The favourite star and its persistence are
+    the genuinely new behaviour. The guard is honest about this: it asserts a difference, not that
+    the rule was newly written.
+  - **The favourite is a set of document ids, not a per-tab flag.** A per-tab boolean dies with the
+    tab; the whole point of a favourite is that it outlives the surface. So `App` owns a
+    `Set<string>` of ids, persisted under `tabs.favourites`, and `TabStrip` asks `favourites.has(id)`.
+    This is also why the read-back is gated by `favouritesReady`: without it the empty default would
+    fire `setAppState` on first render and clobber a stored row before it arrived (the exact shape
+    `ReadingMode`'s `chromeReady` guards against).
+  - **Two cues, not one, on the active tab.** `assert_ne!(base_bg, active_bg)` would pass on a
+    background alone; the design uses a heavier weight as the second cue, so a theme that overrides
+    one colour still leaves a visible difference. The guard asserts both.
+  - **Five mutations, every one a red/green pair, all in the file the guard reads.**
+    `.tab-favourite` minus `cursor` → favourite CSS guard dies (CAUGHT, via
+    `MUTATE_RUNTIME_READ=src/App.css`). `.tab.active` background set to `var(--bg-panel)` (equal to
+    `.tab`) → active/inactive guard dies (CAUGHT). Home given a `favourite` → "puts the toggle … only
+    there" dies (CAUGHT). Star's `onClick` with `stopPropagation` removed → "toggles … without
+    switching" dies (CAUGHT). `favourites.has(id)` replaced by `favourites.size > 0` → independence
+    and read-back both die (CAUGHT twice). Each was restored and re-run green; `cmp`/`diff` confirmed
+    each mutation landed.
+  - **The window counts and the frontend count are separate reports.** The two Rust pins moved +2
+    each (the two new CSS text guards, cross-platform, not `#[ignore]`d); the Windows floor
+    1318→1320 by the same +2 and is still a *derivation* (`1341 - 3 - 20 + 3 - 1`), labelled as one
+    for the next shipping-target run to replace with a measurement. vitest has no pin; 341→354 is
+    its own total, reported for the log's arithmetic (+13 tests, +2 files).
+  - **A stale release-windows prose block was corrected, not left.** The comment above the release
+    floor still claimed "INCLUDED_PASSED (1287 …) … (1269 -> 1287)" long after the real count was
+    1341. The `release_workflow_comment_states_the_floor_it_enforces` guard only checks the number,
+    so stale *prose* passes it — the same class as a design doc citing a renamed test. Rewrote it to
+    point at the one source (`CI_WINDOWS_PASSED_FLOOR`) and state the current derivation once.
+  - Next startable: **S1.4** (the minimal Home surface: recent documents + a tool entry point, the
+    honest empty state). S1.3 depended only on the strip's `selected`, which was already there, so
+    nothing in S2 is blocked by it; S2.1 (the icon rail) is the other independent next step.
