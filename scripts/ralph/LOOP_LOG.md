@@ -2596,3 +2596,60 @@ the library or not -- and then both pins consulted.
     the guard for the structural rule, not the presence of any one class name.
   - Next startable: **S3.1** (an open pane narrows the page column and the page re-flows; design
     §2). The rail is now the only mode surface, so S3's three page behaviours build on it.
+
+## Iteration 37 — P3.6 S3.1 (pane resizes the page) — green
+- Task: P3.6 S3.1 — an open pane narrows the page column and the page re-flows (design §2). Before
+  this, `CommentPane` was the next block in the scrolling `.content` column, so it rendered *below*
+  the viewer and the page kept its full width.
+- Test: `src/App.document-view.test.tsx` (red before: **yes** — the first case failed with
+  "the page area must be one row that holds the page and its pane: expected null not to be null",
+  because `.document-view` did not exist). Three cases mount `Root`, open a library document, and
+  assert: the pane is a *sibling* of `.page-column` inside `.document-view` with the page first;
+  the page stays mounted while the pane is open; and the pane closes from its own `Close Comments`
+  control and re-opens from the View menu, still in the row. Plus
+  `an_open_pane_resizes_the_page_rather_than_landing_below_it` and its parser test in
+  `tests/app_css_chrome.rs` (red before: **yes** — "no rule in App.css has the selector
+  `.document-view`").
+- Files: `src/App.tsx` (`.document-view` row holding `.page-column` + `CommentPane`; new
+  `commentsOpen` state and a View toggle), `src/App.css` (`.document-view`, `.page-column`, pane
+  header/close rules), `src/components/CommentPane.tsx` (optional `onClose`, header with a
+  `Close Comments` button), `src/components/Menu.tsx` + `Toolbar.tsx` (View-menu Comments toggle),
+  `src/App.document-view.test.tsx` (new), `src/App.tabs.test.tsx` (the `^Close ` count is now
+  scoped to the tablist, because the pane's close control also matches), `src-tauri/tests/
+  app_css_chrome.rs`, and the six count carriers (`test_count_pins.rs`, `gate.sh`, `ci.yml`,
+  `release-windows.yml`, `ci_workflow.rs`).
+- Gate: cargo test **1220 passed / 127 ignored**, AND `--include-ignored` **1347 passed / 0
+  ignored** (both measured on this host, PDFium fetched, `OCR_EXE=tesseract`), clippy clean
+  (`-D warnings`, test targets included), `cargo fmt --check` clean (one trailing blank line
+  fixed), tsc clean, vitest **373 passed** (34 files; +3 from the new document-view test, 370 ->
+  373). Two Rust tests added, so the Rust pins moved **1218->1220**, **1345->1347**, Windows
+  derived **1324->1326**; measured, not incremented: `1220 + 127 = 1347`, and
+  `1347 - 3 - 20 + 3 - 1 = 1326`.
+- Commit: `feat(p3.6): an open pane resizes the page (S3.1)`.
+- Learned:
+  - **A CSS guard on a flex fact is only honest if it names the fact the page needs.** jsdom does
+    not lay out, so "the page narrows" cannot be observed in a mounted test; it is `display: flex`
+    on the row, `flex: 1` *and* `min-width: 0` on the page column, and `flex-shrink: 0` on the
+    pane. `min-width: 0` is the one that is easy to omit and easy to miss: a flex item defaults to
+    `min-width: auto`, so without it the page refuses to shrink below its raster and the pane
+    pushes the column wider instead of resizing the page. The guard names it separately for that
+    reason.
+  - **Six mutations, six catches, every one in the file the guard reads.** `flex-direction:
+    column` on `.document-view`, `flex: 0 1 auto` on `.page-column`, `flex-shrink: 1` on
+    `.comment-pane` were restored in `App.css` and each failed the Rust guard; deleting the pane
+    `<CommentPane>` (3 vitest dies), nesting it inside `.page-column` (2 dies), and making the
+    close button a no-op (1 die) were restored in `App.tsx`/`CommentPane.tsx`. The pane-never-
+    renders mutant is the one that proves the mounted test is not vacuous: the CSS guard alone
+    would have stayed green with no pane in the DOM at all.
+  - **A new closable pane renames an existing test's arithmetic.** `App.tabs.test.tsx` counted
+    `button /^Close /` document-wide and expected 3; `Close Comments` made it 4. The right fix is
+    to scope the tab assertion to `tablist "Open tabs"`, not to weaken the count -- the tabs claim
+    is about the strip, and the pane's control is not a tab control. Worth remembering: any new
+    closable surface will collide with that regex again.
+  - **Pin mutation check: the first attempt mutated nothing and looked like a survivor.** Line 669
+    of `ci.yml` was the Windows floor *before* I edited the comment above it; after the edit the
+    floor had moved to 666 and my `sed` on 669 hit a different line, so the guard stayed green.
+    Re-running on the correct line failed `the_windows_floor_is_the_measured_count`. Mutating by
+    line number after an edit to the same file is the trap; `git diff --stat` showed a change, but
+    not the one intended -- read the diff, not just its presence.
+  - Next startable: **S3.2** (a floating menu/toast overlays the page, leaving layout untouched).

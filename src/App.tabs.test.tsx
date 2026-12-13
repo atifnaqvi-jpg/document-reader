@@ -97,8 +97,11 @@ describe("App: the tab strip (P3.6 S1.1)", () => {
     const home = screen.getByRole("tab", { name: "Home" });
     expect(within(home).queryByRole("button")).toBeNull();
 
-    // ...while the catalogue and both documents are closable.
-    expect(screen.getAllByRole("button", { name: /^Close / })).toHaveLength(3);
+    // ...while the catalogue and both documents are closable. Scoped to the strip: the document
+    // view now has its own closable pane (`Close Comments`, P3.6 S3.1), which is not a tab
+    // control and must not be counted as one.
+    const strip = screen.getByRole("tablist", { name: "Open tabs" });
+    expect(within(strip).getAllByRole("button", { name: /^Close / })).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Close All tools tab" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close LEA" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close Maastricht" })).toBeInTheDocument();

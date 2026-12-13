@@ -406,8 +406,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1218 ]; then
-            echo "::error::only $passed tests ran; 1218 is the measured baseline. A test stopped being collected."
+          if [ "$passed" -lt 1220 ]; then
+            echo "::error::only $passed tests ran; 1220 is the measured baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -657,16 +657,15 @@ jobs:
           #
           # **Measured.** The derivation above was confirmed by the first Windows run in which all
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
-          # The current figure of 1249 was measured on run 47918935886 at 66900a3, again exactly as
-          # derived -- and that is the first run in this phase that could execute at all, because the
-          # two before it died in the build script with the recognition payload never fetched.
-          # Before that this was a prediction, and it was worth checking -- row 9 had never run
-          # anywhere, and finding out that it did not even compile, then that compress was broken on
-          # Windows, took three runs. The arithmetic held; the code underneath it did not.
+          # The figure above (1249) is P3.5's and the derivation block describes that tree; it has
+          # not been re-totalled since. The current floor is the measured Linux INCLUDED_PASSED
+          # (1347) less the Linux-only tests: `1347 - 3 - 20 + 3 - 1 = 1326` (the `- 1` is the
+          # one Windows-only test the two new `App.css` guards displace, so the delta still nets
+          # out). P3.6 S3.1 moved it 1324 -> 1326 with two new cross-platform text guards.
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1324) {
+          if ($passed -lt 1326) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

@@ -637,3 +637,107 @@ fn selector_has_class(selector: &str, class: &str) -> bool {
     }
     false
 }
+
+// ---------------------------------------------------------------------------------------------
+// The page area's three behaviours: a pane *resizes* the page (P3.6 S3.1, design §2)
+// ---------------------------------------------------------------------------------------------
+
+/// Design §2 gives the page area three behaviours and keeps them apart: a pane **resizes** the
+/// page, a floating menu **overlays** it, a banner sits **above** it. Before S3.1 DocuPro had
+/// only the first and used it for nothing -- `CommentPane` was a block below the viewer in the
+/// scrolling `.content` column, so its width never reached the page.
+///
+/// The structural half -- that the pane and the page column are siblings in one row -- is proven
+/// by `src/App.document-view.test.tsx`, which mounts the app. What a mounted test cannot see is
+/// the *mechanism*: jsdom does not lay out, so "the page narrows" is a flex fact, and this reads
+/// it from the stylesheet. The row must be a flex row; the page column must be the flexible
+/// member (`flex: 1` with `min-width: 0`, or the page refuses to shrink below its raster); and
+/// the pane must be a fixed-width column that does not shrink, so it keeps its width and the page
+/// gives up the difference.
+///
+/// Mutation pair (each in `App.css`, the file this reads): `.document-view` `flex-direction:
+/// column` (CAUGHT -- the row stops resizing), `.page-column` `flex: 1` removed (CAUGHT -- the
+/// column no longer takes the remaining width), `.comment-pane` `flex-shrink: 0` -> `1`
+/// (CAUGHT -- the pane compresses instead of holding its width).
+#[test]
+fn an_open_pane_resizes_the_page_rather_than_landing_below_it() {
+    let css = app_css();
+
+    // The row. A `column` here is the old stacked layout with new class names: the pane would be
+    // below the page again and the page would keep its full width.
+    let row = declarations_of_rule(&css, ".document-view");
+    assert_eq!(
+        declaration(&row, "display"),
+        Some("flex"),
+        "the page area must be a flex row so a pane and the page share it. Declarations: {row:?}"
+    );
+    assert_ne!(
+        declaration(&row, "flex-direction"),
+        Some("column"),
+        "a column stacks the pane below the page, which is the defect S3.1 removes"
+    );
+
+    // The page column: the member that gives up width. `min-width: 0` is not decoration --
+    // a flex item defaults to `min-width: auto`, so without it the page refuses to shrink below
+    // its rendered width and the pane pushes the column wider or overflows instead of narrowing
+    // the page.
+    let column = declarations_of_rule(&css, ".page-column");
+    assert_eq!(
+        declaration(&column, "flex"),
+        Some("1"),
+        "the page column must be the flexible member so it takes the width the pane leaves. \
+         Declarations: {column:?}"
+    );
+    assert_eq!(
+        declaration(&column, "min-width"),
+        Some("0"),
+        "the page column needs `min-width: 0`; a flex item's auto minimum would stop it narrowing \
+         below the page's raster width, so the pane would not resize it. Declarations: {column:?}"
+    );
+
+    // The pane: fixed width, and it keeps it. A shrinkable pane would compress as the page column
+    // grew, so the page would not give up exactly the pane's width.
+    let pane = declarations_of_rule(&css, ".comment-pane");
+    assert_eq!(
+        declaration(&pane, "flex-shrink"),
+        Some("0"),
+        "the pane must not shrink; it is a fixed column and the page gives up its width. \
+         Declarations: {pane:?}"
+    );
+    let width = declaration(&pane, "width").unwrap_or_else(|| {
+        panic!("the pane must declare a width to subtract from the page. Declarations: {pane:?}")
+    });
+    assert!(
+        width.ends_with("px"),
+        "the pane's width must be an absolute length (`px`), not `{width}`: a relative width makes \
+         the page's narrowing depend on the window rather than the pane"
+    );
+
+    // And it must be *in flow*, not floating over the page: `resizes` is the opposite of
+    // `overlays` (S3.2), and an absolutely positioned pane would cover the page instead.
+    let position = declaration(&pane, "position");
+    assert!(
+        position.is_none() || position == Some("relative"),
+        "the pane must stay in flow; `position: {position:?}` would overlay the page, which is \
+         S3.2's behaviour, not S3.1's"
+    );
+}
+
+/// `.document-view` is a *class token* the guard above depends on, so the stylesheet must carry a
+/// rule for it at all. Folded into the guard above by construction (it panics on a missing rule),
+/// but kept legible here as the reason the mounted test and this guard name the same class.
+#[test]
+fn the_rule_parser_finds_one_rule_among_many_and_ignores_comments() {
+    // `declarations_of_rule` is exact-selector, so `.document-view` must not be confused with a
+    // longer class that shares its prefix -- the same hazard `.tab` had against `.tab-strip`.
+    let sample = ".document-view {\n  display: flex;\n}\n.document-view-extra {\n  gap: 1px;\n}";
+    let decls = declarations_of_rule(sample, ".document-view");
+    assert_eq!(declaration(&decls, "display"), Some("flex"));
+
+    // A comment naming a selector is not that selector.
+    let commented = "/* .page-column {\n  flex: 1;\n} */\n.other {\n  color: red;\n}";
+    assert!(
+        !any_rule_styles(commented, ".page-column"),
+        "a selector inside a block comment is not a rule"
+    );
+}

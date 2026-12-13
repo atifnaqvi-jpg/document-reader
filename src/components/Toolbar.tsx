@@ -17,6 +17,9 @@ interface Props {
   onNavigate: (where: NavigationTarget) => void;
   onOpenBookmark: (page: number) => void;
   getCurrentPage: () => number;
+  /** P3.6 S3.1: forwarded to the View menu's Comments-pane toggle. */
+  commentsOpen: boolean;
+  onToggleComments: () => void;
 }
 
 export function Toolbar({
@@ -32,6 +35,8 @@ export function Toolbar({
   onNavigate,
   onOpenBookmark,
   getCurrentPage,
+  commentsOpen,
+  onToggleComments,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -52,6 +57,8 @@ export function Toolbar({
           onNavigate={onNavigate}
           onOpenBookmark={onOpenBookmark}
           getCurrentPage={getCurrentPage}
+          commentsOpen={commentsOpen}
+          onToggleComments={onToggleComments}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

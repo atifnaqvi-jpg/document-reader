@@ -24,6 +24,12 @@ export interface CommentPaneProps {
   onJumpToPage: (page: number) => void;
   /** The open document, for XFDF export and import (D-A9). */
   documentId: string | null;
+  /**
+   * Hides the pane. Optional so the pane's own tests can render it without a shell; the document
+   * area supplies it, because design §5.4 names "panels that never close" as the anti-pattern the
+   * shell exists to remove, and this pane's close control is what makes it closable.
+   */
+  onClose?: () => void;
 }
 
 /** How an XFDF exchange is reported back to the user. */
@@ -141,7 +147,7 @@ export function threadAnnotations(rows: Annotation[]): Thread[] {
   return roots.map((root) => ({ root, nested: byParent }));
 }
 
-export function CommentPane({ onJumpToPage, documentId }: CommentPaneProps) {
+export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPaneProps) {
   // The provider exposes only the current page's annotations, which is what the overlay
   // draws. The pane is document-wide (D-A11), so it asks the DB through the same provider.
   const { allAnnotations, setStatus, reply, selectedId, setSelectedId } = useEditor();
@@ -345,7 +351,21 @@ export function CommentPane({ onJumpToPage, documentId }: CommentPaneProps) {
 
   return (
     <section className="comment-pane" aria-label="Comments">
-      <h2>Comments</h2>
+      <div className="comment-pane-header">
+        <h2>Comments</h2>
+        {/* The pane must be closable (design §5.4). Only a shell that supplies `onClose` gets the
+            control: the pane rendered on its own in a test has nothing to close. */}
+        {onClose ? (
+          <button
+            type="button"
+            className="comment-pane-close"
+            aria-label="Close Comments"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        ) : null}
+      </div>
       <div className="comment-controls">
         <label>
           Sort

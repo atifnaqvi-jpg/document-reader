@@ -1516,8 +1516,22 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S3 — three page behaviours
 
-- [ ] **S3.1** **Pane resizes** the page (design §2): an open pane narrows the page column and
+- [x] **S3.1** **Pane resizes** the page (design §2): an open pane narrows the page column and
       the page re-flows. The page is never covered.
+      *Landed 2026-12-13 (iteration 37).* The document area is one flex row (`.document-view`
+      holding `.page-column` and the pane), so the Comments pane is a **sibling of the page
+      column** rather than a block below the viewer in the scrolling `.content` column.
+      `src/App.document-view.test.tsx` mounts `Root` and asserts the sibling relationship and
+      left-to-right order (3 cases); `an_open_pane_resizes_the_page_rather_than_landing_below_it`
+      in `tests/app_css_chrome.rs` reads the mechanism from `App.css` (row is `flex`, page column
+      is `flex: 1` with `min-width: 0`, pane is `flex-shrink: 0` with a `px` width). The pane also
+      became closable (`Close Comments`) with a View-menu toggle, because design §5.4 names
+      "panels that never close" as the anti-pattern. Mutations all in `App.css`/`App.tsx`:
+      `flex-direction: column` on the row (CAUGHT), `flex: 0 1 auto` on the page column (CAUGHT),
+      `flex-shrink: 1` on the pane (CAUGHT), pane never rendered (3 dies), pane nested inside the
+      page column (2 dies), close button a no-op (1 dies). Two Rust tests added, so the six count
+      carriers moved 1220/1347/1326, measured.
+
 - [ ] **S3.2** **Floating menu / toast overlays** the page, leaving layout untouched.
 - [ ] **S3.3** **Banner sits above** in the page column, shrinking the page area.
 

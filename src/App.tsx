@@ -63,6 +63,10 @@ function Workspace() {
   // Whether the tool panel is showing. Opening it is what selecting the `All tools` tab does; it
   // outlives that tab's closure, and its own close control is the only thing that hides it.
   const [toolsPanelOpen, setToolsPanelOpen] = useState(false);
+  // Whether the Comments pane is showing (P3.6 S3.1). A document-level browsing pane lives beside
+  // the page and is present by default; its own close control hides it, and the View menu brings
+  // it back. Design §5.4: a panel that cannot be closed is the anti-pattern this shell removes.
+  const [commentsOpen, setCommentsOpen] = useState(true);
   // The starred document ids (S1.3). A property of the document, so it survives the tab closing
   // and reopening. Read back on mount below; `favouritesReady` gates the write so the empty
   // default cannot overwrite a stored set before it arrives (the ReadingMode pattern).
@@ -348,6 +352,8 @@ function Workspace() {
         onNavigate={handleNavigate}
         onOpenBookmark={handleOpenBookmark}
         getCurrentPage={getCurrentPage}
+        commentsOpen={commentsOpen}
+        onToggleComments={() => setCommentsOpen((open) => !open)}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (
@@ -410,27 +416,41 @@ function Workspace() {
                 selectRequest={selectRequest}
               >
                 <EditorPane entry={selected} currentPage={visiblePage} />
-                {/* The mode surface (P3.6 S2.1) sits beside the page it acts on, not in the
-                    scrolling properties column: a mode is chosen by the rail and the panel
-                    configures it (design §1). The rail is inside the provider because it reads
-                    and writes the active tool the overlay draws with. */}
-                <div className="viewer-with-rail">
-                  <ToolRail />
-                  <ViewerPane
-                    ref={viewerRef}
-                    entry={selected}
-                    jump={jump}
-                    annotationsVisible={annotationsVisible}
-                    onPageChange={setVisiblePage}
-                  />
+                {/* The document area (P3.6 S3.1, design §2): the page column and the browsing
+                    pane are **members of one row**, so an open pane narrows the page rather than
+                    landing below it in the scrolling .content column. The pane *resizes* the page;
+                    it does not overlay it (that is S3.2) and does not replace it. The flex
+                    declarations that make the row narrow the page are guarded in
+                    `tests/app_css_chrome.rs`; the sibling relationship here is guarded in
+                    `src/App.document-view.test.tsx`. */}
+                <div className="document-view">
+                  <div className="page-column">
+                    {/* The mode surface (P3.6 S2.1) sits beside the page it acts on, not in the
+                        scrolling properties column: a mode is chosen by the rail and the panel
+                        configures it (design §1). The rail is inside the provider because it reads
+                        and writes the active tool the overlay draws with. */}
+                    <div className="viewer-with-rail">
+                      <ToolRail />
+                      <ViewerPane
+                        ref={viewerRef}
+                        entry={selected}
+                        jump={jump}
+                        annotationsVisible={annotationsVisible}
+                        onPageChange={setVisiblePage}
+                      />
+                    </div>
+                  </div>
+                  {/* Inside the provider because the pane reads and edits annotations through it:
+                      the same `refresh()` that feeds the overlay feeds this list, so the two
+                      cannot disagree about which rows exist (D-A11). */}
+                  {commentsOpen ? (
+                    <CommentPane
+                      onJumpToPage={(page) => handleOpenHitPage(page)}
+                      onClose={() => setCommentsOpen(false)}
+                      documentId={selected?.id ?? null}
+                    />
+                  ) : null}
                 </div>
-                {/* Inside the provider because the pane reads and edits annotations through it:
-                    the same `refresh()` that feeds the overlay feeds this list, so the two
-                    cannot disagree about which rows exist (D-A11). */}
-                <CommentPane
-                  onJumpToPage={(page) => handleOpenHitPage(page)}
-                  documentId={selected?.id ?? null}
-                />
                 {/* Inside the provider because the marks are provider state: the panel and the
                     overlay read the same list, so a mark drawn on the page appears in the list and a
                     removal in the list disappears from the page. */}

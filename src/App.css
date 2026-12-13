@@ -1002,6 +1002,29 @@ button:disabled {
   color: var(--text-muted);
 }
 
+/* P3.6 S3.1: the pane is closable (design §5.4 forbids panels that never close). The header row
+   holds the title and its close control; the close control is a button like the All tools
+   panel's, muted until hovered so it does not compete with the list. */
+.comment-pane-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.comment-pane-close {
+  padding: 0 6px;
+  line-height: 1.4;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.comment-pane-close:hover {
+  color: var(--text);
+}
+
 .comment-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1592,13 +1615,38 @@ button:disabled {
   color: var(--text);
 }
 
+/* The document area (P3.6 S3.1, design §2). The page column and a document-level pane are
+   **members of one row**, so an open pane narrows the page instead of landing below it in the
+   scrolling `.content` column. This is the "resizes" behaviour: the pane takes its width from the
+   row and the page gives it up. A floating menu "overlays" instead (S3.2), and a banner sits
+   "above" (S3.3). */
+.document-view {
+  display: flex;
+  align-items: stretch;
+  /* The row is a block in `.content`, which scrolls. It carries the page area's height the way the
+     viewer alone used to (`height: 100%`), so the viewer keeps a definite height to size its
+     canvas against; `min-height: 0` lets the row shrink rather than force `.content` wider. */
+  height: 100%;
+  min-height: 0;
+}
+
+/* The page member: it takes every pixel the pane does not. `min-width: 0` overrides a flex item's
+   default `min-width: auto`, without which the page refuses to narrow below its raster and the
+   pane cannot resize it at all. */
+.page-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
 /* The tool rail (P3.6 S2.1). A narrow column of modes beside the page, not a row of tools in
    the properties pane: the rail changes the *mode* and the panel configures it (design §1).
    `.viewer-with-rail` is the row that holds it beside the viewer so the rail cannot scroll away
    with the page. */
 .viewer-with-rail {
   display: flex;
-  height: 100%;
+  flex: 1;
   min-height: 0;
 }
 

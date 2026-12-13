@@ -34,6 +34,9 @@ interface Props {
   onOpenBookmark: (page: number) => void;
   /** Zero-based current page, read at the moment "Add bookmark" is chosen. */
   getCurrentPage: () => number;
+  /** P3.6 S3.1: whether the Comments pane is showing, and the View-menu toggle for it. */
+  commentsOpen: boolean;
+  onToggleComments: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -51,6 +54,8 @@ export function Menu({
   onNavigate,
   onOpenBookmark,
   getCurrentPage,
+  commentsOpen,
+  onToggleComments,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -201,6 +206,21 @@ export function Menu({
             }}
           >
             {annotationsVisible ? "View original" : "View annotated"}
+          </button>
+          {/* P3.6 S3.1: the Comments pane's close control hides it; this is how a user who closed
+              it brings it back. Disabled with no document, because the pane is a document-level
+              view and there is nothing to browse without one. */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            aria-pressed={commentsOpen}
+            onClick={() => {
+              setOpen(false);
+              onToggleComments();
+            }}
+          >
+            {commentsOpen ? "Hide comments pane" : "Show comments pane"}
           </button>
 
           <p className="menu-group">Go</p>
