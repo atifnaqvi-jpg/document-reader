@@ -849,10 +849,15 @@ button:disabled {
   color: var(--danger, #d1242f);
 }
 
+/* A banner **above** the page area (P3.6 S3.3, design §2), not inside it. It is a member of the
+   `.viewer` column, sitting above the flexible `.viewer-canvas`, so it is in flow and takes its
+   height from the page rather than floating over it (S3.2) or sitting in its scroll range -- the
+   defect this step removes. `flex-shrink: 0` keeps the banner whole: a shrinkable banner would
+   compress its own text as the page grew instead of shrinking the page. Centring is
+   `margin: 0 auto` on the max-width box; the column is not a scrolling parent, so the P1.9.1
+   clipping hazard does not apply here. */
 .encrypted-banner {
-  /* Plain block layout. This sits inside `.viewer-canvas`, which scrolls; centring it is
-     `margin: 0 auto` on a max-width box, never flex alignment on the scrolling parent
-     (P1.9.1). The label and the sentence are inline and wrap on their own. */
+  flex-shrink: 0;
   margin: 0 auto 0.5rem;
   max-width: 40rem;
   padding: 0.5rem 0.75rem;

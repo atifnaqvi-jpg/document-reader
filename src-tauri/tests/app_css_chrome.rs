@@ -784,3 +784,57 @@ fn the_page_notice_overlays_the_page_rather_than_sitting_in_its_layout() {
          describing. Declarations: {toast:?}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The page area's three behaviours: a banner sits *above* the page (P3.6 S3.3, design §2)
+// ---------------------------------------------------------------------------------------------
+
+/// Design §2's third page-area behaviour: a banner sits **above** the page and shrinks it. This is
+/// the contrast to the other two -- a pane *resizes* the page sideways (S3.1) and a floating
+/// surface *overlays* it without touching layout (S3.2).
+///
+/// The defect S3.3 removes: the password-protected read-only notice (`.encrypted-banner`) was the
+/// first child of `.viewer-canvas`, the box that **scrolls**. That is not "above the page area", it
+/// is "at the top of the page's scroll range" -- scroll a zoomed page down and the sentence
+/// explaining why the document is read-only leaves the view, and it takes a line of the scroll
+/// instead of shrinking the visible page. It looks correct only until you scroll.
+///
+/// The structural half -- that the banner is a sibling of the scrolling canvas, above it in the
+/// viewer column -- is proven by `src/App.page-banner.test.tsx`, which mounts the app. jsdom does
+/// not lay out, so the *mechanism* by which "sibling above" becomes "shrinks the page" is this
+/// stylesheet fact: the banner does not shrink (`flex-shrink: 0`, so it keeps its full height and
+/// the page gives up the difference) and the page area is the flexible member (`flex: 1`). Without
+/// the pair the banner would compress into its own text or the page would overflow the column
+/// instead of shrinking.
+///
+/// Mutation pair (each in `App.css`, the file this reads): `.encrypted-banner` `flex-shrink: 0`
+/// removed or set to `1` (CAUGHT -- the banner compresses instead of the page), and
+/// `.viewer-canvas` `flex: 1` removed (CAUGHT -- the page area stops taking the remaining height,
+/// so "above" no longer shrinks anything).
+#[test]
+fn the_banner_sits_above_the_page_and_shrinks_it() {
+    let css = app_css();
+
+    // A rule at all: `declarations_of_rule` panics when `.encrypted-banner` has none, which is the
+    // "banner rendered but unstyled" shape -- it would then size to its text and neither sit as a
+    // distinct strip nor hold its height as the column sizes.
+    let banner = declarations_of_rule(&css, ".encrypted-banner");
+    assert_eq!(
+        declaration(&banner, "flex-shrink"),
+        Some("0"),
+        "the banner above the page must not shrink; a shrinkable banner compresses its own text as \
+         the page grows instead of taking height from it, which is the opposite of 'sits above and \
+         shrinks the page'. Declarations: {banner:?}"
+    );
+
+    // And the page area is the flexible member it takes that height from. Without `flex: 1` on the
+    // scrolling canvas the banner's height comes from somewhere else -- the column overflows --
+    // and "above" stops meaning "shrinks the page".
+    let canvas = declarations_of_rule(&css, ".viewer-canvas");
+    assert_eq!(
+        declaration(&canvas, "flex"),
+        Some("1"),
+        "the page area must be the flexible member of the viewer column so the banner above it \
+         takes height from the page. Declarations: {canvas:?}"
+    );
+}

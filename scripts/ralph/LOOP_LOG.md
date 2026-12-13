@@ -2703,3 +2703,48 @@ the library or not -- and then both pins consulted.
     on a real code path rather than a mocked handler.
   - Next startable: **S3.3** (a banner sits above the page column and shrinks the page area — the
     third behaviour, and the one that is *in flow* by design, the contrast to this overlay).
+
+## Iteration 39 — P3.6 S3.3 (a banner sits above the page) — green
+- Task: The page area's read-only banner **sits above** the page and shrinks it (design §2), the
+  third of the page area's three behaviours after S3.1's "a pane resizes" and S3.2's "a notice
+  overlays".
+- Test: `src/App.page-banner.test.tsx` (2 cases) + `the_banner_sits_above_the_page_and_shrinks_it`
+  in `src-tauri/tests/app_css_chrome.rs`. Red before: yes — case 1 (`canvas.contains(banner)`) was
+  `true` because `.encrypted-banner` was the first child of `.viewer-canvas`; the CSS guard had no
+  `.encrypted-banner` `flex-shrink` and read it as `None`.
+- Files: `src/components/ViewerPane.tsx` (moved `<EncryptedBanner>` out of `.viewer-canvas` to be a
+  sibling above it in the `.viewer` column), `src/App.css` (`.encrypted-banner` gains
+  `flex-shrink: 0`; comment rewritten), `src/App.page-banner.test.tsx` (new),
+  `src-tauri/tests/app_css_chrome.rs` (the CSS guard), and the six count carriers
+  (`test_count_pins.rs`, `gate.sh`, `ci.yml` Linux+Windows, `release-windows.yml`, `ci_workflow.rs`).
+- Gate: cargo test **1222 passed / 127 ignored**, AND `--include-ignored` **1349 passed / 0
+  ignored** (both measured on this host, PDFium fetched, `OCR_EXE=tesseract`), clippy clean
+  (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **378 passed** (36 files; +2 from
+  the new test, 376 -> 378). One Rust test added (both shapes), so the Rust pins moved
+  **1221->1222**, **1348->1349**, Windows derived **1327->1328**; measured, not incremented:
+  `1222 + 127 = 1349`, and `1349 - 3 - 20 + 3 - 1 = 1328`.
+- Commit: `feat(p3.6): a banner sits above the page (S3.3)`.
+- Learned:
+  - **"Above" means above the scroll area, not at the top of its scroll range.** The defect was
+    subtle because it *looks* right: `.encrypted-banner` sat first in `.viewer-canvas`, so it drew
+    at the top of the page area. But `.viewer-canvas` is the box that **scrolls**, so on a zoomed
+    page the sentence scrolled away with the page it describes, and took a line of scroll rather
+    than the height of the visible page. The fix is structural — a sibling above the flexible
+    canvas in the `.viewer` column — and the two halves prove it the S3.1/S3.2 way: mounted test for
+    the sibling/containment relation, CSS guard for `flex-shrink: 0` (banner) + `flex: 1` (canvas).
+  - **The mutation-by-line-number trap fired again, and was caught by reading the diff.** First
+    attempt `sed -i '0,/^  flex-shrink: 0;$/d'` deleted `.sidebar`'s `flex-shrink: 0` (line 55),
+    not the banner's — the guard stayed green because the banner was untouched. `git diff` named
+    `.sidebar`. Re-ran with the exact line number of the banner rule (`awk` to find it), and the
+    guard then failed correctly. Same lesson as iteration 37: read the diff, not just its presence.
+  - **`role="status"`, calm — unchanged.** The banner's role and copy were already correct (P2.4
+    T7); S3.3 moved it, it did not restyle its meaning. This is the *contrast* case the design
+    keeps: S3.2's toast is absolutely positioned (out of flow, overlays); this banner is in flow
+    above a `flex: 1` area (shrinks it). Same column, opposite mechanism — and both now guarded.
+  - **Pin carriers all moved by one and were mutation-checked in `ci.yml`.** `1222` mutated to
+    `1221` *in the workflow* failed `the_linux_job_pins_the_measured_passed_floor`; restored green.
+    The ignored count did not move (`127`), so `ci_workflow.rs`'s `"ne 127"` literal was untouched;
+    only the `-lt 1222` literal there moved.
+  - Next startable: **S4.1** (an All tools catalogue, flat grid, no gating badges, search field
+    above it — every shipped feature of design §9.1 must appear). S4.2 is the reachability guard,
+    which the whole section exists to install.

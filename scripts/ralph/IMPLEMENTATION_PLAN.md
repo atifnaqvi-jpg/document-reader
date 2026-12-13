@@ -1541,7 +1541,21 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       Carriers moved 1221/1348/1327, measured. **Note:** the task wording names a "floating menu"
       as well; the menu is already an absolute overlay and was not touched — this task delivered the
       *toast* half against a real defect, not a new menu surface.
-- [ ] **S3.3** **Banner sits above** in the page column, shrinking the page area.
+- [x] **S3.3** **Banner sits above** in the page column, shrinking the page area.
+      *Landed 2026-12-13 (iteration 39).* The password-protected read-only notice
+      (`.encrypted-banner`) was the first child of `.viewer-canvas`, the box that **scrolls** —
+      "at the top of the page's scroll range", not "above the page area": on a zoomed page it
+      scrolls out of view with the page it describes and takes a line of the scroll instead of
+      shrinking the visible page. It is now a sibling of `.viewer-canvas`, above it in the `.viewer`
+      column, with `flex-shrink: 0` while the canvas is `flex: 1`, so it keeps its height and the
+      page gives up the difference. `src/App.page-banner.test.tsx` mounts `Root` and asserts the
+      banner is not inside `.viewer-canvas`, is a sibling above it in the same column, and does not
+      follow the user to a plain document (2 cases); `the_banner_sits_above_the_page_and_shrinks_it`
+      in `tests/app_css_chrome.rs` reads the `flex-shrink: 0` / `flex: 1` pair from `App.css`.
+      Mutations, all in the file each guard reads: banner back inside `.viewer-canvas` (mounted
+      CAUGHT), `EncryptedBanner`'s `encrypted` guard dropped (case 2 CAUGHT), `.encrypted-banner`
+      `flex-shrink: 0` removed (CAUGHT), `.viewer-canvas` `flex: 1` removed (CAUGHT). One Rust test
+      added, so the six count carriers moved 1222/1349/1328, measured.
 
 ### S4 — the catalogue and reachability
 

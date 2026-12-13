@@ -415,12 +415,15 @@ export const ViewerPane = forwardRef<ViewerHandle, {
         </dl>
       </header>
 
-      <div className="viewer-canvas">
-        {/* P2.4 T7: a protected document opened and reads normally; only in-place editing
-            is unavailable. The notice says that much and names the explicit way forward,
-            so nothing here is modal or alarming. */}
-        <EncryptedBanner entry={entry} />
+      {/* P2.4 T7: a protected document opened and reads normally; only in-place editing is
+          unavailable. The notice says that much and names the explicit way forward, so nothing
+          here is modal or alarming. It sits **above** the page area in the viewer column (P3.6
+          S3.3, design §2), not inside `.viewer-canvas`: a banner at the top of the scroll range
+          scrolls out of view with the page it describes, and takes a line of the scroll rather
+          than shrinking the visible page. In flow above a `flex: 1` canvas, it shrinks the page. */}
+      <EncryptedBanner entry={entry} />
 
+      <div className="viewer-canvas">
         {error ? (
           <div className="render-error" role="alert">
             <p>
