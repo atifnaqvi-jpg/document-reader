@@ -137,6 +137,61 @@ pub struct Sidecar {
     pub tessdata_directory: PathBuf,
 }
 
+/// Strips the Windows extended-length prefix that Tesseract cannot open.
+///
+/// D31. `resource_dir()` returns a `\\?\`-prefixed path on Windows (the extended-length form,
+/// used so paths over 260 characters work). Rust's `Path::is_file` handles it, which is why
+/// `has_language("eng")` answered **true** while the engine could not read the very same file.
+/// Tesseract's own `fopen` does not understand the prefix: it joins `TESSDATA_PREFIX` with
+/// `/<lang>.traineddata` using a forward slash and asks the OS for
+/// `\\?\C:\...\tessdata/eng.traineddata`, which fails. The operator's stderr shows exactly
+/// that string, mixed separators and all.
+///
+/// The prefix is an artefact of how Rust builds the path, not something the engine asked for, so
+/// it is removed at the boundary where we hand paths to a foreign program.
+/// Strips the Windows extended-length prefix that Tesseract cannot open.
+///
+/// D31. `resource_dir()` returns a `\\?\`-prefixed path on Windows (the extended-length form,
+/// used so paths over 260 characters work). Rust's `Path::is_file` handles it, which is why
+/// `has_language("eng")` answered **true** while the engine could not read the very same file.
+/// Tesseract's own `fopen` does not understand the prefix: it joins `TESSDATA_PREFIX` with
+/// `/<lang>.traineddata` using a forward slash and asks the OS for
+/// `\\?\C:\...\tessdata/eng.traineddata`, which fails. The operator's stderr shows exactly
+/// that string, mixed separators and all.
+///
+/// The prefix is an artefact of how Rust builds the path, not something the engine asked for, so
+/// it is removed at the boundary where we hand paths to a foreign program.
+///
+/// Kept platform-independent so the rule can be tested on Linux: the strings a Windows build
+/// produces are the same strings, and a `cfg(windows)`-only function could not be exercised by
+/// CI's Linux job at all.
+fn strip_verbatim_prefix(text: &str) -> std::borrow::Cow<'_, str> {
+    const VERBATIM: &str = r"\\?\";
+    // `None` means "no marker", and only that: the caller distinguishes "unchanged" from
+    // "stripped" by whether the returned string is still the whole input, not by the Cow variant.
+    // Returning `Borrowed` for a stripped sub-slice would conflate the two and hand back the
+    // original path — which is exactly the bug this test caught.
+    let Some(rest) = text.strip_prefix(VERBATIM) else {
+        return std::borrow::Cow::Borrowed(text);
+    };
+    // `\\?\UNC\server\share` is the verbatim spelling of the UNC path `\\server\share`,
+    // so the marker is replaced by a single backslash pair rather than dropped: dropping it would
+    // turn a share into a relative path. Anything else simply loses the marker.
+    match rest.strip_prefix("UNC\\") {
+        Some(unc) => std::borrow::Cow::Owned(format!(r"\\{unc}")),
+        None => std::borrow::Cow::Owned(rest.to_string()),
+    }
+}
+
+/// The path as the engine should see it.
+fn for_child(path: &std::path::Path) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    match strip_verbatim_prefix(&text) {
+        std::borrow::Cow::Borrowed(_) => path.to_path_buf(),
+        std::borrow::Cow::Owned(stripped) => std::path::PathBuf::from(stripped),
+    }
+}
+
 impl Sidecar {
     /// Refuses clearly when the bundle is incomplete rather than guessing a location.
     ///
@@ -604,13 +659,16 @@ impl OcrExtractor {
     fn run_child(&self, png: &[u8]) -> Result<String, AppError> {
         // The image goes in on stdin and the table comes out on stdout, so no temporary file is
         // created and there is nothing to leak on any exit path (§3.4).
-        let mut command = Command::new(&self.sidecar.executable);
+        let mut command = Command::new(for_child(&self.sidecar.executable));
         command
             .args(extractor_arguments(&self.language))
             // Nothing inherited, so a user's `PATH` or proxy settings cannot change what runs.
             .env_clear()
-            .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
-            .current_dir(&self.sidecar.dll_directory);
+            .env(
+                "TESSDATA_PREFIX",
+                for_child(&self.sidecar.tessdata_directory),
+            )
+            .current_dir(for_child(&self.sidecar.dll_directory));
         // `env_clear` above removed the environment wholesale, so every variable the engine or the
         // loader needs has to be put back here by name. The rule lives in `child_environment` so
         // that it is asserted on every platform, not only where the engine can run.
@@ -816,12 +874,15 @@ impl OcrExtractor {
             outcome: String::new(),
         };
 
-        let mut command = Command::new(&self.sidecar.executable);
+        let mut command = Command::new(for_child(&self.sidecar.executable));
         command
             .args(extractor_arguments(&self.language))
             .env_clear()
-            .env("TESSDATA_PREFIX", &self.sidecar.tessdata_directory)
-            .current_dir(&self.sidecar.dll_directory);
+            .env(
+                "TESSDATA_PREFIX",
+                for_child(&self.sidecar.tessdata_directory),
+            )
+            .current_dir(for_child(&self.sidecar.dll_directory));
         for (name, value) in
             child_environment(&self.sidecar.dll_directory, |name| std::env::var_os(name))
         {
@@ -1353,6 +1414,42 @@ mod tests {
     /// Asserted against the *predicate*, not the resulting error: D30 also stopped that verdict
     /// from being used to abort the run, so a test that only read the error message would keep
     /// passing if the predicate regressed. The predicate is the thing that was wrong.
+    /// D31: the operator's real stderr, verbatim, in the shape that broke the engine.
+    ///
+    /// `\\?\C:\\...\\tessdata/eng.traineddata` — verbatim prefix, mixed separators. Rust opens
+    /// that path; tesseract does not. That is why `has_language` said true while the engine said
+    /// "Failed loading language 'eng'".
+    #[test]
+    fn the_verbatim_prefix_is_removed_before_the_engine_sees_a_path() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\C:\Users\Atif\AppData\Local\DocuPro\ocr\tessdata"),
+            r"C:\Users\Atif\AppData\Local\DocuPro\ocr\tessdata"
+        );
+        // A UNC share keeps its UNC form, minus the marker.
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\server\share\tessdata"),
+            r"\\server\share\tessdata"
+        );
+        // Anything else is untouched, so a POSIX path or a plain drive path is not mangled.
+        assert_eq!(
+            strip_verbatim_prefix("/home/user/tessdata"),
+            "/home/user/tessdata"
+        );
+        assert_eq!(strip_verbatim_prefix(r"C:\DocuPro\ocr"), r"C:\DocuPro\ocr");
+    }
+
+    /// And the helper hands back a path that no longer carries the marker.
+    #[test]
+    fn for_child_returns_the_stripped_path() {
+        let verbatim = std::path::Path::new(r"\\?\C:\DocuPro\ocr\tessdata");
+        assert_eq!(
+            for_child(verbatim).to_string_lossy(),
+            r"C:\DocuPro\ocr\tessdata"
+        );
+        let plain = std::path::Path::new("/opt/docupro/ocr/tessdata");
+        assert_eq!(for_child(plain), plain);
+    }
+
     #[test]
     fn a_tsv_config_complaint_is_not_a_missing_english_pack() {
         let stderr = "Error opening data file \\\\?\\C:\\Users\\Atif\\AppData\\Local\\DocuPro\\ocr\\tessdata\\configs\\tsv\\nplease make a config file";
