@@ -106,7 +106,14 @@ fn read(relative: &str) -> String {
 /// `the_windows_only_payload_is_not_declared_in_the_base_config` (`ocr_gates.rs`, the declaration
 /// half) and `every_fetched_resource_glob_has_a_fetch_step_in_both_workflows` (`ci_workflow.rs`,
 /// the fetch half). Both are cross-platform, so both reach the Linux floor as well.
-pub const PLAIN_PASSED: usize = 1214;
+///
+/// 2026-12-13 (P3.6 S2.1): 1214 -> **1216**, +2 in both shapes, measured on this host with the
+/// fetched PDFium and a native engine. The two are the rail's stylesheet guards in
+/// `tests/app_css_chrome.rs` -- `the_active_rail_mode_is_styled_differently_from_the_inactive_ones`
+/// and `the_rail_holder_lays_the_modes_out_beside_the_viewer`. Both read `App.css` as text, so
+/// neither needs PDFium and neither is `#[ignore]`d: [`PLAIN_IGNORED`] stays 127 and
+/// `1343 - 127 = 1216` is the plain count.
+pub const PLAIN_PASSED: usize = 1216;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -157,7 +164,11 @@ pub const PLAIN_IGNORED: usize = 127;
 /// `tests/app_css_chrome.rs` -- `the_active_tab_is_styled_differently_from_the_inactive_ones` and
 /// `the_tab_favourite_control_has_a_rule`. Both read `App.css` as text, so neither needs PDFium and
 /// neither is `#[ignore]`d: [`PLAIN_IGNORED`] stays 127 and `1341 - 127 = 1214` is the plain count.
-pub const INCLUDED_PASSED: usize = 1341;
+///
+/// 2026-12-13 (P3.6 S2.1): 1341 -> **1343**, +2 in both shapes, measured here. The same two rail
+/// guards as [`PLAIN_PASSED`]: cross-platform text guards, so neither is `#[ignore]`d and
+/// `1343 - 127 = 1216` holds.
+pub const INCLUDED_PASSED: usize = 1343;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -175,7 +186,9 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
 /// CI noticed. Raised here to the measured value, which is what the file's own comment says the
 /// floor is for -- headroom is a floor that cannot fail.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1214;
+/// 2026-12-13 (P3.6 S2.1): 1214 -> **1216**, the measured plain count; it is a floor, so it must
+/// equal the measured value rather than sit under it.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1216;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -240,7 +253,12 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1214;
 /// accounted-for delta is unchanged: `1341 - 3 - 20 + 3 - 1 = 1320`. Still derived, not yet run on
 /// Windows; the same instruction applies -- compare the first shipping-target run to 1320 and
 /// replace this with the measured figure.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1320;
+///
+/// 2026-12-13 (P3.6 S2.1): 1320 -> **1322**, +2 because the rail's two CSS guards are cross-platform
+/// and reach this floor exactly as they reach Linux's. The accounted-for delta is unchanged:
+/// `1343 - 3 - 20 + 3 - 1 = 1322`. Still derived, not yet run on Windows; compare the first
+/// shipping-target run to 1322 and replace this with the measured figure.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1322;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

@@ -1581,3 +1581,113 @@ button:disabled {
 .tools-panel-close:hover {
   color: var(--text);
 }
+
+/* The tool rail (P3.6 S2.1). A narrow column of modes beside the page, not a row of tools in
+   the properties pane: the rail changes the *mode* and the panel configures it (design §1).
+   `.viewer-with-rail` is the row that holds it beside the viewer so the rail cannot scroll away
+   with the page. */
+.viewer-with-rail {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.viewer-with-rail > .viewer {
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44px;
+  flex-shrink: 0;
+  padding: 8px 0;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+
+.tool-rail-mode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tool-rail-icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tool-rail-icon:hover {
+  background: var(--bg-hover);
+}
+
+/* The active mode is the one that owns the page, so it carries the accent the rest of the
+   chrome reserves for selection (the same treatment `.editor-tools` used). */
+.tool-rail-icon[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.tool-rail-caret {
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tool-rail-caret:hover {
+  color: var(--text);
+}
+
+.tool-rail-menu {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 4px);
+  z-index: 20;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 25%);
+}
+
+.tool-rail-menu button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.tool-rail-menu button:hover {
+  background: var(--bg-hover);
+}
+
+/* The tick marks the variant a press of the icon will use. A glyph rather than only a colour,
+   so the "current one" reads on any theme. */
+.tool-rail-menu button[aria-checked="true"]::after {
+  content: "✓";
+  color: var(--accent);
+}

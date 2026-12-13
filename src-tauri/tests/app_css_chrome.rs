@@ -450,3 +450,64 @@ fn the_tab_favourite_control_has_a_rule() {
          control. Declarations: {decls:?}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The tool rail (P3.6 S2.1)
+// ---------------------------------------------------------------------------------------------
+
+/// The rail's active mode must be visually distinct from an inactive one, and must say so with
+/// more than one cue. The same reasoning as the active-tab guard: the rail is the surface that
+/// tells the user which mode owns the page, so an edit that removes the distinction leaves every
+/// mounted test green while the rail stops showing what a drag will do.
+#[test]
+fn the_active_rail_mode_is_styled_differently_from_the_inactive_ones() {
+    let css = app_css();
+    let base = declarations_of_rule(&css, ".tool-rail-icon");
+    let active = declarations_of_rule(&css, ".tool-rail-icon[aria-pressed=\"true\"]");
+
+    let base_bg = declaration(&base, "background");
+    let active_bg = declaration(&active, "background");
+    assert!(
+        active_bg.is_some(),
+        "the active rail mode must set a background; without one no mode reads as in force. \
+         Declarations: {active:?}"
+    );
+    assert_ne!(
+        base_bg, active_bg,
+        "the active rail mode's background equals an inactive icon's, so the rail cannot show \
+         which mode owns the page"
+    );
+    // The second, redundant cue: a themed background alone could match the base in another theme.
+    assert!(
+        declaration(&active, "color").is_some(),
+        "the active rail mode must also set a colour, so the distinction survives a theme that \
+         overrides the background"
+    );
+}
+
+/// The rail sits beside the page, not in the scrolling properties column. `.viewer-with-rail` is
+/// what holds it there, and it must be a row: a `flex-direction` of `column` would put the modes
+/// above the page and change the layout the design calls for.
+#[test]
+fn the_rail_holder_lays_the_modes_out_beside_the_viewer() {
+    let css = app_css();
+    let holder = declarations_of_rule(&css, ".viewer-with-rail");
+    assert_eq!(
+        declaration(&holder, "display"),
+        Some("flex"),
+        "the rail holder must be a flex row. Declarations: {holder:?}"
+    );
+    assert_ne!(
+        declaration(&holder, "flex-direction"),
+        Some("column"),
+        "the rail holder must not stack; the rail belongs beside the viewer, not above it"
+    );
+    // The rail itself is a fixed-width column, so it resizes the page rather than floating over it
+    // (design §2). A shrinkable rail would compress instead of holding its width.
+    let rail = declarations_of_rule(&css, ".tool-rail");
+    assert_eq!(
+        declaration(&rail, "flex-shrink"),
+        Some("0"),
+        "the rail must not shrink; it is a fixed column beside the page. Declarations: {rail:?}"
+    );
+}

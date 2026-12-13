@@ -1449,12 +1449,30 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S2 — the three-level tool container
 
-- [ ] **S2.1** An **icon rail** where each icon is a **mode**, and a **variant dropdown** per
+- [x] **S2.1** An **icon rail** where each icon is a **mode**, and a **variant dropdown** per
       icon (design §4.1). Start with the tools we ship, not a speculative set.
       Acceptance: the comment icon offers its variants with a tick on the current one; selecting
       a variant changes what a click on the page does. Test asserts the dropdown exists, that the
       tick follows selection, and that the page-mode actually switched (by asserting the mode
       state, not by reading source text).
+      **Landed 2026-12-13.** `src/components/ToolRail.tsx` -- a narrow column of modes rendered
+      inside a `.viewer-with-rail` row beside the viewer (so the rail resizes the page rather than
+      scrolling away with it). Three modes are the shipped set: Comment (highlight/underline/
+      strike/squiggly), Text (note/textbox/callout/typewriter), Draw (ink/line/arrow/box/oval),
+      plus Select and Redact. `RAIL_MODES` is exported and **total over `AnnotationKind`**: a kind
+      with no rail entry fails a completeness test rather than vanishing from the mode surface.
+      Each mode has a variant dropdown (`role=menu` of `menuitemradio`s) with a tick on the active
+      one. Choosing a variant clears redaction and sets the tool; Redact clears the tool. Tests:
+      `src/components/ToolRail.test.tsx`, four cases -- the Comment variants with the tick
+      following the choice, a drag that writes `underline` after the rail selects it (the drawing
+      test proves the *page mode* switched, not just an attribute), exclusivity (Redact takes the
+      page from Comment), and completeness over `AnnotationKind`. **Mutations, four, each a
+      red/green pair in `ToolRail.tsx` (the file the test reads):** dropping `setActiveTool(kind)`
+      (3 fail), Redact no longer clearing the tool (exclusivity fails), `aria-checked={false}`
+      (tick test fails), removing the `squiggly` variant (2 fail). Two more, in `App.css` (the file
+      the Rust guard reads): active background set equal to inactive (CAUGHT), rail `flex-shrink:
+      0` -> `1` (CAUGHT). Each restored and re-run green; `cmp`/`diff` confirmed each landed.
+      Counts: +2 Rust in both shapes (the two `app_css_chrome.rs` guards), +4 vitest.
 
 - [ ] **S2.2** **Pinned vs one-shot** (Q4). A pinned tool stays active for repeated use; an
       unpinned tool fires once and reverts.

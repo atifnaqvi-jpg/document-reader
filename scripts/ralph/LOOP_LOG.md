@@ -2446,3 +2446,61 @@ the library or not -- and then both pins consulted.
   - Next startable: **S2.1** (the icon rail, where each icon is a mode with a variant dropdown)
     or **S4.1** (fill the All-tools catalogue the panel and Home's tool button both lead to).
     Home and its tool button now give S4.1 a second real entry point.
+
+## Iteration 34 — 2026-12-13 — P3.6 S2.1 (the tool rail) — green
+
+- Task: P3.6 S2.1 — an **icon rail** where each icon is a **mode**, and a **variant dropdown** per
+  icon (design §4.1), starting from the tools we ship.
+- Test: `src/components/ToolRail.test.tsx` (red before: **yes** — `ToolRail` did not exist, so the
+  import failed to resolve and no test ran; the module-absent red is the honest "surface missing"
+  signal, not an assertion that happens to be false). Four cases on a mounted `EditorProvider` with
+  a real `AnnotationOverlay` and the fake IPC boundary.
+- Files: `src/components/ToolRail.tsx` (new), `src/components/ToolRail.test.tsx` (new),
+  `src/App.tsx` (mount the rail in a `.viewer-with-rail` row beside `ViewerPane`), `src/App.css`
+  (rail styles + holder), `src-tauri/tests/app_css_chrome.rs` (two new CSS guards), and the six
+  count carriers (`test_count_pins.rs`, `gate.sh`, `ci.yml` Linux floor + Windows floor,
+  `release-windows.yml`, `ci_workflow.rs` copied literal).
+- Gate: cargo test **1216 passed / 127 ignored**, AND `--include-ignored` **1343 passed / 0
+  ignored**, clippy clean (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **363
+  passed** (31 files). Both Rust shapes were **measured** on this host with the fetched PDFium and
+  `OCR_EXE=tesseract`, not incremented: the delta is +2 in each shape (the two new CSS guards,
+  cross-platform, not `#[ignore]`d), and `1343 - 127 = 1216` holds. Windows floor 1320 -> 1322 by
+  the same +2 and is still a *derivation* (`1343 - 3 - 20 + 3 - 1`).
+- Commit: `feat(p3.6): the tool rail with variant dropdowns (S2.1)`.
+- Learned:
+  - **The acceptance's third clause is what makes this a real test.** "Selecting a variant changes
+    what a click on the page does" cannot be satisfied by `aria-checked` alone — that passes on a
+    rail wired to nothing. The test mounts the real `AnnotationOverlay`, drags with the rail's
+    chosen variant, and reads the `kind` that reached `add_annotation`. A rail that set a label but
+    not the tool would write nothing (or the wrong kind), and the drag test fails.
+  - **`RAIL_MODES` is total over `AnnotationKind`, and a test says so.** A rail that omits a kind
+    is the exact failure the shell exists to prevent — a tool with a dictionary builder and no way
+    to reach it. The completeness test (`sort(offered) == sort(ANNOTATION_KINDS)`, no duplicates)
+    fails when a kind is added without a rail entry, which is the shape P3.4 shipped. Duplicates
+    are caught too, so one kind cannot sit under two modes and draw twice.
+  - **The rail is a sibling of the viewer in a `.viewer-with-rail` flex row, not a child of the
+    scrolling properties column.** A mode must not scroll away with the page, and the design (§1)
+    makes the rail the *mode* switch while the panel configures it. The holder had to be
+    `height: 100%` (not just `flex: 1`) because `ViewerPane`'s root `.viewer` was itself
+    `height: 100%` inside the old `.content`; wrapping it without giving the wrapper the height
+    would have collapsed it. This is CSS only — jsdom does not lay out, so the two Rust guards read
+    the declarations (`display: flex`, rail `flex-shrink: 0`, active background ≠ inactive).
+  - **One mode owns the page at a time.** `EditorProvider` already makes redact/text/fill-sign
+    mutually exclusive; the rail applies the same rule between its own modes and those. Entering
+    Redact clears the annotation tool and choosing a variant clears Redact — otherwise the viewer
+    unmounts one overlay and the press looks dead. The exclusivity test pins both directions.
+  - **Six mutations, every one a red/green pair in the file the guard reads, each restored.** In
+    `ToolRail.tsx`: drop `setActiveTool(kind)` (3 fail), Redact no longer clearing the tool
+    (exclusivity fails), `aria-checked={false}` (tick fails), remove `squiggly` (2 fail). In
+    `App.css` (the Rust guard's file): active background = inactive (CAUGHT), `flex-shrink: 0`
+    -> `1` (CAUGHT). `diff`/`cmp` confirmed each mutation landed and each restore.
+  - **The flat palette is still there and deliberately not removed.** S2.1 is an *addition* of the
+    rail; S2.3 is where the panel stops being the mode selector and the rail becomes the only one.
+    Removing the palette now would gut the panel that S2.3 is specified to keep. So the rail and
+    `EditorPane`'s palette coexist for this step, and the plan's ordering is why.
+  - **The full-suite `Uncaught` jsdom noise is pre-existing (6 on HEAD without these changes, and
+    0 attributable to the rail).** It does not fail a test; recorded so the next iteration does not
+    read it as a regression from this commit.
+  - Next startable: **S2.2** (pinned vs one-shot, Q4) builds directly on the rail's active-tool
+    model, or **S2.3** (panel configures, rail changes mode) removes the palette the rail now
+    duplicates. S2.2 is the smaller, self-contained next step.

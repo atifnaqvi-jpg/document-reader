@@ -24,6 +24,7 @@ import { AllToolsPanel } from "./components/AllToolsPanel";
 import { HomeSurface } from "./components/HomeSurface";
 import { TabStrip } from "./components/TabStrip";
 import type { ActiveTab } from "./components/TabStrip";
+import { ToolRail } from "./components/ToolRail";
 import {
   FAVOURITES_KEY,
   parseFavourites,
@@ -409,13 +410,20 @@ function Workspace() {
                 selectRequest={selectRequest}
               >
                 <EditorPane entry={selected} currentPage={visiblePage} />
-                <ViewerPane
-                  ref={viewerRef}
-                  entry={selected}
-                  jump={jump}
-                  annotationsVisible={annotationsVisible}
-                  onPageChange={setVisiblePage}
-                />
+                {/* The mode surface (P3.6 S2.1) sits beside the page it acts on, not in the
+                    scrolling properties column: a mode is chosen by the rail and the panel
+                    configures it (design §1). The rail is inside the provider because it reads
+                    and writes the active tool the overlay draws with. */}
+                <div className="viewer-with-rail">
+                  <ToolRail />
+                  <ViewerPane
+                    ref={viewerRef}
+                    entry={selected}
+                    jump={jump}
+                    annotationsVisible={annotationsVisible}
+                    onPageChange={setVisiblePage}
+                  />
+                </div>
                 {/* Inside the provider because the pane reads and edits annotations through it:
                     the same `refresh()` that feeds the overlay feeds this list, so the two
                     cannot disagree about which rows exist (D-A11). */}
