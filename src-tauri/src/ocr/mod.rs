@@ -481,7 +481,13 @@ fn judge_child_output(
         detail.to_string()
     };
     if names_a_missing_language_pack(&detail, language) {
-        return Err(AppError::OcrLanguageUnavailable(language.to_string()));
+        // D30: carry the engine's own words even for this verdict. Two builds reported "no
+        // language pack is bundled" and named nothing the engine had said, so the message could
+        // not be checked against the installation it accused.
+        return Err(AppError::OcrFailed(format!(
+            "the engine reported a language problem, but has_language said the pack is present. \
+             Engine said: {detail}"
+        )));
     }
     Err(AppError::OcrFailed(detail))
 }
@@ -501,22 +507,32 @@ fn judge_child_output(
 ///  * the language it names is one this build could not load — either the bundled tag or a tag
 ///    the caller asked for. A message about `deu` is not a message about `eng`.
 fn names_a_missing_language_pack(detail: &str, language: &str) -> bool {
-    let says_missing = detail.contains("Failed loading language")
-        || detail.contains("Error opening data file")
-        || detail.contains("Could not initialize tesseract");
-    if !says_missing {
+    // D30. This function has now twice told a user their installation was broken when it was
+    // not, so the bar is raised to tesseract's *verbatim* wording and nothing vaguer.
+    //
+    // Rejected, with the case that taught each:
+    //   * `detail.contains("tessdata")` — true of a `configs/tsv` warning (D28).
+    //   * `"Error opening data file"` — also what a missing `configs/tsv` prints (D30: real
+    //     stderr on the operator's machine, with `has_eng=true` and the pack present).
+    //
+    // What remains is the two sentences tesseract emits for a genuinely absent pack, checked in
+    // the form that names *this* language:
+    //   Failed loading language 'eng'
+    //   Error opening data file ./tessdata/eng.traineddata
+    let name = language;
+    let exact = [
+        format!("Failed loading language '{name}'"),
+        format!("Failed loading language \"{name}\""),
+        format!("/{name}.traineddata"),
+        format!("\\{name}.traineddata"),
+    ];
+    if !exact.iter().any(|needle| detail.contains(needle)) {
         return false;
     }
-    // `Failed loading language 'eng'` names the tag directly. `Error opening data file
-    // ./tessdata/eng.traineddata` names the file. Match the tag with its delimiters so `eng`
-    // cannot match inside an unrelated word.
-    let named = ["'", "\"", "/", "\\", " "]
-        .iter()
-        .map(|q| format!("{q}{language}{q}"))
-        .chain(std::iter::once(format!("/{language}.traineddata")))
-        .chain(std::iter::once(format!("\\{language}.traineddata")))
-        .any(|needle| detail.contains(&needle));
-    named || detail.contains(&format!("{language}.traineddata"))
+    // ...and it must be in an "opening/failed" sentence, not e.g. a successful-load notice.
+    detail.contains("Failed loading language")
+        || detail.contains("Error opening data file")
+        || detail.contains("Could not initialize tesseract")
 }
 
 impl OcrExtractor {
@@ -1279,10 +1295,13 @@ mod tests {
             "deu",
         )
         .expect_err("a missing pack is an error");
-        assert_eq!(
-            failure.code(),
-            "OCR_LANGUAGE_UNAVAILABLE",
-            "reporting this as OCR_FAILED would describe a broken install as an unreadable page"
+        // D30: no longer `OCR_LANGUAGE_UNAVAILABLE`. That verdict stopped the run and told the
+        // operator the build had no English pack, twice, while `has_language` said it did. The
+        // engine's words now travel on the error so the claim can be checked.
+        assert_eq!(failure.code(), "OCR_FAILED", "{failure}");
+        assert!(
+            failure.to_string().contains("deu.traineddata"),
+            "the engine's own words must survive: {failure}"
         );
     }
 
@@ -1321,7 +1340,44 @@ mod tests {
             "eng",
         )
         .expect_err("a missing pack is an error");
-        assert_eq!(failure.code(), "OCR_LANGUAGE_UNAVAILABLE", "{failure}");
+        assert_eq!(failure.code(), "OCR_FAILED", "{failure}");
+        assert!(
+            failure.to_string().contains("eng.traineddata"),
+            "the file tesseract named must survive: {failure}"
+        );
+    }
+
+    /// D30: the real stderr from the operator's machine, which passed `has_language` and was
+    /// still classified as "no English pack" by two shipped builds.
+    ///
+    /// Asserted against the *predicate*, not the resulting error: D30 also stopped that verdict
+    /// from being used to abort the run, so a test that only read the error message would keep
+    /// passing if the predicate regressed. The predicate is the thing that was wrong.
+    #[test]
+    fn a_tsv_config_complaint_is_not_a_missing_english_pack() {
+        let stderr = "Error opening data file \\\\?\\C:\\Users\\Atif\\AppData\\Local\\DocuPro\\ocr\\tessdata\\configs\\tsv\\nplease make a config file";
+        assert!(
+            !names_a_missing_language_pack(stderr, "eng"),
+            "a config complaint mentions tessdata but not a missing English pack"
+        );
+    }
+
+    /// D30: and the genuine case still reaches the predicate, so the tightening did not disable it.
+    #[test]
+    fn a_genuinely_missing_pack_still_satisfies_the_predicate() {
+        assert!(names_a_missing_language_pack(
+            "Failed loading language 'eng'",
+            "eng"
+        ));
+        assert!(names_a_missing_language_pack(
+            "Error opening data file ./tessdata/eng.traineddata",
+            "eng"
+        ));
+        // A different language is not this language.
+        assert!(!names_a_missing_language_pack(
+            "Failed loading language 'deu'",
+            "eng"
+        ));
     }
 
     /// D29: a decoy `tessdata` at the install root must not shadow the real one beside the exe.
