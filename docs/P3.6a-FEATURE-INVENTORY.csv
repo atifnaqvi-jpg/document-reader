@@ -1,0 +1,38 @@
+Area,Feature,MenuPath,Purpose,Input,Output,UXSurface,Discoverability,Notes
+Create / Convert,Create PDF from file,All tools > Create a PDF,Make a PDF from another file,file,PDF,tool card,buried,Gated
+Create / Convert,Combine files,All tools > Combine files,Merge several files into one PDF,files,PDF,tool card,buried,Gated; DocuPro P3.4 has this
+Create / Convert,Export PDF,All tools > Export a PDF,Export to Word/Excel/etc,PDF,docx/xlsx,tool card,buried,Gated; DocuPro has flatten + page extract only
+Edit,Edit text and images,All tools > Edit a PDF,Modify text/images in a PDF,PDF,PDF,banner-triggered,buried,Gated; upsell banner fired on entering mode
+Edit,Organize pages,All tools > Organize pages,Reorder/delete/rotate/insert,PDF,PDF,tool card -> grid,buried,Gated; DocuPro P3.4 has this
+Comment,Add a comment,Tool mode dropdown,Sticky note / comment at a point,click,annotation,rail dropdown,obvious in mode,Free; DocuPro P3.1 has this
+Comment,Replace selected text,Comment dropdown,Markup: replacement text,selection,annotation,rail dropdown,buried,Free
+Comment,Insert text,Comment dropdown,Markup: insert at caret,click,annotation,rail dropdown,buried,Free
+Comment,Add text comment,Comment dropdown,Free text box on page,click,annotation,rail dropdown,buried,Free; DocuPro P3.1 has this
+Comment,Attach file,Comment dropdown,Attach a file to the PDF,file,attachment,rail dropdown,buried,Free
+Comment,Highlight / Underline / Strikethrough,Rail icon dropdown,Text markup,selection,annotation,rail dropdown,obvious,Free; DocuPro P3.1 has this
+Comment,"Drawing family (line, arrow, rect, circle, polygon, cloud, callout)",Rail icon dropdown,Shapes and callouts,drag,annotation,rail dropdown,buried,Free; DocuPro P3.1 has this
+Comment,Stamp palette,Rail icon dropdown,Place a stamp,click,annotation,rail dropdown,buried,Free; DocuPro P3.1 has this
+Comment,Comments pane,Right rail icon,List/filter all comments,-,panel,right pane,obvious,"Free; DocuPro P3.1 has CommentPane (list only, no pane compose)"
+Comment,Snapshot,Rail icon,Capture a page region,drag,image,rail icon,buried,Free
+Forms,Prepare a form,All tools > Prepare a form,Author form fields,PDF,PDF,tool card,buried,Gated; NOT built (P3.3 is fill only)
+Forms,Fill and sign,All tools > Fill & Sign,"Fill fields, add visual signature",click,overlay+fields,left panel,obvious,Free; DocuPro P3.3a has this
+Forms,"Fill marks (cross, check, dot, circle, crossout)",E-Sign panel row / dropdown,Fill marks,click,overlay,rail dropdown,buried,Free
+Forms,Request e-signatures,E-Sign panel,Send for online signing,file,cloud,left panel,obvious,Gated/cloud; out of scope
+Signatures,Use a certificate,All tools > Use a certificate,Digital certificate signature,PDF,signed PDF,tool card,buried,Gated; DocuPro P3.2 has this
+Signatures,Save a certified copy,E-Sign panel,Certified copy with audit trail,PDF,PDF,left panel,buried,Blurs visual vs cryptographic signing - DocuPro REJECTS this copy (P3.3a Q2)
+Protect,Protect a PDF,All tools > Protect a PDF,Password / permissions,PDF,PDF,tool card,buried,Gated; DocuPro P3.2 has this
+Protect,Redact a PDF,All tools > Redact,Mark and apply redaction,selection,PDF,tool card,buried,Gated; DocuPro P3.2 has this (vector refuses by design)
+OCR,Scan & OCR,All tools > Scan & OCR,Recognize text on a scan,PDF,PDF+index,tool card,buried,"Gated; DocuPro P3.5 has this, runs automatically at import"
+OCR,Recognize text (contextual),Selection menu on a scanned page,Recognize the selection/document,selection,text,floating menu,obvious,KEY FINDING: offered where the user discovers text is unselectable
+Optimize,Compress a PDF,All tools > Compress,Reduce file size,PDF,PDF,tool card,buried,Gated; DocuPro P3.4 has this via qpdf sidecar
+Navigate,Find text / tools / help,Top-right toolbar search,Global search,text,results,toolbar,obvious,Free; DocuPro has document search pane
+Navigate,Page navigation + zoom,Bottom-right page overlay,Move/zoom the page,-,view,overlay,obvious,"Free; DocuPro has zoom in ViewerPane (toolbar, not overlay)"
+Navigate,Page thumbnails,Right rail icon,Thumbnail grid,-,panel,right pane,obvious,Free; NOT built (P3.6)
+Navigate,Bookmarks / outline,Right rail icon,Document outline,-,panel,right pane,obvious,Free; NOT built
+Navigate,Document tabs,Tab strip,Multiple documents,-,view,tab strip,obvious,Free; NOT built (P3.6)
+Navigate,Select / Pan,Rail icon dropdown,Pointer modes,drag,view,rail dropdown,buried,Free; DocuPro has no pan mode
+Standards,Apply PDF standards,All tools,PDF/A validation,PDF,report,tool card,buried,Gated; NOT built (ledger)
+Standards,Prepare for accessibility,All tools,Tagging and accessibility check,PDF,report,tool card,buried,Gated; NOT built (ledger)
+Standards,Compare files,All tools,Diff two PDFs,2 PDFs,report,tool card,buried,Gated; NOT built (ledger)
+Out of scope,AI Assistant / Generative summary,All tools + floating box,AI summaries,PDF,text,panel + floating,obvious,DocuPro has no AI; recorded as absent
+Out of scope,Share / PDF Spaces / file storage,Home rail + toolbar,Cloud storage and sharing,-,-,rail,obvious,DocuPro has no cloud; recorded as absent
