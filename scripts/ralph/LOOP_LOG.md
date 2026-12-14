@@ -3696,3 +3696,32 @@ the library or not -- and then both pins consulted.
     path a user takes.
   - **No count pin moved.** Frontend-only; both cargo pins are exact and unchanged, and vitest has
     no pin. `gate.sh`'s self-check passed because it was not modified.
+
+## Iteration 58 — P3.7.5 (persistent row is Undo/Redo/Save + Page indicator) — green
+- Task: pin the persistent row by name, move Delete annotation out of it into the tool-settings region.
+- Test: `src/App.persistent-row.test.tsx` (3 cases; red before: yes — the row had no accessible name,
+  so `getByRole("group", { name: "Document actions" })` threw, and Delete was in the row). Also moved
+  `src/components/EditorPane.test.tsx`'s delete case with the control.
+- Files: `src/components/EditorPane.tsx`, `src/components/EditorPane.test.tsx`,
+  `src/App.persistent-row.test.tsx` (new), `scripts/ralph/IMPLEMENTATION_PLAN.md`.
+- Gate: `scripts/ralph/gate.sh` **green** — cargo test 1223 passed / 127 ignored AND
+  --include-ignored 1350 passed / 0 ignored, clippy clean, tsc clean, vitest 420 passed (was 417,+3).
+- Commit: `feat(p3.7): the persistent row is Undo/Redo/Save + the page indicator`
+- Learned: **Overwrite is a save flow, not a setting** — UX §6.2 groups it with Save edits…, and
+  D2/UX-512 require it separate and named, so it stays in the row; do not fold it into Save.
+  **Delete annotation is a selection control, not a row action** — UX-404 ("selecting enables
+  Delete annotation") puts it in the tool-settings region; it is conditional (`selected ? …`)
+  rather than a permanent disabled button. A guard that only counts row buttons would pass on five
+  renamed buttons, so name them in order.
+  **Run `scripts/ralph/gate.sh`, not bare `cargo test -- --include-ignored`** — the latter has no
+  `OCR_EXE`, so `d21_a_decorated_passport_page_is_searchable` panics and the run reads 1000/1
+  instead of 1350/0. The gate exports `OCR_EXE=tesseract` and `OCR_TESSDATA`.
+
+- **One red gate run, unreproducible, recorded not chased.** The first `gate.sh` after the
+  indentation-only whitespace fix reported `--include-ignored: cargo test exited 101 (ran 0
+  passed, 0 ignored)` — a *failing step*, unlike the 2026-11-15 recorded row whose log named no
+  step. Zero `test result:` lines means no test binary reported, so it is a build/abort shape, not
+  a failing case. A direct `cargo test -- --include-ignored` on the same tree was fully green, and
+  the next `gate.sh` was green in both shapes. Per the recorded-intermittent ruling this is
+  recorded, not explained; no claim rests on it — the committed tree has two independent green
+  include-ignored runs (one direct, one through the gate) and one full green gate run.

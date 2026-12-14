@@ -334,45 +334,36 @@ export function EditorPane({
             ) : null}
           </>
         ) : null}
+        {/* P3.7.5: deletion acts on the mark the user selected, so it is a settings control
+            beside the style row -- UX-404's "selecting enables Delete annotation" -- not a
+            persistent action. It was the sixth button in the row, permanently disabled with
+            nothing selected; here it is absent until there is a mark to remove, and the row is
+            reduced to the actions taken while working (design §P3.7). Deleting is still a real
+            capability, not a removal: the mounted test reaches it through the page selection a
+            user makes. */}
+        {selected ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              if (!selected) return;
+              setSelectedId(null);
+              void remove(selected);
+            }}
+          >
+            Delete annotation
+          </button>
+        ) : null}
       </section>
 
-      {/* P3.7.3: only the page indicator stays. The page tools and export moved into the `pages`
-          panel above, summoned by their catalogue card; this box is the persistent control that
-          names which page they act on (P3.7.5 keeps it with Undo/Redo/Save). The input is the same
-          one that used to head the eight-fieldset column, so "this page" keeps one definition
-          whether the panel is open or not. */}
-      <label className="editor-page-indicator">
-        Page
-        <input
-          type="number"
-          min={1}
-          value={pageOneBased}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            // Clearing the box must not snap it back to the viewer's page mid-edit.
-            if (Number.isFinite(next) && next >= 1) setPageOverride(next);
-          }}
-        />
-      </label>
-
-      {/* P3.7.1/P3.7.3: neither `OrganizePanel` nor the page/export tools render in the document
-          column any more — they are the `organize` and `pages` tools' panels, mounted in the host
-          above only when chosen. They moved, they were not duplicated. */}
-
-      <div className="editor-actions">
-        {/* Without this there is no way to remove a mark once drawn: annotations could be
-            created but never taken back, and undo only spans the current session. */}
-        <button
-          type="button"
-          disabled={!selected || saving}
-          onClick={() => {
-            if (!selected) return;
-            setSelectedId(null);
-            void remove(selected);
-          }}
-        >
-          Delete annotation
-        </button>
+      {/* P3.7.5: the persistent row. Design §P3.7 names exactly this: Undo, Redo, the save flows
+          and the page indicator are *actions taken while working*, so they stay mounted; every
+          setting is summoned into the panel host above. The row is named so the guard can say
+          which control appeared rather than only that the count moved. Overwrite is a save flow
+          (UX §6.2 lists it beside "Save edits…"), not a setting, and its own ruling (D2,
+          UX-512) requires it to stay separate from Save and name its file; it is pinned here,
+          not folded into Save. */}
+      <div className="editor-actions" role="group" aria-label="Document actions">
         <button type="button" onClick={undo} disabled={!canUndo}>
           Undo
         </button>
@@ -393,6 +384,23 @@ export function EditorPane({
         >
           Overwrite original…
         </button>
+        {/* The page tools and export moved into the `pages` panel (P3.7.3); only the indicator
+            that names which page they act on stays, with the actions above. It is the same
+            `pageOneBased` the panel is handed, so "this page" has one definition whether the
+            panel is open or not. */}
+        <label className="editor-page-indicator">
+          Page
+          <input
+            type="number"
+            min={1}
+            value={pageOneBased}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              // Clearing the box must not snap it back to the viewer's page mid-edit.
+              if (Number.isFinite(next) && next >= 1) setPageOverride(next);
+            }}
+          />
+        </label>
       </div>
 
       <TextEditPanel entry={entry} page={currentPage} />

@@ -1881,9 +1881,29 @@ summoned.
   (`ToolRail.tsx`) → the rail case dies. No Rust test changed; both cargo pins and the six count
   carriers are unchanged; these are vitest tests, which have no count pin.
 
-- **[ ] P3.7.5** **The persistent row is only Undo / Redo / Save + page indicator**, and it is
+- **[x] P3.7.5** **The persistent row is only Undo / Redo / Save + page indicator**, and it is
   guarded as such: a test asserts the row's control count and names each, so a ninth fieldset
   reappearing above the page fails by name rather than silently eating 400 px.
+  **Landed iteration 58.** The row is a named `<div role="group" aria-label="Document actions">`
+  holding Undo, Redo, *Save edits…*, *Overwrite original…* and the `Page` indicator. The test names
+  all four buttons **in order** (`App.persistent-row.test.tsx`), so a sixth control fails by name,
+  and asserts no `fieldset`/`legend` inside the row (a tool's settings creeping back one group at a
+  time). **Overwrite stays in the row deliberately:** UX §6.2 lists it beside *Save edits…* as a
+  save flow, and D2/UX-512 require it to be a separate, named confirmation — it is not a setting,
+  and folding it into *Save* would violate its ruling. **Delete annotation left the row.** It was
+  the sixth button, permanently disabled with nothing selected; UX-404's "selecting enables Delete
+  annotation" puts it in the tool-settings region beside the selection. It is not dropped: the
+  mounted test selects the highlight on the page, finds Delete in the settings region, presses it,
+  and asserts exactly one `remove_annotation` for that mark — and that the row is byte-for-byte the
+  same list afterwards. `EditorPane.test.tsx`'s old "Delete is disabled with nothing selected" case
+  moved with the control (now: absent in both the settings region and the row while nothing is
+  selected). **Mutations, three, each a red→restored-green pair in the file the tests read
+  (`EditorPane.tsx`):** (1) re-add a Delete button to the row → all three cases die on the named
+  list; (2) delete the `{selected ? …}` Delete block from the settings region → the two
+  selection cases die (the capability moved to a place that renders nothing); (3) put a `fieldset`
+  back inside the row → the "no fieldset in the row" case dies. No Rust test changed; both cargo
+  pins (1223/127, 1350/0) and the six count carriers are unchanged; vitest moved 417 → **420**
+  (the new file's three cases), which has no pin.
 
 - **[ ] P3.7.6** **The page is not displaced while no tool is chosen.** A mounted test: with a
   document open and no tool selected, the viewer's top edge is within a stated distance of the

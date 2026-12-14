@@ -11,7 +11,7 @@
  */
 
 import React, { StrictMode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorPane } from "./EditorPane";
@@ -122,12 +122,27 @@ describe("EditorPane: typing overrides the viewer page", () => {
 });
 
 describe("EditorPane: delete affordance", () => {
-  it("is disabled with nothing selected", () => {
-    // It used to be absent entirely (`remove` was dead code), so there was no way to take
-    // back an annotation outside the current session's undo stack.
+  it("is absent with nothing selected, in the tool-settings region and not the row", () => {
+    // Two earlier states are both wrong, in opposite directions. It was once absent entirely
+    // (`remove` was dead code), so there was no way to take back a mark outside the session's
+    // undo stack. It was then a permanent, disabled button in the persistent action row, where
+    // it held a row's width while unusable -- the accretion P3.7 removes. UX-404 asks instead
+    // that *selecting* a mark enables it, so it belongs beside the selection in the settings
+    // region. Its enabled state is reached through the page overlay and is pinned by
+    // `App.persistent-row.test.tsx`; what is asserted here is the no-selection half.
     const { backend } = renderPane(0);
     open = backend;
-    expect(screen.getByRole("button", { name: "Delete annotation" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Delete annotation" })).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Tool settings" })).queryByRole("button", {
+        name: "Delete annotation",
+      }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Document actions" })).queryByRole("button", {
+        name: "Delete annotation",
+      }),
+    ).toBeNull();
   });
 });
 
