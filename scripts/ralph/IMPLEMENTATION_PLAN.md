@@ -1596,6 +1596,19 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       re-run. Mutations CAUGHT by name: removing `<OcrPanel>` → `'ocr'` fails; removing
       `<ProtectAction>` → `'protect'` fails. The selection-menu half of Q3 is still S5.1.
 
+- [x] **S4.2b** **The reachability guard's click must be load-bearing, not decorative.** The
+      guard S4.2 installed passed even with the **card click removed entirely** and with
+      `chooseCatalogueTool` made a no-op. Both were measured (iteration 47): opening the document
+      *before* the click mounts every panel/rail/viewer surface in the document view, so the
+      click proved nothing for 11 of 12 cards, and only S4.1's single `compress` case caught the
+      no-op. This is the "a guard that can pass vacuously is worse than no guard" failure the repo
+      treats as cardinal: S4.2's whole claim is *"can a user click it and land on its surface"*.
+      **Fixed:** the case now opens the document, returns **Home** (unmounting the document view),
+      asserts as a *precondition* that `Editing tools` is gone, then clicks the card and asserts
+      it comes back. **Mutation pair (in the guarded `App.tsx`, restored green after each):**
+      no-op `chooseCatalogueTool` now fails **all 12 named cases** where the old guard passed
+      silently; restoring it returns 13/13 green.
+
 ### S5 — contextual entries
 
 - [>] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
@@ -1781,13 +1794,17 @@ programme with its own design gate.
   rule applies unchanged.
 - **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to
   install.
-- **The section is COMPLETE pending phase sign-off (iteration 45, 2026-12-14).** All fifteen
-  `S`-tasks are resolved: **thirteen `[x]`**, and S5.1/S5.2 delegated `[>` to **P3.8** by the
+- **The section is COMPLETE pending phase sign-off (iteration 47, 2026-12-14).** Sixteen
+  `S`-rows, all resolved: **fourteen `[x]`**, and S5.1/S5.2 delegated `[>` to **P3.8** by the
   2026-12-14 ruling (they need a selectable-text surface, which is a different phase with its own
   design gate). There are **zero `[!]`**. S6.1 landed under ruling option (b) — a pane compose box
-  writing a real `note` on the current page, no migration — in iteration 45 (`6b51ea7`). The
-  earlier note here said "twelve `[x]`, three `[!]`, halt until S6.1 gets a ruling"; that went stale
-  the moment S6.1's ruling landed and its code merged, so it is corrected here rather than left to
-  halt a later iteration on a blocker that no longer exists. **No `S`-row is startable**; the loop's
-  next work is one of P3.8 (a different programme, out of this loop's scope), P2.7.6's installer
+  writing a real `note` on the current page, no migration — in iteration 45 (`6b51ea7`). S4.2b
+  landed in iteration 47: S4.2's reachability guard was passing with its **card click removed**,
+  because it opened the document before clicking and every surface was already mounted; the case
+  now returns Home first and asserts the document view is gone, so the click is load-bearing (the
+  mutation pair is recorded in the S4.2b row). The earlier note here said "thirteen `[x]`" and,
+  before that, "twelve `[x]`, three `[!]`, halt until S6.1 gets a ruling"; both went stale the
+  moment the work they described changed, so they are corrected here rather than left to halt a
+  later iteration on a blocker that no longer exists. **No `S`-row is startable**; the loop's next
+  work is one of P3.8 (a different programme, out of this loop's scope), P2.7.6's installer
   hand-test, or C-9/U-3 (ruled separate), none of which the P3.6 loop may pick up.

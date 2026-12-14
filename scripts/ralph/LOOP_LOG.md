@@ -3080,3 +3080,52 @@ the library or not -- and then both pins consulted.
   - **What unblocks the loop:** nothing in P3.6. The next startable unit is P3.8.1 (P3.8's own first
     row, its own design gate) or a P2.7 iteration. Do not open P3.8 from this loop — its section
     explicitly says so, and its first row is a decision (C-8's replacement) before it is code.
+
+## Iteration 47 — P3.6 S4.2b (the reachability guard's click was decorative) — green
+- Task: Fix the vacuity in S4.2's reachability guard: it passed with the card click **removed
+  entirely** and with `chooseCatalogueTool` made a **no-op**, because it opened the document
+  *before* clicking, so every panel/rail/viewer surface was already mounted. Make the click
+  load-bearing for all twelve cards, not just S4.1's one `compress` spot-check.
+- Test: `src/App.reachability.test.tsx` — the `it.each(CATALOGUE)` "is reachable by clicking its
+  card" case. **Red before: no — and that is the finding.** The case was *already green* on a
+  tree with the click deleted and on a tree with the handler no-op'd, so it was not a test that
+  could fail for 11 of 12 entries. The fix makes it fail for the right reason.
+- Files: `src/App.reachability.test.tsx` (open doc → click Home → assert document view gone →
+  open catalogue → click card → assert `Editing tools` back), `scripts/ralph/IMPLEMENTATION_PLAN.md`
+  (S4.2b row + corrected loop-note count 13→14 `[x]`). **No product code changed.**
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0
+  ignored** (both exact `-ne` pins asserted by `gate.sh`), clippy clean, fmt clean, tsc clean,
+  vitest **404 passed** (38 files). Both cargo shapes, both counts.
+- Commit: `fix(p3.6): S4.2b — the reachability guard's card click is now load-bearing`
+- Mutation-verified, **the mutation is in the guarded source `src/App.tsx`, not the guard**, and
+  it is a pair (restored green after each):
+  1. `chooseCatalogueTool` made a no-op → **old guard: 13/13 still passed** (measured before the
+     fix; only S4.1's `compress` case caught it). **New guard: 12 of 13 cases fail, each named by
+     its catalogue id** (`'annotations' …`, `'fillsign' …`, … `'zoom' …`). `cmp -s` confirmed the
+     mutation landed; `git diff --stat` named `src/App.tsx`.
+  2. (Earlier probe) card `fireEvent.click` deleted from the guard → old guard still 13/13. This
+     proved the surfaces are mounted by *opening the document*, independent of any click. It is
+     why the fix returns Home first — Home unmounts the whole document view, so the precondition
+     `queryByRole("region", {name:"Editing tools"}) === null` holds before the click and the
+     click is the only thing that can bring the view back.
+  Restore in both directions: after restoring `App.tsx`, the new guard is back to 13/13 green.
+- Learned:
+  - **A reachability test that opens the destination before clicking proves only that the
+    destination mounts, not that the card reaches it.** This is the "absence of evidence read as
+    evidence" family one level up from a stale build: the surface was present, so the assertion
+    held, and *nothing the click did* was on the causal path. The tell is that deleting the click
+    changed no test outcome — exactly what `scripts/mutate.sh`'s SURVIVED verdict means, found
+    here by hand before writing any new assertion.
+  - **The fix is a precondition, not a bigger assertion.** Asserting the surface is present was
+    already there and was true either way. What makes the case bite is asserting the *absence*
+    first (document view gone after Home) and then the *presence* it restores. The repo's own rule
+    — "Assert the *precondition* too, so a fixture that fails to parse fails loudly rather than
+    passing by accident" — applies to a UI journey as much as to a CMap.
+  - **S4.1 and S4.2 covered different properties and the overlap hid the gap.** S4.1 clicks one
+    card (`compress`) and checks the panel closes; that single case is why the no-op survived a
+    casual "the catalogue is tested" reading. S4.2's *claim* is per-card reachability, so it must
+    be exercised per card. When two tests both seem to cover a card, check which one moves when
+    the wiring breaks — here, only one of twelve did.
+  - **No count moved.** The change is body-only within an existing `it.each` case, so vitest stays
+    404 and the six carriers are untouched. A strengthened test with the same number of cases is
+    not a count change; do not touch the pins.

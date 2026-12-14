@@ -197,17 +197,29 @@ describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app
     backend = shellWithDocument();
     render(<Root />);
 
-    // Land on a document first: every document-scoped card is disabled without one, and the
-    // surfaces live in the document view.
+    // Open the document so document-scoped cards are enabled -- then leave the document view
+    // through the Home tab. This step is what makes the click load-bearing. If the card were
+    // clicked while the document view was already on screen, every surface inside it would be
+    // mounted by the *document open*, and the click would prove nothing: the guard passed with
+    // the click removed entirely (S4.2b, iteration 47). Returning Home unmounts the whole
+    // document view, so the card click is the only thing that can bring it back.
     fireEvent.click(await within(screen.getByRole("complementary", { name: "Library" })).findByText("Maastricht"));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+
+    // Precondition, asserted rather than assumed: the document view and every surface inside it
+    // are gone. Without this a change that left the document mounted would make the click
+    // decorative again and the case would pass by accident -- the vacuity this guards against.
+    expect(screen.queryByRole("region", { name: "Editing tools" })).toBeNull();
 
     openCatalogue();
     const probe = SURFACES[entry.id];
     // The card a user reads and clicks, by its label -- the same name the catalogue renders.
     fireEvent.click(within(grid()).getByRole("button", { name: entry.label }));
 
-    // The card is a destination: it reveals the document whose tools it names (S4.1).
+    // The card is a destination: the click itself reveals the document whose tools it names
+    // (S4.1). This assertion fails if `chooseCatalogueTool` is a no-op, so the wiring the card
+    // depends on is now exercised for *every* entry, not just the one S4.1 spot-checks.
     expect(screen.getByRole("region", { name: "Editing tools" })).toBeInTheDocument();
 
     // A dialog is not on screen until its trigger is pressed; a panel/rail/viewer surface already is.
