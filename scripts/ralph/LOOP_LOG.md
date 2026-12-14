@@ -2848,3 +2848,48 @@ the library or not -- and then both pins consulted.
     the gate output are those uncaught-but-swallowed errors; the assertions are unaffected.
   - Next startable: **S5.1** ("Recognize text" in the selection menu, Q3) — the contextual half,
     mutating "offer it on a born-digital page" is the falsifier. S5.2 (anchor to selection) follows.
+
+## Iteration 42 — P3.6 S5.1 — blocked
+
+- Task: P3.6 S5.1 — put "Recognize text" in the **selection menu** (Q3), offered on an
+  image-only page and withheld on a born-digital one, keeping automatic indexing.
+- Test: **none written.** The acceptance is premised on *selecting text on the page*, and no
+  text-selection surface exists to select in. Writing a test here would require first inventing
+  the selection surface it claims to detect — a rehearsal, which the loop rules forbid ("do not
+  proceed on tests that already pass"; and a fixture that cannot distinguish correct from broken
+  is the "absence of evidence read as evidence" failure class).
+- Files: `scripts/ralph/IMPLEMENTATION_PLAN.md` (S5.1 and S5.2 marked `[!]` with evidence),
+  `scripts/ralph/LOOP_LOG.md` (this entry). **No product code changed.**
+- Gate: green at HEAD before the edit — `cargo test` **1223 passed / 127 ignored**, AND
+  `-- --include-ignored` **1350 passed / 0 ignored**, clippy clean (`-D warnings`), fmt clean,
+  tsc clean, vitest **397 passed**. No guard reads the plan or the log (verified: `git grep`
+  for `IMPLEMENTATION_PLAN|LOOP_LOG` in `src-tauri` and `src` returns nothing), so a docs-only
+  edit cannot move the suite; the green stands.
+- Commit: `docs(p3.6): block S5.1 — the selection surface it names does not exist`
+- Learned:
+  - **The task's premise is false against the current tree, and the fix is a ruling, not code.**
+    The page is a raster `<img className="page-image">` (`ViewerPane.tsx`) with no DOM text over
+    it. There is no `getSelection`, no selection/marquee overlay, no `onContextMenu`, and no
+    `user-select: text` anywhere in `src/` on any branch (`git grep` plus `git log -S "getSelection"
+    -S "SelectionMenu"` — both empty). You cannot select what is not there.
+  - **Two binding rulings forbid the surface the task assumes.** D-C6 / Q2: recognised text goes
+    to FTS5 only, never onto the page. D-C10 / Q6: **no pixel→PDF coordinate mapping exists in
+    1.6.0**. The product already tells the user this: RELEASE-NOTES *"you cannot select, copy, or
+    highlight recognised text on the page in this release."* Building S5.1 as written reverses
+    both rulings for the 1.6.x line.
+  - **The acceptance inverts the architecture.** "Select text on an image-only page" is exactly
+    backwards: a scan has *no* text runs, so the only text-addressable surface (`TextRunOverlay`
+    via `get_page_text_runs`) is empty there and populated on born-digital pages — the case that
+    is supposed to *not* offer the action.
+  - **Per-page image-only state is not on the wire.** `IndexStatus` carries document-level counts
+    (`pagesImageOnly`, `pagesRecognized`), not per-page flags, so "this page is image-only"
+    cannot be tested per page with today's API regardless.
+  - **S5.2 inherits the blocker** (it anchors a menu to a selection): marked `[!]` too.
+  - **Next task S6.1 has its own model gap, not yet worked.** A "document-level comment" needs an
+    annotation with no page, but `Annotation.page` is a required `u32` (`model/mod.rs`) and the
+    `Annotation` table stores `page` with no null path (`db/annotations.rs`). That is a smaller
+    design decision than S5.1's (an `Option<u32>` migration vs. reversing two rulings), but the
+    next iteration must confirm it is ruled before implementing — do not assume it is free.
+  - **What S5.1 needs from the user:** a ruling on (a) schedule selectable-text + pixel→PDF
+    mapping as its own phase; (b) redefine S5.1 against a surface that exists; or (c) accept the
+    refusal under C-8. Until then it stays `[!]`.

@@ -1598,13 +1598,43 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S5 — contextual entries
 
-- [ ] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
+- [!] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
       Acceptance: selecting text on an image-only page offers the action; invoking it runs
       recognition for the document; selecting text on a born-digital page does not offer it.
       **Mutation:** offer it unconditionally → the second assertion dies.
 
-- [ ] **S5.2** The selection menu **anchors to the selection**, not the pointer (design §4.3),
+      **BLOCKED (2026-12-14, iteration 42) — the surface this task names does not exist, and
+      building it reverses binding rulings.** The acceptance is premised on *selecting text on
+      the page*. There is no text-selection surface:
+      - the page renders as a raster `<img className="page-image">` (`src/components/ViewerPane.tsx`),
+        with no DOM text laid over it; there is no `getSelection`, no selection/marquee overlay,
+        no `onContextMenu`, and no `user-select: text` anywhere in `src/` on any branch (checked
+        with `git grep` and `git log -S`). A scanned page has no text to select by construction.
+      - Recognised text is stored **only in FTS5**, never written onto the page — ruled **Q2**
+        (`docs/P3.5-OCR-DESIGN.md` D-C6) — and the released product states this to the user:
+        *"you cannot select, copy, or highlight recognised text on the page in this release"*
+        (`docs/RELEASE-NOTES.md`).
+      - **No pixel→PDF coordinate mapping exists in 1.6.0** (ruled **Q6**, D-C10), which any
+        selection overlay would need.
+      - Per-**page** image-only state is not exposed to the frontend — only document-level counts
+        (`IndexStatus.pagesImageOnly`, `src/api/types.ts`). So *"selecting text on an image-only
+        page"* cannot be evaluated per page with today's API.
+      - The one text-addressable surface (`TextRunOverlay`, via `get_page_text_runs`) exists only
+        where a text layer exists — i.e. **born-digital**, the opposite of the case the
+        acceptance targets. On a scan it is empty.
+
+      This needs a **user ruling**, not an iteration's judgement (the loop rule: *a task that
+      contradicts the contract is one to stop on, not to reinterpret*). The options are:
+      (a) schedule the selectable-text layer + pixel→PDF mapping as its own phase (reversing
+      Q2/Q6 for a later release), which makes S5.1 implementable; (b) redefine S5.1 against a
+      surface that exists (e.g. the search empty-state or a page affordance) — a design change
+      needing sign-off; or (c) drop it as an accepted refusal under C-8. **Do not fabricate a
+      selection surface and a test that manufactures the very selection it claims to detect.**
+
+- [!] **S5.2** The selection menu **anchors to the selection**, not the pointer (design §4.3),
       with icon actions in row 1 and labelled actions in row 2.
+      **BLOCKED behind the same missing surface as S5.1** (iteration 42). A menu cannot "anchor
+      to the selection" where no selection exists; this resolves with S5.1's ruling.
 
 ### S6 — comments: two entry points, one list
 
