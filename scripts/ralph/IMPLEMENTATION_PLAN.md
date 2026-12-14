@@ -1816,6 +1816,24 @@ programme with its own design gate.
   `# 1223 passed,127 ignored` → `525,93` (CAUGHT); `cmp -l` confirmed each mutation landed and
   `git diff --stat` named the guarded file both times.
 
+- **[x] L-2 (loop infrastructure)** **`README.md`'s PDFium note quoted a bare-run count that
+  nothing measured and that had drifted ~380 tests.** L-1 fixed the same defect in `PROMPT.md`
+  and `AGENTS.md` but did not cover `README.md`, which told a developer, in the present tense,
+  that a bare `cargo test -- --include-ignored` (no `PDFIUM_LIBRARY_PATH`) gives **"367 passed,
+  26 failed"** — a reading taken at `021124b`. Nothing read the number, so it drifted: measured
+  on this tree it is **745 passed, 37 failed** (all cascading from `PdfiumUnavailable`, the lib
+  binary being the first to fail, so cargo stops there). A stale count in the file a newcomer
+  reads first is the same class as a stale count in the prompt.
+  **Fixed 2026-12-14 (iteration 50).** The sentence now states the **pinned** suite count
+  (`1350 passed, 0 ignored`, the value the gate asserts) instead of an *unpinned* failure reading,
+  so the single source of truth governs it. `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file`
+  (`tests/test_count_pins.rs`) was extended — body-only, no count moved — to require `README.md`
+  to contain `1350 passed, 0 ignored` **and** to *not* contain `367 passed`. Mutation-verified in
+  the guarded file (a pair each, restored green after, `MUTATE_RUNTIME_READ=README.md`): the pinned
+  count `1350` → `1349` (CAUGHT) and re-adding the stale `367 passed` line alongside the correct
+  one (CAUGHT, proving the negative assertion is independently load-bearing); `cmp -l` confirmed
+  each mutation landed and `git diff --stat` named `README.md` both times.
+
 ---
 
 ## Loop notes for this section

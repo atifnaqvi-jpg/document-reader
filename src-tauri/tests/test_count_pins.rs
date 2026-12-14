@@ -454,6 +454,27 @@ fn the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file() {
              the ignored pin, and a stale number there misstates what the gate enforces."
         );
     }
+
+    // `README.md`'s PDFium note is the fourth instruction-shaped carrier: it tells a developer what
+    // a correct `--include-ignored` run produces. It used to quote an *unpinned* bare-run failure
+    // count ("367 passed, 26 failed"), which no test read and which had drifted ~380 tests from the
+    // tree -- the same defect class as `PROMPT.md`/`AGENTS.md` above, one file over. It now carries
+    // the **pinned** suite count instead, so the same source of truth governs it. The negative
+    // assertion names the exact stale reading that went unmeasured, so it cannot quietly return.
+    let readme = read("README.md");
+    assert!(
+        readme.contains(&format!(
+            "{INCLUDED_PASSED} passed, {INCLUDED_IGNORED} ignored"
+        )),
+        "README.md must state the pinned suite count `{INCLUDED_PASSED} passed, {INCLUDED_IGNORED} \
+         ignored` in its PDFium note -- it tells a developer what a correct `--include-ignored` run \
+         yields, and a stale number there is the drift this file exists to make red."
+    );
+    assert!(
+        !readme.contains("367 passed"),
+        "README.md still quotes the stale bare-run reading `367 passed, 26 failed`, which was \
+         measured at `021124b` and has drifted ~380 tests; state the pinned suite count instead"
+    );
 }
 
 /// The Linux job's ignored count. This is the pin that failed CI twice.

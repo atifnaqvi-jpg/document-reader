@@ -199,11 +199,12 @@ cd src-tauri && PDFIUM_LIBRARY_PATH="$PWD/resources/libpdfium.so" \
   cargo test -- --include-ignored
 ```
 
-Without that variable the same command gives **367 passed, 26 failed** (all
-`PdfiumUnavailable`); with it, the suite is green. The Windows job in
-`ci.yml` fetches `pdfium.dll` and runs with the variable set, which is why CI never
-sees the failure. This has cost three sessions — the file being present is not the
-same as the loader reaching it.
+With the variable set, the full suite is **1350 passed, 0 ignored** (the pinned
+count the gate asserts). Without it the PDFium-backed tests fail with
+`PdfiumUnavailable` rather than skipping, because this shape asks libtest to run
+them. The Windows job in `ci.yml` fetches `pdfium.dll` and runs with the variable
+set, which is why CI never sees the failure. This has cost three sessions — the file
+being present is not the same as the loader reaching it.
 
 **Do not** add `--include-ignored` to the Linux CI job or a PDFium fetch for Linux:
 the product ships Windows-only, the runner is x64, and the only library that exists

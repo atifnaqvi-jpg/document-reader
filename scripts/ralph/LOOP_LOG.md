@@ -3229,3 +3229,56 @@ the library or not -- and then both pins consulted.
     the same fact in more than one place; assert each one the rule actually depends on.
   - **No count moved.** The guard is body-only additions inside one existing `#[test]`, so
     `PLAIN_PASSED`/`INCLUDED_PASSED`/... are untouched; the six carriers did not move.
+
+## Iteration 50 — L-2 (README stated a bare-run count nothing measured) — green
+- Task: No P3.6 `S`-row is startable (15 `[x]`, S5.1/S5.2 `[>` moved to P3.8, zero `[!]`); the
+  P2.7 rows are `[~]` awaiting a user hand test, C-9/U-3 ruled separate, P3.8 out of this loop's
+  scope. Probing that, the same defect L-1 fixed one file over turned up in `README.md`: its
+  PDFium note told a developer, in the present tense, that a bare `cargo test -- --include-ignored`
+  (no `PDFIUM_LIBRARY_PATH`) gives **"367 passed, 26 failed"** — a reading from `021124b` that no
+  test read. Measured on this tree: **745 passed, 37 failed**, all `PdfiumUnavailable` cascades
+  (the lib binary fails first, cargo stops there). ~380 tests of silent drift, in the first file a
+  newcomer reads.
+- Test: `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file`
+  (`tests/test_count_pins.rs`). **Red before: yes** — with the stale README it failed on
+  `README.md must state the pinned suite count `1350 passed, 0 ignored``, the right reason.
+- Files: `README.md` (the sentence now states the pinned suite count `1350 passed, 0 ignored`
+  instead of the unpinned bare-run failure reading), `src-tauri/tests/test_count_pins.rs`
+  (extend the existing carrier guard: `README.md` must contain the pinned count AND must not
+  contain `367 passed`), `scripts/ralph/IMPLEMENTATION_PLAN.md` (L-2 row), `scripts/ralph/LOOP_LOG.md`.
+  **No product code changed** — a documentation carrier and its guard.
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0
+  ignored** (both exact `-ne` pins asserted by `gate.sh`), clippy clean (`-D warnings`), fmt clean,
+  tsc clean, vitest **404 passed** (38 files). Both cargo shapes, both counts. Body-only test
+  change: no count carrier moved.
+- Commit: `fix(loop): hold README's PDFium note to the pinned suite count`
+- Mutation-verified, **each mutation in the guarded file (`README.md`), each a pair (restored green
+  after)**, run through `scripts/mutate.sh` with `MUTATE_RUNTIME_READ=README.md` (a runtime-read
+  guard, so `Compiling` is neither required nor evidence):
+  1. pinned count `1350 passed` → `1349 passed`: `cmp -l` showed bytes changed (offsets 9298/9299,
+     `5`→`4` and `0`→`9`), `git diff --stat` named `README.md`, harness exit 0 **CAUGHT**; restored,
+     guard green again.
+  2. re-added the stale `367 passed, 26 failed` clause **alongside** the correct count: `cmp -l`
+     showed the bytes, `git diff --stat` named `README.md`, harness exit 0 **CAUGHT** — proving the
+     new *negative* assertion is independently load-bearing and cannot be satisfied by the correct
+     count being present elsewhere. Restored, `367 passed` absent, guard green.
+- Learned:
+  - **L-1 fixed three instruction-shaped carriers and missed the fourth.** `PROMPT.md` and
+    `AGENTS.md` were guarded; `README.md` states the same kind of fact ("what a correct run
+    yields") and nothing read it, so it drifted ~380 tests. When auditing for "a number nothing
+    measures", sweep every file that states a test count, not just the loop's own instructions —
+    the README is the most-read of them all.
+  - **An "unpinned failure reading" drifts faster than a pin, because it is not even the same
+    quantity.** "367 passed, 26 failed without the library" is not a count the gate produces, so
+    no carrier comparison could ever have caught it; only replacing it with the *pinned* suite
+    count (`1350 passed, 0 ignored`) puts it under the one source of truth. Prefer a carrier that
+    states the pinned number over one that states an incidental measurement.
+  - **A negative assertion needs its own mutation, tested against the defect while the positive
+    half still passes.** Adding "must not contain `367 passed`" could be decorative if the stale
+    line could never co-exist with the correct one — so mutation B reintroduced the stale clause
+    *alongside* the correct count and confirmed it still fails. That is the S4.2b/c discipline
+    applied to a text carrier: make the absence assert independently, not merely beside a presence
+    that already implies it.
+  - **No count moved.** Body-only additions inside one existing `#[test]`; `PLAIN_PASSED`,
+    `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two `ci_workflow.rs` literals
+    are all untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.
