@@ -20,6 +20,12 @@ interface Props {
   /** P3.6 S3.1: forwarded to the View menu's Comments-pane toggle. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /**
+   * P3.7d D-1: reach the tool catalogue from the Menu. The Menu lives in the toolbar, which the
+   * "Hide side panels" chrome toggle does **not** hide, so this is the route back to the
+   * catalogue when its tab is closed (and, D-2, when the side panels are hidden).
+   */
+  onOpenTools: () => void;
 }
 
 export function Toolbar({
@@ -37,6 +43,7 @@ export function Toolbar({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  onOpenTools,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -59,6 +66,7 @@ export function Toolbar({
           getCurrentPage={getCurrentPage}
           commentsOpen={commentsOpen}
           onToggleComments={onToggleComments}
+          onOpenTools={onOpenTools}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

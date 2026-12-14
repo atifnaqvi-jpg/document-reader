@@ -37,6 +37,13 @@ interface Props {
   /** P3.6 S3.1: whether the Comments pane is showing, and the View-menu toggle for it. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /**
+   * P3.7d D-1: open the tool catalogue, restoring its tab if it was closed.
+   *
+   * The Menu is in the toolbar, which the "Hide side panels" toggle does not hide, so this is a
+   * route to the tools that survives both a closed `All tools` tab and hidden side panels.
+   */
+  onOpenTools: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -56,6 +63,7 @@ export function Menu({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  onOpenTools,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -194,6 +202,20 @@ export function Menu({
             }}
           >
             {chromeHidden ? "Show side panels" : "Hide side panels"}
+          </button>
+          {/* P3.7d D-1: the route back to the catalogue. The `All tools` tab is closable and, before
+              this, nothing restored it — closing it stranded the catalogue for the session. The
+              Menu is never hidden by "Hide side panels" (D-2), so it is also the entry point when
+              the side panels are away. `onOpenTools` re-opens the panel *and* restores the tab. */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onOpenTools();
+            }}
+          >
+            All tools
           </button>
           <button
             type="button"

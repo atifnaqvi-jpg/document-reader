@@ -1928,6 +1928,11 @@ summoned.
   fieldset) and the persistent *Document actions* row — in order, and asserts the viewer is the
   very next element after the pane. A ninth fieldset re-added above the page fails by name and
   by position; a summoned tool must render *inside* the one settings band, not as a new one.
+  **Known gap (iteration 61):** the guard reads only `pane().children`, so a settings surface
+  mounted one level up — an `App`-level sibling before the pane inside `.content` — survives all
+  three cases (mutation-verified). The "ninth fieldset re-added above the page fails by name and by
+  position" claim therefore holds only for a band *inside* the pane. Tracked as **D-1b** under
+  P3.7d, with the column-walking fix specified there.
   **Mutations, two, each a red→restored-green pair in the file the guard reads:** (1) re-mount
   `TextEditPanel` unconditionally after the actions row (`EditorPane.tsx`) → all three cases die
   (band count 3, last band named "Edit text (page 1)", viewer not preceded by the pane); (2) make
@@ -1978,7 +1983,7 @@ Found by the user on the installed 1.6.2 build, 2026-12-14. All three are **shel
 catalogue, the tab strip and the side-panel gate — not editing defects, and two of them are
 mine from S1.1/S4.1.
 
-- [ ] **D-1 (blocking) — closing the `All tools` tab is a one-way door.**
+- [x] **D-1 (blocking) — closing the `All tools` tab is a one-way door.**
   `setAllToolsOpen` is called in exactly two places: `useState(true)` (`src/App.tsx:62`) and
   `setAllToolsOpen(false)` on close (`:188`). **Nothing ever sets it back to `true`.** The Home
   surface's `All tools` button and the tab's own `onSelect` both call `openToolsPanel`, which sets
@@ -1995,12 +2000,50 @@ mine from S1.1/S4.1.
   → the tab is present **and** the panel is open; and pressing `All tools` in the Menu does the
   same from a document. **Mutation:** make the Home button call only `openToolsPanel` (today's
   behaviour) → the restored-tab assertion dies.
+  **Landed iteration 61.** `openToolsPanel` (`src/App.tsx`) now `setAllToolsOpen(true)` **and**
+  `setToolsPanelOpen(true)`; both the Home button and the tab's `onSelect` already call it, so both
+  restore the tab. A new Menu item `All tools` (View group, `Menu.tsx`) is the route back from a
+  document; it is reached via `Menu`←`Toolbar`←`App` (a new `onOpenTools` prop on `Menu` and
+  `Toolbar`, forwarded in `App.tsx`). The Menu sits in the toolbar, which `chrome-hidden` does
+  **not** hide (`App.css:304–306`), so this is also a catalogue entry point while side panels are
+  hidden — a partial answer to D-2, which stays a separate row. New guard file
+  `src/App.all-tools-restore.test.tsx` (two mounted cases: Home-button restore, Menu restore from a
+  document; each asserts the tab is present **and** `aria-selected="true"` **and** the panel is
+  open, so a restore that re-opens only the panel fails by name). **Mutation, red→restored-green in
+  the file the guard reads:** reverting `openToolsPanel` to `setToolsPanelOpen(true)` only
+  (`App.tsx`) makes **both** cases die at `Unable to find role="tab" /all tools/i`; `git diff
+  --stat` named `App.tsx` and restoring gave 2/2 green. Both cargo pins (1223/127, 1350/0) and the
+  six count carriers are unchanged; vitest moved 428 → **430** (the new file's two cases), no pin.
+
+- [ ] **D-1b (discovered iteration 61) — P3.7.6's displacement guard cannot see an `App`-level
+  mount above the pane.** While landing D-1, the P3.7.6 guard (`src/App.page-displacement.test.tsx`)
+  was mutation-tested with a `<section aria-label="Ghost settings"><fieldset>…` inserted as an
+  `App`-level sibling *before* the pane (i.e. between `.content`'s top and the viewer). **The mutant
+  survived all three cases:** the helper reads only `pane().children`, so a settings surface mounted
+  one level up displaces the page while being invisible to every `bands()` assertion. This is the
+  gap iteration 60's `Learned` note named ("a guard that only reads the pane's children also misses
+  an `App`-level mount") but did not fix, and it means P3.7.6's stated mutation ("a ninth fieldset
+  re-added above the page fails by name and by position") is **not** actually met.
+  **Fix:** extend the guard to read the whole content column above the viewer — everything before
+  the pane inside `.content`, excluding transient lines (status/alert/dialog) exactly as `bands()`
+  does — and assert it is empty; plus keep the "viewer is the pane's next sibling" check.
+  **Acceptance (mounted):** insert an always-mounted `<section>` before the pane → the new case
+  fails by the section's name; remove it → green. **Mutation:** the App-level `<section>` above the
+  pane; the three existing cases stay green and only the new case may die (that asymmetry is the
+  proof the new assertion is load-bearing). Verified red on the clean tree is impossible (there is
+  no band), so this is a guard task: red-before means "with the defect restored", green means
+  "clean". Not started — D-1 outranked it as the blocking defect.
 
 - [ ] **D-2 — `All tools` is only reachable when side panels are shown.**
   The tab strip is inside the chrome that `Menu.tsx:196` hides with `chromeHidden`. So hiding side
   panels removes the library, the search column **and the catalogue's only entry point**, with no
   other route to the tools. Hiding the side panels is a *reading* choice; it must not take the
   tool catalogue away.
+  **D-1 (iteration 61) supplies the likely mechanism:** the new `All tools` item lives in the Menu,
+  which `chrome-hidden` does not hide, and it calls `openToolsPanel` — restoring the tab and opening
+  the panel. So D-2's "at minimum from the Menu" is *plausibly* already met, but it is **not yet
+  guarded**: no test hides the side panels and then opens the catalogue, and it must be *decided and
+  recorded* (Menu-only vs. also a toolbar button beside Open). Do not tick D-2 on D-1's work alone.
   **Fix:** the catalogue must be reachable when the side panels are hidden — at minimum from the
   Menu, ideally also from the toolbar beside Open. Decide and record which, then guard it.
   **Acceptance (mounted):** with side panels hidden, the catalogue can still be opened and a tool

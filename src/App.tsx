@@ -190,8 +190,18 @@ function Workspace() {
     // no `setToolsPanelOpen(false)` here -- coupling them is the defect S1.2 guards against.
   }, []);
 
-  /** Selecting the `All tools` tab opens its panel. The tab is a navigation surface, not a page. */
+  /**
+   * Selecting the `All tools` tab opens its panel. The tab is a navigation surface, not a page.
+   *
+   * P3.7d D-1: opening the panel also restores the tab that is its navigation surface. Before
+   * this, `allToolsOpen` was only ever `false` after a close and nothing set it back, so the tab
+   * was a one-way door: the panel could still be opened from Home or the Menu, but its tab could
+   * never return and the catalogue had no route back. Q2a's independence is about *closing* (a
+   * closed panel does not take the tab, S1.2); *opening* must guarantee the surface that shows
+   * it exists. A restored tab with the panel open is selected (`selected = toolsPanelOpen`).
+   */
   const openToolsPanel = useCallback(() => {
+    setAllToolsOpen(true);
     setToolsPanelOpen(true);
   }, []);
 
@@ -392,6 +402,7 @@ function Workspace() {
         getCurrentPage={getCurrentPage}
         commentsOpen={commentsOpen}
         onToggleComments={() => setCommentsOpen((open) => !open)}
+        onOpenTools={openToolsPanel}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

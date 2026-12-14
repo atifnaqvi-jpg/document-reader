@@ -3828,3 +3828,55 @@ the library or not -- and then both pins consulted.
     `index_document` control; the invoke case pins the actual command and argument, so a panel that
     mounted but did not wire the button would fail by the recorded call rather than by "a region
     appeared".
+
+## Iteration 61 — P3.7d D-1 (closing the All tools tab is no longer a one-way door) — green
+- Task: Make the `All tools` tab restorable. Before this, `setAllToolsOpen` was only ever `true`
+  at init or `false` on close, so closing the tab removed the catalogue's navigation surface for
+  the rest of the session; Home and the tab's `onSelect` called `openToolsPanel`, which opened only
+  the panel. The first unchecked, unblocked task in the plan after the concurrent `4b9260c` added
+  the P3.7d section mid-session (that commit is not mine; it reassigned the loop from P3.7 to
+  P3.7d and is authoritative).
+- Test: new `src/App.all-tools-restore.test.tsx`, 2 cases — **red before: yes**. Case 1 (Home
+  restore) died at `Unable to find role="tab" /all tools/i` after closing the tab and pressing the
+  Home button; case 2 (Menu restore from a document) died at `Unable to find role="menuitem"
+  "All tools"` because the Menu had no such entry. Both failed for the stated reason, not a setup
+  error.
+- Files: `src/App.tsx` (`openToolsPanel` now `setAllToolsOpen(true)` + `setToolsPanelOpen(true)`;
+  `onOpenTools={openToolsPanel}` forwarded to `Toolbar`); `src/components/Toolbar.tsx` (new required
+  `onOpenTools` prop, forwarded to `Menu`); `src/components/Menu.tsx` (new prop + a View-group
+  `All tools` menuitem calling it); `src/App.all-tools-restore.test.tsx` (new);
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-1 `[x]` + landed note; new D-1b row for the guard hole;
+  D-2 note; P3.7.6 known-gap note); this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **430 passed** (45 files; was 428, +2).
+  Both cargo shapes, both counts. Frontend-only; no Rust test changed, so no count carrier moved.
+- Commit: `fix(p3.7d): closing the All tools tab is no longer a one-way door; the Menu re-opens it`
+- Mutation-verified, in the file the guard reads, red→restored-green:
+  Reverted `openToolsPanel` to `setToolsPanelOpen(true)` only (old behaviour) in `src/App.tsx`;
+  `git diff --stat` named `App.tsx`; **both** cases failed at `Unable to find role="tab"
+  /all tools/i`; restored (`grep -c` confirmed the one `setAllToolsOpen(true)`), 2/2 green.
+- Learned:
+  - **A concurrent actor committed `4b9260c` at 20:57:47, mid-iteration.** It added the P3.7d
+    section to the plan and rewrote `PROMPT.md` to name D-1/D-2/D-3 as the loop's work. That
+    commit is authoritative even though it is not mine — re-read `IMPLEMENTATION_PLAN.md` and
+    `git log` at the start of every iteration, because HEAD can move under you. The task is
+    always "first unchecked unblocked row now", not "the row the previous log ended on".
+  - **Q2a independence is symmetric only if *opening* restores the surface.** S1.2 pins that a
+    closed panel does not take the tab; D-1 is the mirror — a closed tab must not take the panel's
+    route back. Folding `setAllToolsOpen(true)` into `openToolsPanel` fixes every caller at once
+    (Home button, tab `onSelect`, Menu item) because they all go through the one callback, which
+    is why the smallest fix was one function plus the Menu entry.
+  - **The Menu is in the toolbar, and `chrome-hidden` does not hide the toolbar** (`App.css`
+    304–306 hides `.sidebar`, `.search-sidebar`, `.tools-panel` only). So the Menu entry also
+    makes the catalogue reachable with the side panels hidden — *plausibly* satisfying D-2's
+    minimum, but D-2 is **not** ticked: nothing yet hides the panels in a test and opens the
+    catalogue, and Menu-only vs. also-a-toolbar-button is an undecided choice the row says to
+    record. Guard D-2 before ticking it.
+  - **P3.7.6's displacement guard has a real hole (recorded as D-1b).** Its helper reads only
+    `pane().children`; an always-mounted `<section>` inserted as an `App`-level sibling *before*
+    the pane survived all three cases under mutation. The stated "ninth fieldset fails by name and
+    position" claim holds only for a band inside the pane. D-1 outranked fixing it this iteration;
+    the fix (walk the whole `.content` column before the pane, excluding transient
+    status/alert/dialog lines) is specified in the D-1b row and must be mutation-verified with the
+    existing three cases staying green while the new case dies.
