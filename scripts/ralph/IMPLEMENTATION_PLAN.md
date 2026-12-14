@@ -1757,6 +1757,79 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ---
 
+## P3.7 — every tool owns its panel (ruled 2026-12-14)
+
+**The defect, measured.** The P3.6 shell built a rail, a catalogue and a tab strip, and then left
+`EditorPane` exactly as it was: **eight always-mounted fieldsets, 1,342 lines across four
+components, stacked vertically above the viewer.** Measured from a hand test at 200% zoom, the
+page does not begin until roughly **470 px down**, and at that zoom the page is wider than the
+viewport, so the user scrolls on both axes to read a document. The screenshots are in the hand-test
+record for 1.6.2.
+
+**Why this is the same defect the shell existed to fix, not a new one.** The design's finding is
+that DocuPro *"shipped every surface as a panel in one scrolling column, with no concept of a mode
+and no summoning mechanism."* The shell added the mode (rail) and the summoning (catalogue) — but
+the pane's eight sections are **already catalogue tools**, declared in `toolCatalogue.ts` as
+`organize`, `redact`, `protect`, `certificate`, `compress`, `export`, `ocr`, `forms`. S4.2's
+reachability guard clicks each card and asserts a surface appears. What appears is **the same
+always-rendered column**, scrolled. So the cards are *reachable* but nothing is *summoned*: the
+catalogue is a scrollbar, not a launcher. **Reachability without summoning is the P3.4 class with
+a different coat on.**
+
+**The ruling (2026-12-14, user: "I agree with your recommendation").** Delete the always-on
+column. Each fieldset moves into the tool that owns it and opens **in the left panel beside the
+page**, which S2.3 already built and which today only shows style options. Stirling PDF's
+workbench is the reference: a tool is chosen from a catalogue and opens *its own* panel with the
+document still mounted; closing the panel returns to the document. The page is never displaced by
+a tool that is not in use.
+
+**What stays mounted, deliberately.** Undo / Redo / Save and the page indicator are *actions taken
+while working*, not settings configured once, so they remain a persistent row. Everything else is
+summoned.
+
+### Rows
+
+- **[ ] P3.7.1** **A panel host.** The left panel renders the *active* tool's settings component
+  instead of a fixed column. One mount point, chosen by the tool; no tool renders itself outside
+  it. Acceptance: with no tool chosen the panel shows the mode name and no settings (it already
+  says "Select"); choosing `organize` renders Organize's settings **and nothing else**. Mutation:
+  render every tool's settings regardless of the active tool → the "and nothing else" assertion
+  dies. **This is the row that makes the other five possible.**
+
+- **[ ] P3.7.2** **`OrganizePanel` moves in** — its four fieldsets (insert pages, combine, crop,
+  page numbering) become the `organize` tool's panel, opened by the rail's Organize icon and by
+  its catalogue card. Acceptance: neither surface is on screen with the document open and no tool
+  chosen. Mutation: re-mount it unconditionally → the absence assertion dies.
+
+- **[ ] P3.7.3** **Pages and export moves in** — rotate, delete, extract, split, flatten,
+  watermark, compress, decrypt. These are `organize` (or its own `pages` variant) by the same
+  argument: they act on the document's pages, not on the current selection.
+
+- **[ ] P3.7.4** **Redact and Fill & Sign move in.** Both already draw on the page, so their
+  settings belong beside the drawing rather than a scroll away. Redact's **"Apply N marks"**
+  confirmation stays a modal — it is irreversible and its own ruling (P3.4 §5.1) says so; the
+  settings that *build* the marks go in the panel.
+
+- **[ ] P3.7.5** **The persistent row is only Undo / Redo / Save + page indicator**, and it is
+  guarded as such: a test asserts the row's control count and names each, so a ninth fieldset
+  reappearing above the page fails by name rather than silently eating 400 px.
+
+- **[ ] P3.7.6** **The page is not displaced while no tool is chosen.** A mounted test: with a
+  document open and no tool selected, the viewer's top edge is within a stated distance of the
+  content top (a measured bound, not "looks right"). This is the row that stops the defect
+  returning: every previous attempt at this pane was reverted by accretion, and an unpinned
+  layout drifts back.
+
+**Do not** delete a capability while moving it. Every control that exists today must exist in its
+new home, found by its label, before the old mount is removed. The migration order is
+**P3.7.1 → P3.7.2 → P3.7.3 → P3.7.4 → P3.7.5 → P3.7.6**; a row may not merge with the next.
+
+**Stirling is read for design, not copied.** Its workbench shape (catalogue → tool owns its panel
+→ document stays mounted) is the transferable idea. Its backend, its server model and its tool
+*set* are not this app's, and no code is transplanted.
+
+---
+
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
 **Why this is a phase and not a task:** S5.1 asked for "Recognize text" in the *selection menu*,
