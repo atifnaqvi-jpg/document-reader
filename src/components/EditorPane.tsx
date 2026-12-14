@@ -1,21 +1,15 @@
 import { useEffect, useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
-  addWatermark,
-  deletePages,
-  exportFlattened,
-  extractPages,
   nextSavePath,
   overwriteEdits,
-  rotatePage,
   saveEdits,
-  splitDocument,
   toAppError,
 } from "../api/invoke";
 import type { AnnotationKind, AppError, LibraryEntry } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
-import { CompressAction } from "./CompressDialog";
 import { OrganizePanel } from "./OrganizePanel";
+import { PagesPanel } from "./PagesPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { selectionForTool } from "./ToolRail";
 import type { PanelToolId } from "./toolCatalogue";
@@ -153,7 +147,6 @@ export function EditorPane({
     selectedId,
     setSelectedId,
     remove,
-    decryptCopyToFile,
   } = useEditor();
 
   const selected = annotations.find((row) => row.id === selectedId) ?? null;
@@ -179,20 +172,12 @@ export function EditorPane({
   // reachable from "Save edits". The prompt names the file so the user confirms a specific
   // document rather than an abstract "overwrite?".
   const [pendingOverwrite, setPendingOverwrite] = useState(false);
-  // P2.4 T8: removing protection is deliberate, so it is a three-step flow -- open the form,
-  // read what it will do, then confirm with the password. `pendingDecrypt` holds the typed
-  // password only long enough to submit it (T10 keeps it out of persistence and events).
-  const [decryptOpen, setDecryptOpen] = useState(false);
-  const [decryptPassword, setDecryptPassword] = useState("");
-  const [decrypting, setDecrypting] = useState(false);
-  // P2-F3/F5: page tools and export are "write a new file" operations, so they report
-  // their result through the same savedPath channel as a save and share its busy flag.
-  // Follows the visible page by default -- the page the user is looking at is almost
-  // always the one they mean, and 1 is right for the first page anyway. Typing in the
-  // box overrides it until the viewer moves again.
+  // P3.7.3: the page tools and export moved into the `pages` panel; only the page indicator they
+  // act on stays here (P3.7.5). It follows the visible page by default -- the page the user is
+  // looking at is almost always the one they mean -- and typing in the box overrides it until the
+  // viewer moves again.
   const [pageOverride, setPageOverride] = useState<number | null>(null);
   const pageOneBased = pageOverride ?? currentPage + 1;
-  const [watermark, setWatermark] = useState("");
 
   // D11: the status banner is a claim about *one file*. It stops being true when the user
   // switches document, and `EditorPane` is not keyed on the entry, so this state used to
@@ -234,26 +219,6 @@ export function EditorPane({
     }
   };
 
-  /**
-   * Runs a page/export operation, which always produces a new file rather than touching
-   * the original. `label` names the operation for the error message, so a failure
-   * identifies which tool the user was using.
-   */
-  const runDerived = async (label: string, operation: () => Promise<string | string[]>) => {
-    setSaving(true);
-    setSaveError(null);
-    setSavedPath(null);
-    try {
-      const result = await operation();
-      setSavedPath(Array.isArray(result) ? result.join("\n") : result);
-    } catch (e) {
-      setSaveError(toAppError(e));
-    } finally {
-      setSaving(false);
-    }
-    void label;
-  };
-
   const confirmOverwrite = async () => {
     setSaving(true);
     setSaveError(null);
@@ -277,28 +242,6 @@ export function EditorPane({
       setSaveError(toAppError(e));
     } finally {
       setSaving(false);
-    }
-  };
-
-  /**
-   * Removes protection from a copy (P2.4 T8).
-   *
-   * Only reached after the confirmation has been read, and the password is cleared from
-   * component state as soon as the call returns, whether it worked or not: a rejected
-   * password must not linger in a field for the next attempt to submit by accident.
-   */
-  const confirmDecrypt = async () => {
-    setDecrypting(true);
-    setSaveError(null);
-    try {
-      const outcome = await decryptCopyToFile(decryptPassword);
-      if (outcome) {
-        setSavedPath(outcome.path);
-        setDecryptOpen(false);
-      }
-    } finally {
-      setDecryptPassword("");
-      setDecrypting(false);
     }
   };
 
@@ -326,6 +269,8 @@ export function EditorPane({
             "Redact"
           ) : panelTool === "organize" ? (
             "Organize pages"
+          ) : panelTool === "pages" ? (
+            "Pages and export"
           ) : (
             "Select"
           )}
@@ -336,6 +281,12 @@ export function EditorPane({
             selectedPages={[currentPage + 1]}
             pageCount={entry.pages}
             pickFiles={(multiple) => pickPdfFiles(multiple)}
+          />
+        ) : panelTool === "pages" ? (
+          <PagesPanel
+            documentId={entry.id}
+            documentPath={entry.path}
+            page={pageOneBased}
           />
         ) : selection ? (
           <>
@@ -371,100 +322,28 @@ export function EditorPane({
         ) : null}
       </section>
 
-      <fieldset className="editor-pages">
-        <legend>Pages and export</legend>
-        <label>
-          Page
-          <input
-            type="number"
-            min={1}
-            value={pageOneBased}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              // Clearing the box must not snap it back to the viewer's page mid-edit.
-              if (Number.isFinite(next) && next >= 1) setPageOverride(next);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() =>
-            runDerived("rotate", async () => {
-              const result = await rotatePage(entry.id, pageOneBased, 90);
-              return `${result.path} (page now ${result.rotation}°)`;
-            })
-          }
-        >
-          Rotate 90°
-        </button>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => runDerived("delete", () => deletePages(entry.id, [pageOneBased]))}
-        >
-          Delete page
-        </button>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => runDerived("extract", () => extractPages(entry.id, [pageOneBased]))}
-        >
-          Extract page
-        </button>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => runDerived("split", () => splitDocument(entry.id, pageOneBased))}
-        >
-          Split here
-        </button>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => runDerived("flatten", () => exportFlattened(entry.id))}
-        >
-          Export flattened
-        </button>
-        <label>
-          Watermark
-          <input
-            type="text"
-            value={watermark}
-            placeholder="DRAFT"
-            onChange={(event) => setWatermark(event.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          disabled={saving || watermark.trim() === ""}
-          onClick={() =>
-            runDerived("flatten+watermark", () => exportFlattened(entry.id, watermark))
-          }
-        >
-          Export with watermark
-        </button>
-        <button
-          type="button"
-          disabled={saving || watermark.trim() === ""}
-          onClick={() => runDerived("watermark", () => addWatermark(entry.id, watermark))}
-        >
-          Watermark a copy
-        </button>
-        {/* D18: this group is where a user looks for a derived-file operation, and compress is
-            one -- it writes a `(compressed)` sibling and never touches the original, exactly like
-            the five buttons above it. It went into no group at all in 1.5.0, which is why the
-            feature shipped unreachable. Mounted here rather than in the sidebar because organize
-            and export already live here, and a user who has just split or flattened a document is
-            already in the right mental place to compress it. */}
-        <CompressAction documentId={entry.id} />
-        <p className="muted">These write a new file. The original is never changed.</p>
-      </fieldset>
+      {/* P3.7.3: only the page indicator stays. The page tools and export moved into the `pages`
+          panel above, summoned by their catalogue card; this box is the persistent control that
+          names which page they act on (P3.7.5 keeps it with Undo/Redo/Save). The input is the same
+          one that used to head the eight-fieldset column, so "this page" keeps one definition
+          whether the panel is open or not. */}
+      <label className="editor-page-indicator">
+        Page
+        <input
+          type="number"
+          min={1}
+          value={pageOneBased}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            // Clearing the box must not snap it back to the viewer's page mid-edit.
+            if (Number.isFinite(next) && next >= 1) setPageOverride(next);
+          }}
+        />
+      </label>
 
-      {/* P3.7.1: `OrganizePanel` no longer renders in the document column — it is the `organize`
-          tool's panel, mounted in the host above and only when that tool is chosen. Its four
-          fieldsets (insert, combine, crop, numbering) are unchanged; they moved, they were not
-          duplicated, so there is one home and the capability is not lost. */}
+      {/* P3.7.1/P3.7.3: neither `OrganizePanel` nor the page/export tools render in the document
+          column any more — they are the `organize` and `pages` tools' panels, mounted in the host
+          above only when chosen. They moved, they were not duplicated. */}
 
       <div className="editor-actions">
         {/* Without this there is no way to remove a mark once drawn: annotations could be
@@ -499,22 +378,6 @@ export function EditorPane({
           disabled={saving}
         >
           Overwrite original…
-        </button>
-        {/* T8: the only path from a protected document to an editable one. Offered whether
-            or not the open document is protected, because the user may be about to open one;
-            the confirmation states plainly that protection is dropped on the new copy only. */}
-        <button
-          type="button"
-          title="Save an unprotected copy of a password-protected document"
-          onClick={() => {
-            setSaveError(null);
-            setSavedPath(null);
-            setDecryptPassword("");
-            setDecryptOpen(true);
-          }}
-          disabled={decrypting}
-        >
-          Decrypt a copy…
         </button>
       </div>
 
@@ -564,48 +427,6 @@ export function EditorPane({
         <p className="editor-saved" role="status">
           Saved to <span className="path">{savedPath}</span>
         </p>
-      ) : null}
-
-      {decryptOpen ? (
-        <div className="editor-confirm danger" role="dialog" aria-label="Confirm decrypt">
-          <p>
-            Save an unprotected copy of <span className="path">{entry.path}</span>?
-          </p>
-          <p className="muted">
-            Protection will be removed on the new copy only. The original file is not
-            changed and stays protected. Nothing is re-encrypted.
-          </p>
-          <label>
-            Password
-            <input
-              type="password"
-              value={decryptPassword}
-              // Autofocus because the dialog exists to take one value; the field is not
-              // persisted anywhere and is cleared as soon as the call returns (T10).
-              autoFocus
-              onChange={(event) => setDecryptPassword(event.target.value)}
-            />
-          </label>
-          <div>
-            <button
-              type="button"
-              onClick={() => void confirmDecrypt()}
-              disabled={decrypting || decryptPassword === ""}
-            >
-              {decrypting ? "Decrypting…" : "Decrypt a copy"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDecryptPassword("");
-                setDecryptOpen(false);
-              }}
-              disabled={decrypting}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
       ) : null}
 
       {saveError ?? (error && !TEXT_EDIT_ERROR_CODES.includes(error.code) ? error : null) ? (

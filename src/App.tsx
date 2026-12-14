@@ -219,7 +219,10 @@ function Workspace() {
       if (selected) setActive({ kind: "document", id: selected.id });
       // Only the tools that own a panel today are summoned; a card for a tool whose panel lands in
       // a later P3.7 row still reveals its document, which is where its surface already lives.
+      // P3.7.3: `pages` owns rotate/delete/extract/split/flatten/watermark **and** compress, so
+      // both the Export card and the Compress card summon it; the compress trigger lives inside.
       if (entry.id === "organize") setPanelTool("organize");
+      else if (entry.id === "export" || entry.id === "compress") setPanelTool("pages");
     },
     [selected],
   );

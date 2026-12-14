@@ -1839,9 +1839,21 @@ summoned.
   both Rust pins and the six count carriers are unchanged; these are vitest tests, which have no
   count pin.
 
-- **[ ] P3.7.3** **Pages and export moves in** — rotate, delete, extract, split, flatten,
+- **[x] P3.7.3** **Pages and export moves in** — rotate, delete, extract, split, flatten,
   watermark, compress, decrypt. These are `organize` (or its own `pages` variant) by the same
   argument: they act on the document's pages, not on the current selection.
+  Landed iteration 56. The eight operations are `PagesPanel` now (a new `pages` arm in the panel
+  host); the `Page` number box stays as the persistent **page indicator** (P3.7.5 keeps it beside
+  Undo/Redo/Save), so "this page" has one definition whether the panel is open or not. Both the
+  **Export** card and the **Compress** card summon `pages` — compress keeps its home inside and
+  its D18 reachability (the moved trigger is reached through the card). `decryptCopyToFile`,
+  `pendingDecrypt`/`decryptOpen` and the confirm dialog moved with the button; the read-only
+  notice and the encrypted banner now name "the Pages and export panel" rather than "the editing
+  pane". `PanelToolId` gains `"pages"`. Tests: new `src/App.pages-panel.test.tsx` (3 cases) plus
+  updates to D18 (`src/App.test.tsx`) and the two P2.4 decrypt cases (`TextEdit.test.tsx`, which
+  now mount the panel the way the shell does). **Mutation, one, red→restored-green:** re-mount an
+  unconditional `Pages and export` fieldset in the document column → all three pages-panel cases
+  die on the screen-wide absence precondition (the always-on column P3.7 deletes).
 
 - **[ ] P3.7.4** **Redact and Fill & Sign move in.** Both already draw on the page, so their
   settings belong beside the drawing rather than a scroll away. Redact's **"Apply N marks"**

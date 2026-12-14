@@ -366,8 +366,8 @@ export function TextEditPanel({
         <legend>Edit text</legend>
         <p className="muted">
           This document is password-protected. Use{" "}
-          <em>Decrypt a copy&hellip;</em> in the editing pane; the original stays protected
-          and read-only.
+          <em>Decrypt a copy&hellip;</em> in the Pages and export panel; the original stays
+          protected and read-only.
         </p>
       </fieldset>
     );
@@ -555,7 +555,7 @@ export function EncryptedBanner({ entry }: { entry: LibraryEntry | null }) {
     <div className="encrypted-banner" role="status">
       <strong>Password-protected</strong>
       <span>
-        Opened read-only. Use <em>Decrypt a copy…</em> in the editing pane to make an
+        Opened read-only. Use <em>Decrypt a copy…</em> in the Pages and export panel to make an
         editable copy; the original stays protected.
       </span>
     </div>

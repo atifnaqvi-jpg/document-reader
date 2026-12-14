@@ -66,18 +66,21 @@ function makeRun(overrides: Partial<PageTextRun> = {}): PageTextRun {
  * Both panes are rendered for real: the picker's state lives in the provider, so splitting
  * them would test a wiring that does not exist.
  */
-function mountEditor(overrides: Partial<LibraryEntry> = {}) {
+function mountEditor(overrides: Partial<LibraryEntry> = {}, opts: { panelTool?: "pages" } = {}) {
   const backend = installFakeBackend();
   backend.on("list_annotations", () => []);
   backend.on("get_app_state", () => null);
   backend.on("set_app_state", () => null);
   backend.on("get_document_page_render", () => RENDERED);
   backend.on("get_document_page_count", () => 3);
+  backend.on("compress_availability", () => null);
 
   const merged = { ...entry, ...overrides };
   const view = render(
     <EditorProvider documentId={merged.id} page={0}>
-      <EditorPane entry={merged} currentPage={0} />
+      {/* P3.7.3: decrypt moved into the `pages` panel. A test that exercises it summons the panel
+          the way the shell does, rather than reaching a control that is no longer in the pane. */}
+      <EditorPane entry={merged} currentPage={0} panelTool={opts.panelTool ?? null} />
       <ViewerPane entry={merged} />
     </EditorProvider>,
   );
@@ -379,7 +382,7 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
 
 describe("P2.4 encrypted documents are read-only", () => {
   it("shows the banner and offers no picker", async () => {
-    const mounted = mountEditor({ encrypted: true });
+    const mounted = mountEditor({ encrypted: true }, { panelTool: "pages" });
     open = mounted.backend;
     // Registered, so the assertion below ("no run request was ever made") is about the UI's
     // behaviour rather than about the fake's refusal to answer.
@@ -406,7 +409,7 @@ describe("P2.4 encrypted documents are read-only", () => {
 
 describe("P2.4 decrypt-a-copy requires confirmation", () => {
   it("calls decrypt_copy only after the password is confirmed", async () => {
-    const mounted = mountEditor({ encrypted: true });
+    const mounted = mountEditor({ encrypted: true }, { panelTool: "pages" });
     open = mounted.backend;
     mounted.backend.on("decrypt_copy", () => ({
       path: "/books/a (unprotected).pdf",

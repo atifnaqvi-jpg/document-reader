@@ -156,7 +156,8 @@ export function filterCatalogue(entries: CatalogueEntry[], query: string): Catal
  * Deliberately a small closed list, not a registry: a tool's settings appear in the panel host
  * only by an explicit arm in `EditorPane`, so a tool cannot render itself outside the one mount
  * point. It lives here, beside `CATALOGUE`, because it names the same tools; the shell and the
- * pane both need the type without importing each other's components. `organize` is the first; the
- * remaining groups join in P3.7.3/P3.7.4.
+ * pane both need the type without importing each other's components. `organize` was the first;
+ * `pages` (rotate/delete/extract/split/flatten/watermark/compress/decrypt) joins in P3.7.3, and the
+ * remaining groups join in P3.7.4.
  */
-export type PanelToolId = "organize";
+export type PanelToolId = "organize" | "pages";

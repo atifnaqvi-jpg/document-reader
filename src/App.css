@@ -615,9 +615,19 @@ button:disabled {
   gap: 0.35rem;
 }
 
+/* P3.7.3: the page indicator that stays in the persistent row. The page tools it drives moved
+   into the `pages` panel, but the number itself is a statement of *where the tools act*, so it
+   stays beside Undo/Redo/Save (P3.7.5) rather than only inside the panel. */
+.editor-page-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 /* The page tools are a mixed row of buttons and labelled inputs. Without an explicit
    alignment the labels sit on the text baseline while the buttons centre themselves, so
-   a label and its box drift apart. */
+   a label and its box drift apart. P3.7.3: this fieldset lives in the `pages` panel now, not in
+   the document column; the same row alignment serves both. */
 .editor-pages {
   display: flex;
   flex-wrap: wrap;

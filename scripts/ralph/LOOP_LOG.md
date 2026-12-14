@@ -3592,3 +3592,49 @@ the library or not -- and then both pins consulted.
     `toolCatalogue.ts` and is re-exported from `EditorPane` for existing importers.
   - **No count pin moved.** Vitest is unpinned; both cargo shapes are exact and unchanged, and
     `gate.sh`'s self-check passed because gate.sh was not touched.
+
+## Iteration 56 — P3.7.3 (Pages and export moves into a tool panel) — green
+- Task: Move rotate, delete, extract, split, flatten, watermark, compress and decrypt out of the
+  always-mounted `Pages and export` fieldset and into a tool-owned `pages` panel, so the document
+  column carries no page/export control until the user chooses that tool.
+- Test: new `src/App.pages-panel.test.tsx`, 3 cases — **red before: yes**. All three failed on the
+  pre-change tree because the `Pages and export` fieldset mounted unconditionally with no tool
+  chosen (the absence precondition failed, and the "nothing else" assertions found the controls).
+  Two assertions per case are screen-wide (`getAllByRole("group"...)` and query of every action by
+  name), not scoped `within(panel)`, so an unconditional remount elsewhere cannot survive.
+- Files: `src/components/PagesPanel.tsx` (new — the eight operations, moved verbatim, plus the
+  decrypt confirm dialog); `src/components/EditorPane.tsx` (new `pages` arm in the panel host; the
+  old fieldset reduced to the persistent `Page` indicator; `runDerived`/`confirmDecrypt`/decrypt
+  state removed); `src/components/toolCatalogue.ts` (`PanelToolId` gains `"pages"`);
+  `src/App.tsx` (Export and Compress cards summon `pages`); `src/components/TextEdit.tsx`
+  (read-only notice + encrypted banner now name "the Pages and export panel");
+  `src/App.css` (`.editor-page-indicator`, comment updates); `src/App.test.tsx` (D18 compress
+  cases reach the moved trigger through the card); `src/components/TextEdit.test.tsx`
+  (`mountEditor` takes `panelTool`; two P2.4 decrypt cases mount the panel);
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`; this log.
+- Gate: fmt clean, **cargo test 1223 passed / 127 ignored**, **`--include-ignored` 1350 passed /
+  0 ignored**, clippy clean (`-D warnings`), tsc clean, vitest **412 passed** (40 files; was 409,
+  +3). Both cargo shapes, both counts; frontend-only, so no Rust count carrier moved.
+  (The `--include-ignored` shape needs `OCR_EXE`/`OCR_TESSDATA` — `gate.sh` sets them, and without
+  them one OCR row, `d21_a_decorated_passport_page_is_searchable`, fails on a Windows-only
+  `tesseract.exe`. Confirmed pre-existing on clean HEAD, not caused by this change.)
+- Commit: `feat(p3.7): pages and export own a panel; the page box becomes the persistent indicator`
+- Mutation-verified, mutation in the guarded file, red→restored-green pair: re-mounted an
+  unconditional `<fieldset>Pages and export` (with a Rotate button) in the document column.
+  `git diff --stat` named `EditorPane.tsx`; **all three** pages-panel cases failed on the
+  screen-wide absence precondition; restored byte-identical, 3/3 green.
+- Learned:
+  - **The `Page` box is not an operation.** It is the page *indicator* P3.7.5 keeps persistent, so
+    it stays on screen with no tool chosen while every *action* moves. Moving it into the panel
+    would have created a second definition of "this page" and broken the P3.7.5 row that pins the
+    persistent row's contents. The panel reads the same `pageOneBased`, passed down as a prop.
+  - **Compress is two things: a card (the catalogue entry) and a trigger (the button).** The card
+    must summon `pages` so the moved trigger is reachable; D18's reachability test then reaches it
+    by clicking the card, exactly as a user would. A move that deleted the trigger would fail the
+    D18 tests by name.
+  - **Copy that names a location must move with the thing it names.** The read-only notice and the
+    encrypted banner both said "in the editing pane"; decrypt is no longer there, so both now say
+    "the Pages and export panel". Left stale, they would send a user to the wrong place — the
+    same class of defect as the P3.4 invoke-with-no-importer.
+  - **No vitest count pin exists**, so +3 tests is only a printed number; both Rust pins are exact
+    and unchanged. `gate.sh` was not touched, so its self-check did not block the run.

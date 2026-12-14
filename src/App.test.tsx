@@ -233,11 +233,27 @@ describe("App: compress is reachable with a document open (D18)", () => {
     return fake;
   }
 
+  /**
+   * Opens the `pages` panel through the catalog card a user clicks (P3.7.3). Compress moved into
+   * that panel, so this is now the way a user reaches it: opening the All tools tab and choosing
+   * "Compress a PDF", whose card summons the `pages` panel that holds the compress trigger.
+   */
+  async function openCompressPanel() {
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Tool catalogue" })).getByRole("button", {
+        name: /compress a pdf/i,
+      }),
+    );
+    await screen.findByRole("group", { name: "Pages and export" });
+  }
+
   it("shows a compress control that a user can click to open the surface", async () => {
     backend = shellWithDocument(true);
 
     render(<Root />);
     fireEvent.click(await within(library()).findByText("LEA"));
+    await openCompressPanel();
 
     // Reachability, stated as the user's gesture: the control is in the rendered tree...
     const trigger = await screen.findByRole("button", { name: /compress/i });
@@ -259,6 +275,7 @@ describe("App: compress is reachable with a document open (D18)", () => {
 
     render(<Root />);
     fireEvent.click(await within(library()).findByText("LEA"));
+    await openCompressPanel();
 
     // Present, not vanished -- a hidden control is the defect this whole file is about.
     const trigger = await screen.findByRole("button", { name: /compress/i });
