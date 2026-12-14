@@ -14,10 +14,21 @@ previous iterations**; everything you need is in the files named below. Read the
 4. `docs/P2.7-TEXT-EDITING-PARITY-PLAN.md` — scope and sequencing.
 5. The design doc for the phase you are touching (e.g. `docs/P2.7.1-mcid-DESIGN.md`).
 
-**Two programmes live in the plan.** `H0`/`P2.7.*` are the text-editing parity programme.
-`P3.6` is the UX shell, and its tasks are the `S`-prefixed ones at the end. **Work the
-P3.6 tasks.** The P2.7 rows that remain are `[~]` awaiting a user hand test, not work you can
-do. If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
+**Several programmes live in the plan.** `H0`/`P2.7.*` are the text-editing parity programme.
+`P3.6` is the UX shell, whose `S`-tasks are **complete** (thirteen `[x]`, two `[>]` moved to P3.8).
+`P3.7` is **the phase you work now**: every tool owns its panel, six `P3.7.x` rows, its own section
+in this plan. **Work the P3.7 rows, in their stated order, and do not merge them.** The P2.7 rows
+that remain are `[~]` awaiting a user hand test, not work you can do. `P3.8` and `C-9` are scheduled
+but out of this loop's scope. If you cannot tell which programme a task belongs to, stop and ask
+rather than guessing.
+
+**P3.7 exists because P3.6 was declared complete while its last structural defect stood.**
+`EditorPane` still renders eight always-mounted fieldsets — 1,342 lines across four components —
+above the viewer, so the page begins ~470 px down at 200% zoom. Those eight sections are *already*
+catalogue cards, and S4.2's guard passes because clicking a card produces a surface — the same
+surface, scrolled. **A card that scrolls is not a launcher.** Every P3.7 row is about making a tool
+own its panel, so read the row's acceptance as a statement about *what is mounted when a tool is
+not chosen*, not only about what appears when it is.
 
 **For P3.6 the design doc is `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`** and its §6 rulings were
 accepted by the operator on 2026-12-13. Those answers are binding, not advisory. Two of them are
