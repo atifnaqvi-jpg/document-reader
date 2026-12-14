@@ -4009,7 +4009,7 @@ the library or not -- and then both pins consulted.
   was strengthened in place — a test that stopped running and a test that was rewritten to assert a
   stronger property both read as the same count, and here it is the second one, verified by the
   mutation dying.
-- Commit: `4922c3d`
+- Commit: `fb8d28d` (product code; this log line updated in the follow-up log commit)
 - Learned:
   - **`surface` is a promise the guard follows, so a new destination kind is a new probe kind.**
     The search column is not a `viewer` (it is not the page) and not a `panel` (the card does not
