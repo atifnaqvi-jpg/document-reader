@@ -82,8 +82,9 @@ cryptographic signature weight."* Do not copy their sentence.
 
 ## Never
 
-- Never weaken an admissibility gate (`fits-width`, `encoding-round-trip`, `run-mismatch`,
-  `selection-range`, `simple-font`, `not-subset`, `nested-xobject`) to make a test pass.
+- Never weaken an admissibility gate (`font-encoding`, `encoding-round-trip`, `not-subset`,
+  `fits-width`, `run-mismatch`, `selection-range`, `mirrored-text`, `degenerate-text`,
+  `nested-xobject`) to make a test pass.
 - Never edit a shared PDF object in place. Copy-on-write or refuse (ruling B-7).
 - Never copy a Form XObject **per page** — the edit unit is the **draw** (ruling Q2).
 - Never address an XObject by `ObjectId` in a persisted address or inverse: `renumber_objects`

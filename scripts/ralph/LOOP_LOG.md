@@ -3349,3 +3349,65 @@ the library or not -- and then both pins consulted.
   - **No count moved.** Body-only additions inside two existing `#[test]`s; `PLAIN_PASSED`,
     `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the `ci_workflow.rs` literals are
     untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.
+
+## Iteration 52 — L-4 (both "Never weaken a gate" lists named a dead gate and omitted two live ones) — green
+- Task: No P3.6 `S`-row is startable (15 `[x]`, S5.1/S5.2 `[>` moved to P3.8, zero `[!]`); P2.7
+  rows `[~]` awaiting the user's hand test, C-9/U-3 ruled separate, P3.8 out of this loop's
+  scope. Probing that, the fifth instruction-shaped carrier surfaced: `PROMPT.md` (injected into
+  every iteration) and `scripts/ralph/README.md` each carry a `Never weaken an admissibility gate
+  (…)` list. Both named `simple-font`, which the enum **renamed to `font-encoding` at P2.7.5**, and
+  both omitted `mirrored-text` and `degenerate-text` — two real refusals. Same defect class as
+  L-1/L-2/L-3 (an instruction carrier stating a fact the source denies), one carrier over: the
+  rule guarded a gate that does not exist while leaving live refusals unprotected.
+- Test: `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file`
+  (`tests/test_count_pins.rs`), extended body-only. **Red before: yes** — with the stale lists it
+  failed `scripts/ralph/PROMPT.md's `Never weaken a gate` list disagrees with `Gate::name`: missing
+  ["degenerate-text", "font-encoding", "mirrored-text"], naming gates that no longer exist
+  ["simple-font"]`, the right reason. Two parser coverage cases were added inside the same body
+  (a weaken-rule sample whose prose names a gate its parenthetical omits; an enum sample whose
+  `message` method repeats the `Gate::Variant =>` shape), so a broken parser fails on its own
+  assertion rather than returning a plausible set.
+- Files: `scripts/ralph/PROMPT.md` and `scripts/ralph/README.md` (each gate list rewritten to the
+  nine gates `Gate::name` declares), `src-tauri/tests/test_count_pins.rs` (two parse helpers
+  `declared_gate_names` / `named_gates_in_weaken_rule` + a guard and two coverage cases in the
+  existing `#[test]` body — body-only, no new test, no count carrier moved),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (L-4 row), `scripts/ralph/LOOP_LOG.md`. **No product code
+  changed** — two instruction carriers and their guard.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact `-ne` pins asserted by the gate),
+  fmt clean, clippy clean (`-D warnings`), tsc clean, vitest **404 passed** (38 files). Both cargo
+  shapes, both counts. Body-only test change: no count carrier moved.
+- Commit: `fix(loop): hold the never-weaken-a-gate lists to the Gate enum`
+- Mutation-verified, **each mutation in the guarded file, each a pair (restored green after)**,
+  through `scripts/mutate.sh` with `MUTATE_RUNTIME_READ` set (runtime-read class, so `Compiling` is
+  neither required nor evidence; harness exit 0 **CAUGHT** both):
+  1. `PROMPT.md`: `font-encoding` → `simple-font` (the exact historical defect, an *extra* stale
+     name). `diff` showed the line changed, `git diff --stat` named `PROMPT.md`, harness exit 0
+     **CAUGHT**; restored, guard green again.
+  2. `README.md`: dropped `mirrored-text` from the list (the *missing*-gate direction, proving the
+     equality is not satisfied by an extra name — it fails when a live gate is absent). `diff`
+     showed the line changed, `git diff --stat` named `README.md`, harness exit 0 **CAUGHT**;
+     restored byte-identical (`diff` empty), guard green again.
+- Learned:
+  - **The L-series is not finished at L-3.** L-1/L-2/L-3 fixed the *counts* and the *gate shape*;
+    the **gate set** in the "never weaken" rule is a third fact stated by the same two files and
+    guarded by nothing. When auditing "a claim nothing measures", the claim can be a *set of
+    identifiers*, not only a number or a command list — and renaming a gate (`simple-font` →
+    `font-encoding`, P2.7.5) silently orphans every list that still uses the old name.
+  - **Parse the set, not a substring.** Both files mention gate names in prose (`mirrored-text`
+    appears in release notes and design docs; `fits-width` in messages). `file.contains("simple-font")`
+    would pass against this defect because the word is still there. `named_gates_in_weaken_rule`
+    reads only the backticked list inside the `Never weaken (…)` parenthetical; the coverage case
+    proves it ignores a gate named in surrounding prose.
+  - **The source of truth is the enum, not a second list.** `declared_gate_names` reads `Gate::name`
+    and asserts it found ≥ 9 arms, so a parser that silently matched one arm cannot make the
+    equality pass against a rule missing seven. The method is scoped to stop at the `message` doc
+    comment because `message` repeats `Gate::Variant =>` without a quoted identifier — a bare
+    `=> "` scan over the whole file would mix the two methods, and the coverage case pins that.
+  - **A guard that only catches extra names is half a guard.** The two mutations test opposite
+    directions (an extra dead name in one file, a missing live name in the other), so the equality
+    is shown load-bearing on both sides rather than passing because the correct string happens to
+    sit next to the defect.
+  - **No count moved.** Body-only additions inside one existing `#[test]`; `PLAIN_PASSED`,
+    `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two `ci_workflow.rs` literals
+    are untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.

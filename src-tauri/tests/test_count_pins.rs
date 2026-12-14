@@ -399,6 +399,59 @@ fn gate_script() -> String {
     read("scripts/ralph/gate.sh")
 }
 
+/// The gate names `Gate::name` declares, read from the enum's `name` method.
+///
+/// This is the single source of truth for what a "never weaken a gate" instruction list must
+/// name. It is scoped to the `name` method's body (from `fn name(self)` to the next doc comment,
+/// `/// A short, calm sentence`) because the same `Gate::Variant => …` shape appears in
+/// `message()` without a string on the right, and a bare scan for `=> "` would pick up unrelated
+/// arms.
+fn declared_gate_names(source: &str) -> std::collections::BTreeSet<String> {
+    let start = source
+        .find("fn name(self)")
+        .expect("textedit.rs must define `Gate::name`");
+    let end = source[start..]
+        .find("/// A short, calm sentence")
+        .expect("the `name` method must be followed by the `message` doc comment")
+        + start;
+    let mut names = std::collections::BTreeSet::new();
+    for line in source[start..end].lines() {
+        if let Some(arrow) = line.find("=> \"") {
+            let after = &line[arrow + 4..];
+            let close = after
+                .find('"')
+                .expect("a `Gate::name` arm must quote its identifier");
+            names.insert(after[..close].to_string());
+        }
+    }
+    names
+}
+
+/// The gate names an instruction file's "Never weaken a gate" rule lists, inside its backticked
+/// parenthetical. Scoping to that parenthetical is deliberate: both files mention gate names in
+/// other prose, and `contains` over the whole file would pass against a rule whose *list* is
+/// wrong.
+fn named_gates_in_weaken_rule(text: &str) -> std::collections::BTreeSet<String> {
+    let rule = text
+        .find("Never weaken")
+        .expect("the instruction file must carry a `Never weaken … gate` rule");
+    let open = text[rule..]
+        .find('(')
+        .expect("the weaken rule must open a backticked gate list")
+        + rule;
+    let close = text[open..]
+        .find(')')
+        .expect("the weaken rule's gate list must close")
+        + open;
+    text[open + 1..close]
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------
 // Guards. One per carrier, so a red names the file that disagrees rather than "a pin moved".
 // ---------------------------------------------------------------------------------------------
@@ -474,6 +527,71 @@ fn the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file() {
         !readme.contains("367 passed"),
         "README.md still quotes the stale bare-run reading `367 passed, 26 failed`, which was \
          measured at `021124b` and has drifted ~380 tests; state the pinned suite count instead"
+    );
+
+    // `PROMPT.md` and `scripts/ralph/README.md` each carry a "Never weaken a gate" rule, and each
+    // lists the gates it forbids weakening. That list is an instruction-shaped carrier too: an
+    // iteration that reads it is told which refusals it may not relax. Both drifted. Each named
+    // `simple-font`, which the enum **renamed to `font-encoding` at P2.7.5** -- so the rule
+    // forbade weakening a gate that no longer exists -- and both omitted `mirrored-text` and
+    // `degenerate-text`, which are real refusals a later P2.7.4 change could have quietly
+    // relaxed with nothing reading the rule. The source of truth is `Gate::name`; the rule must
+    // name exactly that set, no more and no less.
+    let textedit_source = read("src-tauri/src/editor/textedit.rs");
+    let declared = declared_gate_names(&textedit_source);
+    // Assert the parser found the whole enum, not a subset: a `=> "` scan that silently matched
+    // one arm would make the equality below pass against a rule missing seven gates.
+    assert!(
+        declared.len() >= 9,
+        "the gate-name parser found only {} arm(s) in `Gate::name`; it is reading the wrong \
+         region or the enum lost gates",
+        declared.len()
+    );
+    for file in ["scripts/ralph/PROMPT.md", "scripts/ralph/README.md"] {
+        let text = read(file);
+        let listed = named_gates_in_weaken_rule(&text);
+        let missing: Vec<_> = declared.difference(&listed).cloned().collect();
+        let extra: Vec<_> = listed.difference(&declared).cloned().collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "{file}'s `Never weaken a gate` list disagrees with `Gate::name`: missing \
+             {missing:?}, naming gates that no longer exist {extra:?}. The rule is what an \
+             iteration reads before relaxing a refusal, so it must name exactly the live gates."
+        );
+    }
+
+    // Coverage for the two parsers, fed a hand-written *defect* sample so a broken parser fails
+    // here rather than returning a plausible set. The weaken-rule helper must read only the
+    // backticked names inside the parenthetical -- the same words appear in prose around it, and
+    // a whole-file `contains` would pass against a rule whose list is wrong.
+    let defect_rule = "2. **Never weaken a gate** (`fits-width`, `simple-font`, `not-subset`). A \
+                       task that needs to is a design change; `mirrored-text` is mentioned here \
+                       in prose but must not be counted, because it is outside the list.";
+    assert_eq!(
+        named_gates_in_weaken_rule(defect_rule),
+        std::collections::BTreeSet::from([
+            "fits-width".to_string(),
+            "simple-font".to_string(),
+            "not-subset".to_string(),
+        ]),
+        "the weaken-rule parser must read the parenthetical list and ignore gate names in prose"
+    );
+    // The enum helper must stop at the `message` doc comment and ignore the `Gate::Variant => {`
+    // arms there, which carry no identifier string.
+    let defect_enum = "fn name(self) -> &'static str {\n\
+                       \x20   match self {\n\
+                       \x20       Gate::A => \"alpha\",\n\
+                       \x20       Gate::B => \"beta\",\n\
+                       \x20   }\n\
+                       }\n\
+                       /// A short, calm sentence\n\
+                       pub fn message(self) -> &'static str {\n\
+                       \x20   match self { Gate::A => \"prose\", Gate::B => \"more\" }\n\
+                       }";
+    assert_eq!(
+        declared_gate_names(defect_enum),
+        std::collections::BTreeSet::from(["alpha".to_string(), "beta".to_string()]),
+        "the enum parser must read only the `name` method's quoted arms, not `message`"
     );
 }
 

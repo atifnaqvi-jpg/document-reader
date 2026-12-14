@@ -43,9 +43,9 @@ moves, that is a count change to decide, not a green suite.
 ## Rules the loop must not break
 
 1. **One task per iteration.** One task, one commit.
-2. **Never weaken a gate** (`fits-width`, `encoding-round-trip`, `run-mismatch`,
-   `selection-range`, `simple-font`, `not-subset`). A task that needs to is a design change and
-   stops the loop.
+2. **Never weaken a gate** (`font-encoding`, `encoding-round-trip`, `not-subset`, `fits-width`,
+   `run-mismatch`, `selection-range`, `mirrored-text`, `degenerate-text`, `nested-xobject`). A task
+   that needs to is a design change and stops the loop.
 3. **Never edit a shared PDF object in place** (B-7). Copy-on-write or refuse.
 4. **Never claim a task done on green tests alone** — the task's own acceptance test must exist
    and fail before the change, or the log must explain why it could not.

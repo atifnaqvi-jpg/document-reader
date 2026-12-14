@@ -1865,6 +1865,34 @@ programme with its own design gate.
   fails on its own test rather than silently returning the wrong lines. `cmp`/`diff` confirmed
   each mutation landed and `git diff --stat` named `README.md` both times.
 
+- **[x] L-4 (loop infrastructure)** **Both "Never weaken a gate" lists named a gate that no
+  longer exists and omitted two that do.** `scripts/ralph/PROMPT.md` (injected verbatim as every
+  iteration's instruction) and `scripts/ralph/README.md` (the rules a human reads) each carried a
+  `Never weaken an admissibility gate (…)` rule. Both listed `simple-font`, which the enum
+  **renamed to `font-encoding` at P2.7.5** — so the rule forbade weakening a gate the tree does
+  not have — and both omitted `mirrored-text` and `degenerate-text`, two real refusals a P2.7.4
+  edit could have quietly relaxed with nothing reading the rule. This is the L-1/L-2/L-3 defect
+  class one carrier over: an instruction file stating a fact (`the gate set`) that the source
+  denies. An iteration that trusts the stale list would feel licensed to weaken a live refusal it
+  cannot see named, while guarding a name that produces nothing.
+  **Fixed 2026-12-14 (iteration 52).** Both lists now name exactly the nine gates `Gate::name`
+  declares, in the enum's order. The guard is a single source of truth: `declared_gate_names`
+  parses the quoted arms of `Gate::name` in `src-tauri/src/editor/textedit.rs` (scoped to that
+  method, stopping at the `message` doc comment, because `message` repeats the `Gate::Variant =>`
+  shape without an identifier string), and `named_gates_in_weaken_rule` parses the backticked list
+  inside each file's `Never weaken` parenthetical (scoped to the parenthetical, so prose mentions
+  of a gate elsewhere cannot satisfy it). The two files' sets must equal the enum's set exactly —
+  missing and extra both fail. Added to the **existing**
+  `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file` body, with parser coverage
+  cases fed *defect* samples (a rule whose parenthetical omits a gate its prose names; an enum
+  whose `message` method repeats arm strings) — body-only, so no test count moved.
+  Mutation-verified in the guarded files, a pair each, restored green after:
+  `MUTATE_RUNTIME_READ=scripts/ralph/PROMPT.md`, `font-encoding` → `simple-font` (the exact
+  historical defect; harness exit 0 **CAUGHT**, `git diff --stat` named `PROMPT.md`), and
+  `MUTATE_RUNTIME_READ=scripts/ralph/README.md`, dropping `mirrored-text` from the list (a
+  *missing*-gate direction, so the check is not merely an equality satisfied by an extra name;
+  harness exit 0 **CAUGHT**, diff named `README.md`).
+
 ---
 
 ## Loop notes for this section
