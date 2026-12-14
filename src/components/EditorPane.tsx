@@ -10,6 +10,8 @@ import type { AnnotationKind, AppError, LibraryEntry } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
 import { OrganizePanel } from "./OrganizePanel";
 import { PagesPanel } from "./PagesPanel";
+import { RedactPanel } from "./RedactPanel";
+import { FillSignPanel } from "./FillSignPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { selectionForTool } from "./ToolRail";
 import type { PanelToolId } from "./toolCatalogue";
@@ -135,6 +137,7 @@ export function EditorPane({
     setActiveTool,
     redactMode,
     setRedactMode,
+    setFillSignMode,
     style,
     setStyle,
     canUndo,
@@ -154,15 +157,18 @@ export function EditorPane({
   const selection = selectionForTool(activeTool);
 
   // A panel tool and a pointer mode are exclusive, the same rule the rail applies between its own
-  // modes (P3.7.2). Summoning Organize yields the page: otherwise an annotation tool would still
+  // modes (P3.7.2). Summoning a panel yields the page: otherwise an annotation tool would still
   // claim the page while the panel configured a different tool, and a drag would draw with a tool
-  // the panel says is not in force. The reverse direction is handled on the rail, which is where
-  // the choice is made; this only reacts to a panel being summoned from anywhere (card or icon).
+  // the panel says is not in force. P3.7.4 adds one refinement: a panel that *is itself* a page
+  // tool keeps its own pointer mode. Redaction's mark mode and Fill & Sign's placement mode are
+  // armed from their panels, so clearing them here would fight the control the user just pressed.
+  // The reverse direction is handled on the rail, which is where the choice is made.
   useEffect(() => {
     if (panelTool === null) return;
     setActiveTool(null);
-    setRedactMode(false);
-  }, [panelTool, setActiveTool, setRedactMode]);
+    if (panelTool !== "redact") setRedactMode(false);
+    if (panelTool !== "fillsign") setFillSignMode(false);
+  }, [panelTool, setActiveTool, setRedactMode, setFillSignMode]);
 
   const [saveError, setSaveError] = useState<AppError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -271,6 +277,10 @@ export function EditorPane({
             "Organize pages"
           ) : panelTool === "pages" ? (
             "Pages and export"
+          ) : panelTool === "redact" ? (
+            "Redact"
+          ) : panelTool === "fillsign" ? (
+            "Fill & Sign"
           ) : (
             "Select"
           )}
@@ -288,6 +298,10 @@ export function EditorPane({
             documentPath={entry.path}
             page={pageOneBased}
           />
+        ) : panelTool === "redact" ? (
+          <RedactPanel documentId={entry.id} />
+        ) : panelTool === "fillsign" ? (
+          <FillSignPanel documentId={entry.id} page={currentPage} />
         ) : selection ? (
           <>
             <label>

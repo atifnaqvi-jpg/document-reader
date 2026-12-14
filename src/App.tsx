@@ -13,8 +13,6 @@ import {
 } from "./api/invoke";
 import type { AppError, LibraryEntry } from "./api/types";
 import { CommentPane } from "./components/CommentPane";
-import { RedactPanel } from "./components/RedactPanel";
-import { FillSignPanel } from "./components/FillSignPanel";
 import { OcrPanel } from "./components/OcrPanel";
 import { EditorPane } from "./components/EditorPane";
 import type { PanelToolId } from "./components/EditorPane";
@@ -223,6 +221,9 @@ function Workspace() {
       // both the Export card and the Compress card summon it; the compress trigger lives inside.
       if (entry.id === "organize") setPanelTool("organize");
       else if (entry.id === "export" || entry.id === "compress") setPanelTool("pages");
+      // P3.7.4: redact and Fill & Sign own their settings beside the page they draw on.
+      else if (entry.id === "redact") setPanelTool("redact");
+      else if (entry.id === "fillsign") setPanelTool("fillsign");
     },
     [selected],
   );
@@ -478,6 +479,7 @@ function Workspace() {
                             current === "organize" ? null : "organize",
                           )
                         }
+                        onRedact={() => setPanelTool("redact")}
                       />
                       <ViewerPane
                         ref={viewerRef}
@@ -499,21 +501,18 @@ function Workspace() {
                     />
                   ) : null}
                 </div>
-                {/* Inside the provider because the marks are provider state: the panel and the
-                    overlay read the same list, so a mark drawn on the page appears in the list and a
-                    removal in the list disappears from the page. */}
-                <RedactPanel documentId={selected?.id ?? null} />
+                {/* P3.7.4: redact and Fill & Sign no longer mount unconditionally here. Their
+                    settings are the `redact` and `fillsign` tools' panels, opened beside the page by
+                    their catalogue cards and (for redact) the rail icon. Mounted in the document
+                    column they displaced the page for a user who had chosen neither tool -- the
+                    always-on column P3.7 deletes. The Fill & Sign placement surface stays in the
+                    provider (it is mode state), reached through the panel's toggle. */}
                 {/* Recognition (P3.6 S4.2): the catalogue's "Scan and recognise text" card promised
                     a panel and led nowhere, because `index_document` was reachable only through the
                     failure banner's Retry. It runs automatically at import (P3.5 Q5); this surface
                     is the manual re-run for a missing language pack or a failed run, and it is what
                     makes the card a destination rather than a label. */}
                 <OcrPanel documentId={selected?.id ?? null} />
-                {/* Fill & Sign. Mounted beside Redact rather than in the annotation palette: both are
-                    a mode over the page rather than a mark kind, and the placement surface needs the
-                    page to itself. This is also the only caller that sets `visualSignature`, so without
-                    it the backend's label had no way to be reached. */}
-                <FillSignPanel documentId={selected?.id ?? null} page={visiblePage} />
                 {/* D-SG7 requires the badge to be *rendered*, not merely computed. Mounted here rather
                     than inside a pane so it is never conditional on which pane is open: a signature
                     the user cannot see is a check they cannot benefit from. */}

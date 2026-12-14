@@ -3638,3 +3638,61 @@ the library or not -- and then both pins consulted.
     same class of defect as the P3.4 invoke-with-no-importer.
   - **No vitest count pin exists**, so +3 tests is only a printed number; both Rust pins are exact
     and unchanged. `gate.sh` was not touched, so its self-check did not block the run.
+
+## Iteration 57 — P3.7.4 (Redact and Fill & Sign move into tool panels) — green
+- Task: Move redact's mark-building controls and Fill & Sign's placement settings out of the
+  always-mounted document column and into the `redact` and `fillsign` tool panels, so the page is
+  not displaced by either tool until the user chooses it.
+- Test: new `src/App.redact-fillsign-panel.test.tsx`, 5 cases — **red before: yes**. All five failed
+  on the pre-change tree: the absence cases found `<h3>Redact</h3>` and the Fill & Sign placement
+  button mounted unconditionally with no tool chosen (`expected <h3> to be null`,
+  `expected <button> to be null`); the rail case could not find `Stop marking` because the rail
+  armed marking but there was no redact panel to show it.
+- Files: `src/components/EditorPane.tsx` (two new arms `redact`/`fillsign` in the panel host; the
+  yield effect keeps each page tool's own mode and clears the others); `src/App.tsx` (removed the
+  unconditional `RedactPanel`/`FillSignPanel` mounts; the two cards now summon their panels; the
+  rail gets `onRedact`); `src/components/ToolRail.tsx` (`onRedact` prop; the Redact icon opens the
+  panel when it arms marking); `src/components/toolCatalogue.ts` (`PanelToolId` gains `redact`,
+  `fillsign`); `src/App.mode-panel.test.tsx` (Redact now appears twice in the panel — mode label
+  plus panel heading — asserted as `getAllByText`); `src/App.page-toast.test.tsx` (the refusal
+  helper opens the Fill & Sign panel through its card before turning the mode on);
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`; this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **417 passed** (41 files; was 412, +5).
+  Both cargo shapes, both counts. Frontend-only; no Rust test changed, so no count carrier moved.
+- Commit: `feat(p3.7): redact and Fill & Sign own their panels`
+- Mutation-verified, each mutation in the file the tests read, each a red→restored-green pair:
+  1. Re-mounted `RedactPanel` unconditionally in the document column (`EditorPane.tsx`).
+     `git diff --stat` named `EditorPane.tsx`; **all five** cases failed on the screen-wide
+     absence precondition; restored byte-identical, 5/5 green.
+  2. Made the Fill & Sign card a no-op (`App.tsx`, removed the `fillsign` summon). `git diff`
+     named `App.tsx`; the two Fill & Sign cases failed; restored, green.
+  3. Dropped `onRedact?.()` so the rail arms marking but opens no panel (`ToolRail.tsx`).
+     `git diff` named `ToolRail.tsx`; the rail case failed (no `Stop marking` in the panel);
+     restored, green.
+- Learned:
+  - **A page tool's panel and its pointer mode are the same choice, so the yield must be per
+    panel.** P3.7.2 had the host clear `redactMode` on *every* panel summon. That is wrong once
+    redaction has its own panel: the user presses "Start marking" *inside* the redact panel, and
+    an unconditional clear would immediately disarm the control they just pressed. The effect now
+    keeps a panel's own mode and clears only the others. The general rule the rail already holds —
+    one full-surface mode at a time — still stands; what changed is that a panel may *own* the
+    mode it configures.
+  - **The rail's Redact icon is both a mode switch and a launcher.** Arming marking without
+    opening the panel left the mark list and Apply unreachable from the document — a user could
+    draw marks and not see or apply them without leaving for the catalogue. So the icon does both:
+    `setRedactMode(true)` and `onRedact()`.
+  - **A card summons the panel whose controls it names.** Fill & Sign's card must open the
+    `fillsign` panel (its type radios and placement toggle were its only surface); Redact's card
+    opens the `redact` panel. S4.2's reachability probes already find these controls — but only
+    *after* the card click now, which is the correct load-bearing shape rather than "mounted
+    because a document is open".
+  - **Two tests moved with the behaviour, not because of an accident.** `App.mode-panel.test.tsx`
+    asserted a single `Redact` text in the panel; the panel now carries its own `Redact` heading
+    beside the mode label (as "Pages and export" and "Organize pages" already do), so the assertion
+    became `getAllByText`. `App.page-toast.test.tsx`'s refusal helper reached Fill & Sign's radios
+    that used to be always mounted; it now opens the panel through the card first, which is the
+    path a user takes.
+  - **No count pin moved.** Frontend-only; both cargo pins are exact and unchanged, and vitest has
+    no pin. `gate.sh`'s self-check passed because it was not modified.

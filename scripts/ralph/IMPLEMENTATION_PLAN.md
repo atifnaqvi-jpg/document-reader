@@ -1855,10 +1855,31 @@ summoned.
   unconditional `Pages and export` fieldset in the document column → all three pages-panel cases
   die on the screen-wide absence precondition (the always-on column P3.7 deletes).
 
-- **[ ] P3.7.4** **Redact and Fill & Sign move in.** Both already draw on the page, so their
+- **[x] P3.7.4** **Redact and Fill & Sign move in.** Both already draw on the page, so their
   settings belong beside the drawing rather than a scroll away. Redact's **"Apply N marks"**
   confirmation stays a modal — it is irreversible and its own ruling (P3.4 §5.1) says so; the
   settings that *build* the marks go in the panel.
+  **Landed iteration 57.** `RedactPanel` and `FillSignPanel` no longer mount unconditionally in
+  `App`'s document column; they are the `redact` and `fillsign` arms of the panel host in
+  `EditorPane`, summoned by their catalogue cards, and — for redact — by the rail's Redact icon.
+  `PanelToolId` gains `"redact"` and `"fillsign"`. The host's yield effect keeps each page tool's
+  *own* pointer mode while clearing the others: summoning `redact` leaves `redactMode` armed and
+  summoning `fillsign` leaves `fillSignMode` armed, because those modes are set from inside the
+  panel, so clearing them would fight the control the user pressed (P3.7.2 cleared both
+  unconditionally; that is now refined per panel). Apply remains its own destructive press, its
+  button disabled with no marks pending — the row's "confirmation stays a modal" is the guarantee
+  that applying is never inlined into choosing the tool. Tests: new
+  `src/App.redact-fillsign-panel.test.tsx` (5 cases: absence with no tool chosen; redact card
+  renders its mark-building controls and nothing of Fill & Sign; Fill & Sign card renders its
+  type radios + disclosure and nothing of redact; one panel at a time replaces the other; the rail
+  icon opens the redact panel and yields the page mode). `src/App.mode-panel.test.tsx` and
+  `src/App.page-toast.test.tsx` updated to reach the now-owned controls through their cards.
+  **Mutations, three, each a red→restored-green pair in the file the tests read:** (1) re-mount
+  `RedactPanel` unconditionally in the column (`EditorPane.tsx`) → all five cases die on the
+  screen-wide absence precondition; (2) make the Fill & Sign card a no-op (`App.tsx`) → the two
+  Fill & Sign cases die; (3) drop `onRedact?.()` so the rail arms marking but opens no panel
+  (`ToolRail.tsx`) → the rail case dies. No Rust test changed; both cargo pins and the six count
+  carriers are unchanged; these are vitest tests, which have no count pin.
 
 - **[ ] P3.7.5** **The persistent row is only Undo / Redo / Save + page indicator**, and it is
   guarded as such: a test asserts the row's control count and names each, so a ninth fieldset

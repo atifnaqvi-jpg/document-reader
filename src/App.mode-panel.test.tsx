@@ -144,7 +144,11 @@ describe("P3.6 S2.3: the rail switches the mode and the panel follows it", () =>
     expect(within(settings()).getByText("Comment — Highlight")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Redact" }));
-    expect(within(settings()).getByText("Redact")).toBeInTheDocument();
+    // P3.7.4: the rail's Redact icon now also summons the redact panel, which carries its own
+    // "Redact" heading beside the panel's mode label -- so the name appears more than once, the
+    // same as "Pages and export" and "Organize pages". The panel still names the mode the rail
+    // put in force, which is what this case pins.
+    expect(within(settings()).getAllByText("Redact").length).toBeGreaterThan(0);
     // Redaction is not an annotation tool, so there is nothing to style.
     expect(within(settings()).queryByLabelText("Colour")).toBeNull();
   });

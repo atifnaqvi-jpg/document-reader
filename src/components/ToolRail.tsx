@@ -102,6 +102,7 @@ export function ToolRail({
   onChoose,
   organizeActive = false,
   onOrganize,
+  onRedact,
 }: {
   /**
    * Called whenever the user chooses a mode, a variant, Select or Redact (P3.7.1).
@@ -121,6 +122,15 @@ export function ToolRail({
   organizeActive?: boolean;
   /** Asks the shell to summon the `organize` tool's panel (P3.7.2). */
   onOrganize?: () => void;
+  /**
+   * Asks the shell to summon the `redact` tool's panel (P3.7.4).
+   *
+   * The Redact icon is a mode switch *and* the way to reach redaction's mark-building controls
+   * without leaving the document: its panel lists the marks, the text search and Apply, and it is
+   * the same panel the catalogue card opens. Arming the mode and opening its panel together keeps
+   * what a drag does and where its settings live in agreement.
+   */
+  onRedact?: () => void;
 } = {}) {
   const { activeTool, setActiveTool, redactMode, setRedactMode, toolPinned, setToolPinned } =
     useEditor();
@@ -254,6 +264,10 @@ export function ToolRail({
           // Redaction is a full-surface mode too, so it takes the page from the annotation tool.
           setActiveTool(null);
           setRedactMode(true);
+          // P3.7.4: the mark-building controls live in the redact panel, so arming the mode also
+          // opens that panel. Without this the user could mark but not see the mark list or Apply
+          // without leaving the document for the catalogue.
+          onRedact?.();
         }}
       >
         ▨

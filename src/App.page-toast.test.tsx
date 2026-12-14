@@ -119,6 +119,14 @@ function press(element: HTMLElement, x: number, y: number) {
 
 /** Turns on Fill & Sign's typed mode and clicks the page with no text, which is refused. */
 function refuseATypedSignature() {
+  // P3.7.4: Fill & Sign's controls live in its own panel now, reached from the catalogue card.
+  // Open that panel the way a user would before turning the mode on.
+  fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "Tool catalogue" })).getByRole("button", {
+      name: "Fill & Sign",
+    }),
+  );
   fireEvent.click(screen.getByRole("radio", { name: /typed/i }));
   fireEvent.click(screen.getByRole("button", { name: /place a signature/i }));
   press(screen.getByTestId("fillsign-surface"), 120, 300);
