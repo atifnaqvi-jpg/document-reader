@@ -238,6 +238,35 @@ fn gate_commands(text: &str) -> String {
         .join("\n")
 }
 
+/// The first fenced code block after a Markdown heading, as its non-comment lines, each
+/// whitespace-collapsed. The fenced block is the documented gate; the surrounding prose is not,
+/// and that distinction is load-bearing. A prose mention of `cargo fmt --check` (the loop README
+/// once said it was *absent* from the gate) must not be able to satisfy an assertion that the
+/// gate lists it -- otherwise "the file mentions the command" passes against a document that
+/// says the opposite.
+fn documented_block(text: &str, heading: &str) -> Vec<String> {
+    let start = text
+        .find(heading)
+        .unwrap_or_else(|| panic!("no heading {heading:?} in this document"));
+    let after = &text[start..];
+    let open = after
+        .find("```")
+        .unwrap_or_else(|| panic!("no fenced block after {heading:?}"));
+    let body_start = after[open + 3..]
+        .find('\n')
+        .map(|i| open + 3 + i + 1)
+        .unwrap_or(open + 3);
+    let close = after[body_start..]
+        .find("```")
+        .unwrap_or_else(|| panic!("unclosed fence after {heading:?}"));
+    after[body_start..body_start + close]
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(normalize)
+        .collect()
+}
+
 /// Everything wrong with the declared correspondence. Kept separate from the files it reads so
 /// that a crafted sample can show it reporting each defect, rather than a broken parser
 /// returning `[]` and being indistinguishable from a clean tree.
@@ -472,6 +501,55 @@ fn the_gate_runs_the_checks_ci_requires() {
         "only {executed} ci.yml commands are actually run by gate.sh (measured: 2). Every step \
          matching nothing means the comparison cannot detect drift at all"
     );
+
+    // `scripts/ralph/README.md` documents the gate a human reads before running it, and nothing
+    // read that document, so it drifted the same way `PROMPT.md`, `AGENTS.md` and the root
+    // `README.md` did. It listed a **four-command** gate -- missing `cargo fmt --check` and the
+    // `--include-ignored` shape -- and, in prose, asserted fmt was **not** in the gate, a claim
+    // that stopped being true at `144f65c`. A stale *instruction* file is worse than stale code:
+    // it tells a correct iteration to run an incomplete gate and then call that green.
+    //
+    // The fenced block is compared, not the prose: a document can *mention* a command while
+    // saying it is absent, so `contains` over the whole file would pass against the very defect.
+    // Each of the six commands gate.sh runs must appear as its own line, matched exactly after
+    // stripping a trailing `#` comment -- `starts_with("cargo test")` would let the
+    // `--include-ignored` line satisfy the plain-shape assertion, the "a value still satisfied by
+    // the defect" shape.
+    let documented: Vec<String> = documented_block(&read("scripts/ralph/README.md"), "## Gate")
+        .into_iter()
+        .map(|line| match line.find(" #") {
+            Some(at) => line[..at].trim_end().to_string(),
+            None => line,
+        })
+        .collect();
+    for required in [
+        "cd src-tauri && cargo fmt --check",
+        "cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test",
+        "cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- \
+         --include-ignored",
+        "cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy \
+         --all-targets -- -D warnings",
+        "npx tsc --noEmit",
+        "npx vitest run",
+    ] {
+        let required = normalize(required);
+        assert!(
+            documented.contains(&required),
+            "scripts/ralph/README.md's `## Gate` block does not list `{required}`. That file is \
+             the gate a human reads; it documented four commands while gate.sh runs six, and the \
+             two it left out (`cargo fmt --check` and `--include-ignored`) are exactly the ones \
+             whose omission has shipped a red-to-CI commit before. Documented block was: \
+             {documented:#?}"
+        );
+    }
+    let readme = read("scripts/ralph/README.md");
+    assert!(
+        !readme.contains("`cargo fmt --check` is **not** in the gate"),
+        "scripts/ralph/README.md still asserts `cargo fmt --check` is **not** in the gate. That \
+         was false from `144f65c` onward, when fmt became the gate's first step after `714f2a9` \
+         passed the gate and failed CI on formatting alone. The prose must agree with the \
+         documented block above, not contradict it."
+    );
 }
 
 /// The guard above is only evidence if its parser can see a defect. Fed a clean sample it must
@@ -517,6 +595,27 @@ jobs:
     assert_eq!(
         steps[1].command, "cargo test 2>&1 | tee /tmp/out.txt",
         "a block scalar must be read as its commands, not as the marker that introduces them"
+    );
+
+    // The `## Gate` parser must read the fenced block, not the prose around it. Fed a sample that
+    // *mentions* `cargo fmt --check` in prose while asserting it is absent, and omits it from the
+    // block, the parser must return exactly the block's lines -- otherwise "the file mentions the
+    // command" would pass against the very defect the README guard exists to catch.
+    let sample_readme = "\
+## Gate
+
+`cargo fmt --check` is **not** in the gate.
+
+```
+cargo test
+npx tsc --noEmit   # typecheck only
+```
+";
+    assert_eq!(
+        documented_block(sample_readme, "## Gate"),
+        ["cargo test", "npx tsc --noEmit # typecheck only"],
+        "the gate parser must return the fenced block as its lines, not the prose that mentions a \
+         command while saying it is absent -- and must not strip an inline `#` the block owns"
     );
 
     let gate = gate_commands(sample_gate);

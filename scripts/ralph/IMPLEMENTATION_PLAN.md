@@ -1834,6 +1834,37 @@ programme with its own design gate.
   one (CAUGHT, proving the negative assertion is independently load-bearing); `cmp -l` confirmed
   each mutation landed and `git diff --stat` named `README.md` both times.
 
+- **[x] L-3 (loop infrastructure)** **`scripts/ralph/README.md` documented a four-command gate,
+  omitting `cargo fmt --check` and the `--include-ignored` shape, and asserted in prose that fmt
+  was "not in the gate".** That file is the gate a human reads before running it. Its `## Gate`
+  block listed four commands while `gate.sh` runs six, and its explanation — "`cargo fmt --check`
+  is **not** in the gate: it already fails at `2cb2f2f`" — stopped being true at `144f65c`, when
+  fmt became the gate's first step after `714f2a9` passed the gate and failed CI on formatting
+  alone. Nothing read the file, so it drifted exactly as `PROMPT.md`, `AGENTS.md` and the root
+  `README.md` did in L-1/L-2: the fourth instruction-shaped carrier still unguarded. An
+  instruction file that documents four of six commands tells a correct iteration that a
+  four-command run is a complete gate — which is how a red-to-CI commit ships green.
+  **Fixed 2026-12-14 (iteration 51).** `scripts/ralph/README.md`'s `## Gate` block now lists all
+  six commands `gate.sh` runs, with the two cargo shapes marked as separate runs and fmt first;
+  the false "fmt is not in the gate" paragraph is replaced by why fmt is first. A new parser
+  helper `documented_block` (reads the first fenced block after a heading, not the prose) backs a
+  guard added to the **existing** `the_gate_runs_the_checks_ci_requires` body and a coverage case
+  added to the **existing** `the_parity_check_reports_what_it_is_given` body — body-only, so no
+  test count moved. The guard requires each of the six commands as its own line (exact match
+  after stripping a trailing `#` comment; `starts_with` would let the `--include-ignored` line
+  satisfy the plain-shape assertion), **and** a negative assertion that the "fmt is **not** in the
+  gate" sentence is gone — because the block lives beside prose that once said the opposite, and
+  `contains` over the whole file would pass against that defect. Mutation-verified in the guarded
+  file (`scripts/ralph/README.md`, a pair each, restored green after,
+  `MUTATE_RUNTIME_READ=scripts/ralph/README.md`, harness exit 0 **CAUGHT** each): deleting the
+  `--include-ignored` line from the fenced block (block-guard caught it) and re-appending the
+  stale "not in the gate" prose *alongside* the correct block (negative assertion caught it,
+  proving it is independently load-bearing). The `documented_block` parser was itself
+  mutation-tested: a mutant that reads prose past the fence fails
+  `the_parity_check_reports_what_it_is_given` on its assertion (not a panic), so a broken parser
+  fails on its own test rather than silently returning the wrong lines. `cmp`/`diff` confirmed
+  each mutation landed and `git diff --stat` named `README.md` both times.
+
 ---
 
 ## Loop notes for this section

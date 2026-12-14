@@ -18,22 +18,27 @@ Working state for the Ralph loop that drives P2.7 and beyond.
 
 ## Gate
 
-A task is **done** only when all of these pass **in the same iteration**:
+A task is **done** only when all of these pass **in the same iteration**. These are the same six
+commands `gate.sh` runs, and the two `cargo test` shapes are **separate** runs: the first skips
+every `#[ignore]`d PDFium-backed test, and those are the only tests that compare the renderer to
+the ink.
 
 ```
+cd src-tauri && cargo fmt --check
 cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test
-cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets
+cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored
+cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
 npx tsc --noEmit
 npx vitest run
 ```
 
-`clippy` must add no new warning. `cargo test` runs **without** `--features testfixtures`,
-because that is the release command (P2.7.1 §11).
+`clippy` runs with `-D warnings`, so a new warning fails the gate. `cargo test` runs **without**
+`--features testfixtures`, because that is the release command (P2.7.1 §11).
 
-`cargo fmt --check` is **not** in the gate: it already fails at `2cb2f2f` across files the
-programme never touches (`protect.rs`, `session.rs`, `substitute.rs`), so the repo is not
-rustfmt-clean. Reformatting the tree inside a task would bury the change in unrelated diff.
-If the project wants fmt enforced, that is its own commit.
+`cargo fmt --check` is **first** because it is the cheapest check and because CI runs it as its
+own step: `714f2a9` passed this gate and failed CI on formatting alone, which is what a gate that
+is a subset of CI produces. The test counts are **pins**, asserted exactly by `gate.sh`; if either
+moves, that is a count change to decide, not a green suite.
 
 ## Rules the loop must not break
 

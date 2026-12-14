@@ -3282,3 +3282,70 @@ the library or not -- and then both pins consulted.
   - **No count moved.** Body-only additions inside one existing `#[test]`; `PLAIN_PASSED`,
     `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two `ci_workflow.rs` literals
     are all untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.
+
+## Iteration 51 — L-3 (the loop README documented a four-command gate) — green
+- Task: No P3.6 `S`-row is startable (15 `[x]`, S5.1/S5.2 `[>` moved to P3.8, zero `[!]`), P2.7
+  rows `[~]`, C-9/U-3 ruled separate, P3.8 out of scope. Probing that surfaced the fourth
+  instruction-shaped carrier L-1/L-2 had missed: `scripts/ralph/README.md` — the gate a human
+  reads — documented a **four-command** gate (`cargo test`, `clippy`, `tsc`, `vitest`), omitting
+  `cargo fmt --check` and the `--include-ignored` shape, and asserted in prose that fmt was
+  "**not** in the gate: it already fails at `2cb2f2f`". That has been false since `144f65c`, when
+  fmt became the gate's first step after `714f2a9` passed the gate and failed CI on formatting
+  alone. Nothing read the file, so it drifted like the three carriers before it.
+- Test: `the_gate_runs_the_checks_ci_requires` (`tests/gate_parity.rs`), extended body-only.
+  **Red before: yes** — with the four-command README it failed on `scripts/ralph/README.md's
+  \`## Gate\` block does not list \`cd src-tauri && cargo fmt --check\``, and its debug print
+  showed exactly the four documented lines. The coverage case in
+  `the_parity_check_reports_what_it_is_given` (also body-only) pins that `documented_block` reads
+  the fenced block and not the prose: fed a sample whose prose says fmt is absent while omitting
+  it from the block, the parser must return only the block's lines.
+- Files: `scripts/ralph/README.md` (`## Gate` rewritten to the six commands, fmt first; the false
+  "fmt is not in the gate" paragraph replaced), `src-tauri/tests/gate_parity.rs`
+  (`documented_block` helper + a guard in the existing parity test + a parser coverage case in the
+  existing self-test — body-only, no new `#[test]`), `scripts/ralph/IMPLEMENTATION_PLAN.md` (L-3
+  row), `scripts/ralph/LOOP_LOG.md`. **No product code changed** — a documentation carrier and its
+  guard.
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0
+  ignored** (both exact `-ne` pins asserted by `gate.sh`), fmt clean, clippy clean (`-D warnings`),
+  tsc clean, vitest **404 passed** (38 files). Both cargo shapes, both counts. Body-only test
+  change: no count carrier moved.
+- Commit: `fix(loop): hold the loop README's gate to the six commands gate.sh runs`
+- Mutation-verified, **each mutation in the guarded file (`scripts/ralph/README.md`), each a pair
+  (restored green after)**, through `scripts/mutate.sh` with
+  `MUTATE_RUNTIME_READ=scripts/ralph/README.md` (a runtime-read guard, so `Compiling` is neither
+  required nor evidence; harness exit 0 **CAUGHT** both):
+  1. Deleted the `... cargo test -- --include-ignored` line from the fenced block: `diff` showed
+     line 29 gone, `git diff --stat` named `README.md`, harness exit 0 **CAUGHT**. Restored.
+  2. Re-appended the stale "`cargo fmt --check` is **not** in the gate" prose *after* the correct
+     fence, so the block-guard still passed and only the negative assertion could catch it:
+     `diff` showed the two added lines, `git diff --stat` named `README.md`, harness exit 0
+     **CAUGHT** — proving the negative assertion is independently load-bearing. Restored;
+     `grep -c "is \*\*not\*\* in the gate"` = 0, guard green.
+  The `documented_block` parser was itself mutation-tested: a mutant that scans the whole text
+  past the heading (prose leaks in) fails `the_parity_check_reports_what_it_is_given` on its
+  `assert_eq!` — the coverage case catches a broken parser on its own test rather than a silent
+  wrong answer. Restored byte-identical (`diff` to the pre-mutation copy was empty).
+- Learned:
+  - **L-1 and L-2 fixed three instruction-shaped carriers and missed the fourth, inside the loop's
+    own directory.** `PROMPT.md`, `AGENTS.md` and root `README.md` were guarded; `scripts/ralph/
+    README.md` states the same fact — "what a complete gate is" — and nothing read it. When
+    auditing for "a claim nothing measures", sweep *every* file that states the fact, and note the
+    loop dir is not exempt because it is the loop's own docs.
+  - **The defect was worse than a stale number: it was a stale *shape*.** The README did not merely
+    quote a wrong count; it documented four of six commands and explained in bold why one was
+    absent, with a reason that had been dead for dozens of iterations. A guard on counts cannot see
+    this. The guard must compare the documented command *list* to what `gate.sh` runs.
+  - **Compare the fenced block, not the whole file.** A document can *mention* a command in prose
+    while asserting it is absent — exactly this defect — so `file.contains("cargo fmt --check")`
+    would pass against it. `documented_block` reads only the fenced block; the prose check is a
+    separate *negative* assertion for the specific false sentence, so each half is independently
+    load-bearing (mutation 2 proves the negative half alone catches it).
+  - **`starts_with` on a command would let the `--include-ignored` line satisfy the plain-shape
+    assertion** ("a value still satisfied by the defect"). The match is exact, per line, after
+    stripping a trailing `#` comment (`npx tsc --noEmit   # typecheck` documents the real command).
+  - **Clippy's `manual_contains` lint, not a test, caught my first `.iter().any(|l| *l == req)`** —
+    the gate's clippy step is part of the gate for exactly this reason. `documented.contains(&req)`
+    is the fix.
+  - **No count moved.** Body-only additions inside two existing `#[test]`s; `PLAIN_PASSED`,
+    `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the `ci_workflow.rs` literals are
+    untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.
