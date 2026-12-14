@@ -29,8 +29,10 @@
  * `CatalogueEntry.surface` is the declared kind and is checked against the probe, so the metadata
  * cannot drift from the guard. A `dialog` is opened by clicking its trigger (a user does not see a
  * dialog merely by being on the page); a `panel`, `rail` or `viewer` surface is already mounted
- * beside the page a user lands on. The probe is the landmark a screen reader would reach, not a
- * CSS class, so restyling does not silently detach the test from the user.
+ * beside the page a user lands on. A `column` is a surface that is mounted by default *and* that
+ * the card opens (the search column, P3.7d D-3): the probe closes it before the click, so the click
+ * is the only thing that can bring it back. The probe is the landmark a screen reader would reach,
+ * not a CSS class, so restyling does not silently detach the test from the user.
  */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -117,12 +119,20 @@ interface SurfaceProbe {
   trigger?: string;
   find: () => HTMLElement;
   /**
-   * For a `dialog`: the same landmark as `find`, but returning `null` instead of throwing. The
-   * case uses it to assert the dialog is **not** on screen before its trigger is pressed, so the
-   * press is load-bearing. Without it an always-mounted dialog passes the final assertion while
-   * the press does nothing — the vacuity S4.2b removed from the card click, one surface-type over.
+   * Returning `null` instead of throwing. The case uses it to assert the surface is **not** on
+   * screen before the card (or its trigger) acts, so the action is load-bearing. Without it a
+   * surface that is already mounted passes the final assertion while the click does nothing --
+   * the vacuity S4.2b removed from the card click, repeated for every surface type that can be
+   * present by default.
    */
   query?: () => HTMLElement | null;
+  /**
+   * For a `column`: a surface that is mounted by default (a column beside the page). Close it
+   * before the card is clicked, so the click is the only thing that can bring it back. Without
+   * this a `column` probe would pass on the always-mounted column and prove nothing about the
+   * card -- the P3.4 defect class, where a route exists in the tests and not from the card.
+   */
+  close?: () => void;
 }
 
 /**
@@ -191,8 +201,14 @@ const SURFACES: Record<string, SurfaceProbe> = {
     find: () => screen.getByRole("group", { name: "Pages and export" }),
   },
   search: {
-    kind: "viewer",
-    find: () => screen.getByRole("searchbox", { name: "Search documents" }),
+    // P3.7d D-3 (ruled option (b)): the card is an honest launcher for the search column, not a
+    // false `viewer` surface. The column is mounted by default beside the page, so the probe
+    // closes it first -- otherwise its presence would satisfy `find()` whether or not the card
+    // does anything. The click reopening it is the whole claim.
+    kind: "column",
+    find: () => screen.getByRole("complementary", { name: "Search" }),
+    close: () => fireEvent.click(screen.getByRole("button", { name: "Close Search" })),
+    query: () => screen.queryByRole("complementary", { name: "Search" }),
   },
   zoom: {
     kind: "viewer",
@@ -241,8 +257,19 @@ describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app
     // decorative again and the case would pass by accident -- the vacuity this guards against.
     expect(screen.queryByRole("region", { name: "Editing tools" })).toBeNull();
 
-    openCatalogue();
     const probe = SURFACES[entry.id];
+    // A `column` surface is mounted by default beside the page, so it would satisfy `find()`
+    // whether or not the card does anything. Close it first; the click below is then the only
+    // thing that can bring it back, which is exactly the claim this case makes.
+    if (probe.close) {
+      probe.close();
+      expect(
+        probe.query?.() ?? null,
+        `"${entry.id}" column must be closed before its card is chosen, or the click proves nothing`,
+      ).toBeNull();
+    }
+
+    openCatalogue();
     // The card a user reads and clicks, by its label -- the same name the catalogue renders.
     fireEvent.click(within(grid()).getByRole("button", { name: entry.label }));
 

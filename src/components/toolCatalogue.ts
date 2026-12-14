@@ -33,8 +33,14 @@ export interface CatalogueEntry {
   /**
    * Where the tool's surface lives once chosen. Named so S4.2's reachability guard can say which
    * kind of surface a card must produce, instead of accepting "something opened".
+   *
+   * `column` is a surface that is mounted by default beside the page (the search column) and that
+   * the card *opens*, rather than one the card creates. It exists because the ruling for `search`
+   * (P3.7d D-3, option (b)) kept the column and made its card a launcher: a card declaring a
+   * surface it does not own (`viewer`) is the P3.4 defect, and the guard can only follow a kind
+   * that names what actually appears.
    */
-  surface: "rail" | "panel" | "dialog" | "viewer";
+  surface: "rail" | "panel" | "dialog" | "viewer" | "column";
   /**
    * Whether the tool acts on the open document. A document-scoped card is disabled with a stated
    * reason when nothing is open; a library-wide one (search) is not.
@@ -130,7 +136,10 @@ export const CATALOGUE: CatalogueEntry[] = [
     id: "search",
     label: "Find text",
     hint: "Search across the text of every document in the library",
-    surface: "viewer",
+    // P3.7d D-3: the card launches the search column, which lives beside the page. It is a
+    // `column`, not a `viewer`: declaring `viewer` was the card pointing at a surface it did not
+    // own, and the reachability guard now asserts the column it actually opens.
+    surface: "column",
     needsDocument: false,
   },
   {

@@ -67,6 +67,12 @@ function Workspace() {
   // the page and is present by default; its own close control hides it, and the View menu brings
   // it back. Design §5.4: a panel that cannot be closed is the anti-pattern this shell removes.
   const [commentsOpen, setCommentsOpen] = useState(true);
+  // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
+  // the user refused the alternative that removed it — and its own close control hides it. The
+  // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
+  // column, rather than declaring a surface of its own. Kept beside `commentsOpen` because it is
+  // the same kind of shell fact: which column beside the page is showing.
+  const [searchOpen, setSearchOpen] = useState(true);
   // The starred document ids (S1.3). A property of the document, so it survives the tab closing
   // and reopening. Read back on mount below; `favouritesReady` gates the write so the empty
   // default cannot overwrite a stored set before it arrives (the ReadingMode pattern).
@@ -239,6 +245,11 @@ function Workspace() {
       // P3.7.7: the OCR surface was the last tool mounted for every open document regardless of
       // the tool chosen; it is now the `ocr` panel, opened from this card.
       else if (entry.id === "ocr") setPanelTool("ocr");
+      // P3.7d D-3: `Find text` owns no panel -- it launches the search column beside the page.
+      // Opening the column here is what makes the card a launcher rather than a label; the
+      // column's declaration in the catalogue is `column` for the same reason. The card needs no
+      // open document, so this runs on Home too: the column appears beside whatever is on screen.
+      else if (entry.id === "search") setSearchOpen(true);
     },
     [selected],
   );
@@ -442,9 +453,28 @@ function Workspace() {
             onForget={handleForget}
           />
         </aside>
-        <aside className="search-sidebar">
-          <SearchPane entries={entries} onOpenHit={handleOpenHit} docId={selected?.id ?? null} />
-        </aside>
+        {/* The search column (P1.7; closable and launched by the `Find text` card since P3.7d
+            D-3). It is a reading surface beside the page, so it stays visible by default; its own
+            close control hides it, and the catalogue card opens it again. Rendered conditionally
+            so "the card opens it" is a real assertion rather than an always-mounted column the
+            click cannot be proved to affect. */}
+        {searchOpen ? (
+          <aside className="search-sidebar" aria-label="Search">
+            <button
+              type="button"
+              className="search-sidebar-close"
+              aria-label="Close Search"
+              onClick={() => setSearchOpen(false)}
+            >
+              ✕
+            </button>
+            <SearchPane
+              entries={entries}
+              onOpenHit={handleOpenHit}
+              docId={selected?.id ?? null}
+            />
+          </aside>
+        ) : null}
         {/* The tool panel the `All tools` tab opens (P3.6 S1.2). It is a sibling of the content,
             not a child of the tab, so its lifetime is its own: closing the tab leaves it mounted,
             and closing it leaves the tab alone (Q2a). Rendered only when a tool panel is wanted;

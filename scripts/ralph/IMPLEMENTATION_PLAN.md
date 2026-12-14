@@ -2080,7 +2080,7 @@ mine from S1.1/S4.1.
   six carriers moved 1223/127 & 1350/0 → **1224/127 & 1351/0**, Windows 1329 → 1330 (= 1351 − 3 −
   20 + 3 − 1), all measured not incremented.
 
-- [ ] **D-3 — two search surfaces, one of them redundant.**
+- [x] **D-3 — two search surfaces, one of them redundant.**
   `SearchPane` renders in its own `search-sidebar` column (`App.tsx:434`) **and** the catalogue
   lists `Find text` (`toolCatalogue.ts:130`, `surface: "viewer"`). Two entry points to one
   capability, in two different places, neither acknowledging the other — and the catalogue's
@@ -2115,6 +2115,23 @@ mine from S1.1/S4.1.
   **Do not implement (a) or (b) without the ruling.** Whichever lands, the reachability guard must
   be updated in the same commit: `surface` is what S4.2 asserts, so a card that lies about where it
   leads is the P3.4 defect again.
+
+  **Landed iteration 64, option (b).** The card's `surface` changed `"viewer"` → **`"column"`**, a new
+  kind that names what actually appears: a surface mounted by default beside the page that a card
+  *opens*. `App` gained `searchOpen` (default `true`, so search stays visible while reading as the
+  ruling requires); the `search-sidebar` `<aside>` is now rendered only when it is true and carries
+  its own close control (`aria-label="Close Search"`) and `aria-label="Search"`, matching the All
+  tools panel and Comments pane. `chooseCatalogueTool` opens the column for the `search` card rather
+  than clearing `panelTool`. The reachability guard (`src/App.reachability.test.tsx`) grew a `close`
+  hook on `SurfaceProbe`: for a `column`, it closes the surface **before** the card is clicked and
+  asserts it is gone, so the click is the only thing that can bring it back — otherwise the
+  always-mounted column would satisfy `find()` whether or not the card does anything (the S4.2b
+  vacuity, one surface-type over). **Mutation-verified, in the file the guard reads:** making the
+  `search` arm a no-op in `App.tsx` (today's behaviour) made the `search` case die at
+  `Unable to find role="complementary", name: "Search"` (`git diff --stat` named `App.tsx`); restoring
+  `setSearchOpen(true)` gave 14/14 green. vitest **432 unchanged** — the case already existed and was
+  strengthened rather than added, so no count carrier moved; both cargo pins (1224/127, 1351/0)
+  unchanged. `docs/UX-DESIGN.md` §2.2 now records the column as closable.
 
 **Order:** D-1 first (it is a trap: the product becomes unusable), then D-2, then D-3 once ruled.
 D-1 and D-2 need no ruling — both restore behaviour the design already promises.

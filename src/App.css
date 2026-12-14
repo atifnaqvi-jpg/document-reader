@@ -222,6 +222,25 @@ button:disabled {
   background: var(--bg-panel);
   border-right: 1px solid var(--border);
   padding: 6px;
+  position: relative;
+}
+
+/* P3.7d D-3: the column is closable and its card opens it again. The close control is muted and
+   sits in the top-right, like the All tools panel's, so it does not compete with the query box. */
+.search-sidebar-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 6px;
+  line-height: 1.4;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-sidebar-close:hover {
+  color: var(--text);
 }
 
 .search-box input {

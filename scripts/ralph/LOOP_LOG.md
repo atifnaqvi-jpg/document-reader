@@ -3980,3 +3980,51 @@ the library or not -- and then both pins consulted.
     is "commit, then gate": I committed with the pins, ran the gate green, and the commit is the
     one the gate certified. If the gate had been red the fix would have been an amend, never a red
     commit left standing.
+
+## Iteration 64 — P3.7d D-3 (the catalogue's Find text card opens the search column) — green
+- Task: Per the 2026-12-14 ruling (option (b)), keep the search column and make the catalogue's
+  `Find text` card an honest launcher that opens it, changing its declared `surface` in the same
+  commit so S4.2's reachability case asserts the column the card actually opens.
+- Test: `src/App.reachability.test.tsx` — the `search` probe. Strengthened, not added: its `kind`
+  changed `viewer` → `column`, `find` now names `complementary "Search"`, and a new `close` hook
+  closes the column through its own close control **before** the card is clicked, asserting the
+  column is gone first. **Red before: yes, with the defect restored** — this is a guard over a
+  mounted app whose clean tree already passes, so the mutation is the proof. Mutation: making the
+  `search` arm of `chooseCatalogueTool` a no-op (`App.tsx`, today's behaviour) made the `search`
+  case die at `Unable to find role="complementary", name: "Search"` (1 failed / 13 skipped;
+  `git diff --stat` named `App.tsx`). Restored `setSearchOpen(true)` → 14/14 green. The `close`
+  hook matters: without it the always-mounted column would satisfy `find()` and the case would pass
+  even with the card dead — the S4.2b vacuity, one surface-type over.
+- Files: `src/components/toolCatalogue.ts` (`surface` union gains `"column"`; the `search` card is
+  `column`); `src/App.tsx` (new `searchOpen` state, default `true`; the `search-sidebar` aside is
+  conditional and carries `aria-label="Search"` + a `Close Search` control; `chooseCatalogueTool`
+  opens the column for the `search` card); `src/App.css` (`.search-sidebar` gains `position:
+  relative`; new `.search-sidebar-close`); `src/App.reachability.test.tsx` (`SurfaceProbe.close`,
+  the pre-click close-and-assert step, the `column` probe, header doc); `docs/UX-DESIGN.md` §2.2
+  (column is closable); `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-3 `[x]` + landed note); this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1224 passed / 127 ignored**, AND
+  `--include-ignored` **1351 passed / 0 ignored** (both exact pins), fmt clean, clippy clean
+  (`-D warnings`), tsc clean, vitest **432 passed** (46 files). Frontend-only; no Rust test changed,
+  so no count carrier moved. vitest is unchanged because the reachability case already existed and
+  was strengthened in place — a test that stopped running and a test that was rewritten to assert a
+  stronger property both read as the same count, and here it is the second one, verified by the
+  mutation dying.
+- Commit: `4922c3d`
+- Learned:
+  - **`surface` is a promise the guard follows, so a new destination kind is a new probe kind.**
+    The search column is not a `viewer` (it is not the page) and not a `panel` (the card does not
+    summon a fresh surface; a default-mounted column already exists). Naming it `column` is what
+    lets S4.2 assert *the thing the card opens* rather than "somewhere in the viewer". Declaring
+    `viewer` while launching a column is exactly the P3.4 "declaration lies about its destination"
+    defect the row forbids.
+  - **A surface mounted by default needs a `close` hook, or the card click proves nothing.** The
+    panel/dialog probes were already load-bearing because the surface is absent until the card (or
+    its trigger) acts; a column is present on first paint, so the guard must close it first and
+    assert the absence before the click. This is the same vacuity S4.2b removed from the card click
+    and W4 from the dialog trigger, generalised to "already mounted by default".
+  - **Option (b) keeps the invariant the user cared about.** Search stays visible while reading
+    (`searchOpen = true` by default) — the cost of option (a) — while the catalogue card is no
+    longer a dead label. The two surfaces now acknowledge each other: the card opens the column.
+  - **The mutation was in `App.tsx`, the file the guard reads, and `git diff --stat` named it.**
+    Editing the assertion string instead would have proved nothing (the A7 skew lesson); the
+    red→restored-green pair is the evidence.
