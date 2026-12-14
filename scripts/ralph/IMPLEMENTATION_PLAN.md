@@ -2047,20 +2047,38 @@ mine from S1.1/S4.1.
   and restoring gave 4/4 green. vitest 430 → **431**; both cargo pins and the six count carriers
   unchanged.
 
-- [ ] **D-2 — `All tools` is only reachable when side panels are shown.**
+- [x] **D-2 — `All tools` is only reachable when side panels are shown.**
   The tab strip is inside the chrome that `Menu.tsx:196` hides with `chromeHidden`. So hiding side
   panels removes the library, the search column **and the catalogue's only entry point**, with no
   other route to the tools. Hiding the side panels is a *reading* choice; it must not take the
   tool catalogue away.
   **D-1 (iteration 61) supplies the likely mechanism:** the new `All tools` item lives in the Menu,
   which `chrome-hidden` does not hide, and it calls `openToolsPanel` — restoring the tab and opening
-  the panel. So D-2's "at minimum from the Menu" is *plausibly* already met, but it is **not yet
-  guarded**: no test hides the side panels and then opens the catalogue, and it must be *decided and
-  recorded* (Menu-only vs. also a toolbar button beside Open). Do not tick D-2 on D-1's work alone.
-  **Fix:** the catalogue must be reachable when the side panels are hidden — at minimum from the
-  Menu, ideally also from the toolbar beside Open. Decide and record which, then guard it.
-  **Acceptance (mounted):** with side panels hidden, the catalogue can still be opened and a tool
-  summoned. **Mutation:** hide the only remaining entry point → the assertion dies.
+  the panel.
+  **Landed iteration 63 — and the diagnosis was narrower than "no entry point".** D-1's Menu item
+  *is* a working route, but the panel it opens was **styled away**: `.workspace.chrome-hidden
+  .tools-panel { display: none }` (added with S1.2) hid the very panel both the Menu item and the
+  tab open. So in focus mode the controls succeeded, `toolsPanelOpen` became true, the panel
+  rendered in the DOM — and the browser painted nothing. That is the P3.4 "present in the DOM,
+  absent to the user" class, not a missing control. **Decision: Menu-only, no toolbar button.**
+  The Menu sits in the toolbar, which `chrome-hidden` does not hide (P1.9 D8), so it is a stable
+  entry point in every mode; a second toolbar button beside Open would duplicate a control that
+  already works, and the plan asks for the smallest route that survives. Fix: **drop `.tools-panel`
+  from the focus-mode hide rule**, so focus mode hides the library, search and metadata — the
+  reading reference material `docs/UX-DESIGN.md` §2.1 scopes it to — and leaves the catalogue panel
+  visible. Two guards, one per half of the bug:
+  1. `tests/app_css_chrome.rs::the_focus_mode_still_hides_the_panes_but_not_the_tool_panel` reads
+     `App.css` (the file that carried the defect) and asserts no `.chrome-hidden` rule hides
+     `.tools-panel`, while asserting the two sidebars *are* hidden so it cannot pass on a rule that
+     hides nothing. jsdom cannot see `display: none`, so a mounted test cannot catch this half.
+  2. `src/App.focus-tools.test.tsx` mounts the app, turns focus mode on through the Menu, opens the
+     catalogue from the Menu, and summons Organize — the reachability half.
+  **Mutation-verified, both red→restored-green in the file the guard reads:** restoring
+  `.workspace.chrome-hidden .tools-panel` in `App.css` (CAUGHT by `scripts/mutate.sh`, exit 0);
+  deleting the Menu's `All tools` item in `Menu.tsx` (CAUGHT — the mounted case could not find its
+  entry). Both `git diff --stat` named the guarded file. vitest 431 → 432; one new Rust test, so the
+  six carriers moved 1223/127 & 1350/0 → **1224/127 & 1351/0**, Windows 1329 → 1330 (= 1351 − 3 −
+  20 + 3 − 1), all measured not incremented.
 
 - [ ] **D-3 — two search surfaces, one of them redundant.**
   `SearchPane` renders in its own `search-sidebar` column (`App.tsx:434`) **and** the catalogue

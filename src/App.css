@@ -300,10 +300,17 @@ button:disabled {
 }
 
 /* Fullscreen reading mode (P1.9 D1, D8). The toolbar deliberately stays: it holds the
-   Menu and the exit control, so a mouse user is never stranded in fullscreen. */
+   Menu and the exit control, so a mouse user is never stranded in fullscreen.
+
+   P3.7d D-2: the tool panel is deliberately NOT hidden here. Hiding the side panels is a
+   *reading* choice — it removes reference material (library, search, metadata) beside the page.
+   The tool panel is not reference material; it is the surface the `All tools` tab and the Menu
+   both open. Listing it here made those controls succeed while CSS painted nothing, which took
+   the catalogue away in focus mode with no error to explain why (the P3.4 "present in the DOM,
+   absent to the user" class). It is a sibling of `.content`, not a reading sidebar. The rule is
+   guarded by `src-tauri/tests/app_css_chrome.rs`. */
 .workspace.chrome-hidden .sidebar,
-.workspace.chrome-hidden .search-sidebar,
-.workspace.chrome-hidden .tools-panel {
+.workspace.chrome-hidden .search-sidebar {
   display: none;
 }
 

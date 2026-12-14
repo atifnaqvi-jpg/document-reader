@@ -882,3 +882,89 @@ fn the_catalogue_is_a_flat_grid_under_a_search_field() {
          than flowing beside the first card. Declarations: {search:?}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Focus mode keeps the tool catalogue (P3.7d D-2)
+// ---------------------------------------------------------------------------------------------
+
+/// Hiding the side panels is a *reading* choice; it must not take the tool catalogue away.
+///
+/// ## The defect this catches
+///
+/// `.workspace.chrome-hidden` is the focus-mode rule. `docs/UX-DESIGN.md` §2.1 scopes it to the
+/// **Library sidebar, the Search sidebar and the metadata block — nothing else**, because those
+/// are reference material while the page is what is being read. P3.6 S1.2 added `.tools-panel` to
+/// that same `display: none` list, and the tool panel is the surface both the `All tools` tab and
+/// the Menu's `All tools` item open. So in focus mode those controls *worked* — they set
+/// `toolsPanelOpen`, the panel rendered — and it was hidden by CSS. The catalogue and every tool
+/// panel became unreachable with no error to explain why.
+///
+/// This is the same shape as P3.4: the control and the state are correct, and the thing the user
+/// needed is on screen only in the DOM.
+///
+/// ## Why this reads `App.css`
+///
+/// jsdom has no layout engine, so a mounted test cannot see `display: none`; it sees the panel in
+/// the tree whether or not a browser would paint it. The mounted half of D-2
+/// (`src/App.focus-tools.test.tsx`) proves the entry points exist in focus mode; this proves the
+/// panel they open is not styled away. The two are different defects and neither implies the other.
+///
+/// Mutation pair (in `App.css`, the file this reads — not in this test): re-add
+/// `.workspace.chrome-hidden .tools-panel` to the hide rule → the negative assertion dies by
+/// selector; remove it → green. The positive half (the library and search columns *are* hidden)
+/// makes a mutant that gutted the whole focus rule fail here too, rather than passing because
+/// nothing was hidden at all.
+#[test]
+fn the_focus_mode_still_hides_the_panes_but_not_the_tool_panel() {
+    let css = strip_comments(&app_css());
+
+    // Precondition, asserted rather than assumed: focus mode really does hide the two reading
+    // panes. If it did not, "the tool panel is not hidden" would be true of a rule that hides
+    // nothing, which is the vacuous-pass shape this file exists to avoid.
+    let sidebar = declarations_of_rule(&css, ".workspace.chrome-hidden .sidebar");
+    assert_eq!(
+        declaration(&sidebar, "display"),
+        Some("none"),
+        "focus mode must still hide the Library sidebar; that is the reading choice D-2 must not \
+         take away. Declarations: {sidebar:?}"
+    );
+    let search = declarations_of_rule(&css, ".workspace.chrome-hidden .search-sidebar");
+    assert_eq!(
+        declaration(&search, "display"),
+        Some("none"),
+        "focus mode must still hide the Search sidebar. Declarations: {search:?}"
+    );
+
+    // The load-bearing assertion: no rule that hides something *inside the workspace while focus
+    // mode is on* may name `.tools-panel`. Checked per selector token, so a rule that hides the
+    // whole workspace (`*`) would count too, not only the exact class.
+    let offending: Vec<String> = css
+        .split('}')
+        .filter_map(|block| {
+            let (selectors, body) = block.split_once('{')?;
+            let hides = body.split(';').any(|decl| {
+                decl.split_once(':')
+                    .is_some_and(|(prop, value)| prop.trim() == "display" && value.trim() == "none")
+            });
+            if !hides {
+                return None;
+            }
+            selectors
+                .split(',')
+                .map(str::trim)
+                .find(|selector| {
+                    selector.contains(".chrome-hidden")
+                        && selector_has_class(selector, "tools-panel")
+                })
+                .map(str::to_string)
+        })
+        .collect();
+
+    assert!(
+        offending.is_empty(),
+        "focus mode hides the tool panel via {offending:?}. Hiding the side panels is a reading \
+         choice and must not take the catalogue away: the `All tools` tab and the Menu both open \
+         `.tools-panel`, so `display: none` here makes the control succeed and the panel invisible \
+         (P3.4 class). Keep the rule on `.sidebar`, `.search-sidebar` and `.metadata` only."
+    );
+}

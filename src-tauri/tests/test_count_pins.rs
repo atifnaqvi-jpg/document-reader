@@ -136,7 +136,12 @@ fn read(relative: &str) -> String {
 /// 2026-12-13 (P3.6 S4.1): 1222 -> **1223**, +1 in both shapes, measured on this host. The one is
 /// `tests/app_css_chrome.rs`'s `the_catalogue_is_a_flat_grid_under_a_search_field`. A cross-platform
 /// text read of `App.css`, so it is not `#[ignore]`d and `1350 - 127 = 1223` holds.
-pub const PLAIN_PASSED: usize = 1223;
+///
+/// 2026-12-14 (P3.7d D-2): 1223 -> **1224**, +1 in both shapes, measured on this host. The one is
+/// `tests/app_css_chrome.rs`'s `the_focus_mode_still_hides_the_panes_but_not_the_tool_panel`. A
+/// cross-platform text read of `App.css`, so it is not `#[ignore]`d: [`PLAIN_IGNORED`] stays 127 and
+/// `1351 - 127 = 1224` holds.
+pub const PLAIN_PASSED: usize = 1224;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -201,7 +206,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-13 (P3.6 S4.1): 1349 -> **1350**, +1 in both shapes, measured here. The same catalogue
 /// grid guard as [`PLAIN_PASSED`]: a cross-platform `App.css` text read, so `1350 - 127 = 1223`.
-pub const INCLUDED_PASSED: usize = 1350;
+///
+/// 2026-12-14 (P3.7d D-2): 1350 -> **1351**, +1 in both shapes, measured here. The same focus-mode
+/// guard as [`PLAIN_PASSED`]: a cross-platform `App.css` text read, so `1351 - 127 = 1224`.
+pub const INCLUDED_PASSED: usize = 1351;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -224,7 +232,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-13 (P3.6 S3.1): 1218 -> **1220**, the measured plain count.
 /// 2026-12-13 (P3.6 S3.2): 1220 -> **1221**, the measured plain count.
 /// 2026-12-13 (P3.6 S4.1): 1222 -> **1223**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1223;
+/// 2026-12-14 (P3.7d D-2): 1223 -> **1224**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1224;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -315,7 +324,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1223;
 /// 2026-12-13 (P3.6 S4.1): 1328 -> **1329**, +1 for the same reason -- the catalogue grid guard is a
 /// cross-platform `App.css` text read. The accounted-for delta is unchanged: `1350 - 3 - 20 + 3 -
 /// 1 = 1329`. Still derived, not yet run on Windows; compare the first shipping-target run to 1329.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1329;
+///
+/// 2026-12-14 (P3.7d D-2): 1329 -> **1330**, +1 for the same reason -- the focus-mode guard is a
+/// cross-platform `App.css` text read. The accounted-for delta is unchanged: `1351 - 3 - 20 + 3 -
+/// 1 = 1330`. Still derived, not yet run on Windows; compare the first shipping-target run to 1330.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1330;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
