@@ -150,7 +150,8 @@ export function threadAnnotations(rows: Annotation[]): Thread[] {
 export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPaneProps) {
   // The provider exposes only the current page's annotations, which is what the overlay
   // draws. The pane is document-wide (D-A11), so it asks the DB through the same provider.
-  const { allAnnotations, setStatus, reply, selectedId, setSelectedId } = useEditor();
+  const { allAnnotations, setStatus, reply, composeComment, selectedId, setSelectedId } =
+    useEditor();
   const [sort, setSort] = useState<SortKey>("page");
   const [descending, setDescending] = useState(false);
   const [filterStatus, setFilterStatus] = useState<AnnotationStatus | "any" | "none">("any");
@@ -158,6 +159,7 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
   const [text, setText] = useState("");
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [composeDraft, setComposeDraft] = useState("");
   const [notice, setNotice] = useState<ExchangeNotice | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -226,6 +228,18 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
     setReplyingTo(null);
   };
 
+  /**
+   * Writes a comment composed here onto the page being viewed (P3.6 S6.1).
+   *
+   * Cleared only on success: a refused write (no open document, a read-only certification)
+   * must leave the user's text in the box to retry, not discard what they typed.
+   */
+  const submitCompose = async () => {
+    const body = composeDraft.trim();
+    if (body === "") return;
+    if (await composeComment(body)) setComposeDraft("");
+  };
+
   const renderRow = (row: Annotation, depth: number) => {
     const status = commonOf(row).status;
     return (
@@ -236,14 +250,21 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
         onClick={() => setSelectedId(row.id)}
       >
         <div className="comment-meta">
-          <button
-            type="button"
-            className="comment-jump"
-            onClick={() => onJumpToPage(row.page)}
-            title={`Go to page ${row.page + 1}`}
-          >
-            p{row.page + 1}
-          </button>
+          {/* A comment written in the pane has no click-on-page origin, so it names its page
+              as plain text rather than offering a jump the user never made (S6.1 ruling (b)).
+              The page is still shown, so the list stays readable and sortable by page. */}
+          {commonOf(row).paneComposed ? (
+            <span className="comment-page">p{row.page + 1}</span>
+          ) : (
+            <button
+              type="button"
+              className="comment-jump"
+              onClick={() => onJumpToPage(row.page)}
+              title={`Go to page ${row.page + 1}`}
+            >
+              p{row.page + 1}
+            </button>
+          )}
           <span className="comment-kind">{KIND_LABELS[row.kind] ?? row.kind}</span>
           <span className="muted">{new Date(row.modifiedAt * 1000).toLocaleDateString()}</span>
         </div>
@@ -366,6 +387,28 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
           </button>
         ) : null}
       </div>
+      {/* S6.1 ruling (b): a compose box at the top of the pane writes a real `note` on the page
+          being viewed, through the same command the page popup uses, so both entry points fill
+          one list. It is a note -- not a page-less comment -- because the model is page-required
+          (P2-D4/D-A2) and a page-less row would be dropped silently on save. */}
+      <form
+        className="comment-compose"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submitCompose();
+        }}
+      >
+        <textarea
+          aria-label="New comment"
+          value={composeDraft}
+          onChange={(event) => setComposeDraft(event.target.value)}
+          placeholder="Comment on this page…"
+          rows={2}
+        />
+        <button type="submit" disabled={composeDraft.trim() === ""}>
+          Add comment
+        </button>
+      </form>
       <div className="comment-controls">
         <label>
           Sort

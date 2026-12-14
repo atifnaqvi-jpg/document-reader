@@ -1086,6 +1086,37 @@ button:disabled {
   color: var(--muted);
 }
 
+/* S6.1: the pane's own compose box. It sits above the sort/filter controls so the thing a
+   user does most often in the pane -- write a comment -- is the first control. */
+.comment-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.comment-compose textarea {
+  width: 100%;
+  min-height: 3.5rem;
+  resize: vertical;
+  font: inherit;
+  /* `.comment-pane` inherits no zero line-height, but naming it keeps this box legible if the
+     pane is ever nested where one applies, matching the note prompts' rule. */
+  line-height: 1.4;
+  padding: 3px 4px;
+  box-sizing: border-box;
+}
+
+.comment-compose button {
+  align-self: flex-end;
+}
+
+/* A pane-composed comment's page, shown as plain text where a page-anchored row offers a jump
+   (S6.1 ruling (b)): it has no click-on-page origin to return to. */
+.comment-page {
+  color: var(--text-muted);
+}
+
 .comment-list {
   list-style: none;
   margin: 0;

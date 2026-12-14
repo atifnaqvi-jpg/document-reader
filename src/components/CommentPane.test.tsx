@@ -8,7 +8,7 @@
  * is exactly the disagreement with the page that D-A11 exists to prevent.
  */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { CommentPane, threadAnnotations } from "./CommentPane";
@@ -251,6 +251,73 @@ describe("CommentPane: editing a status writes through (D-A7)", () => {
     await userEvent.selectOptions(within(row).getByRole("combobox"), "");
 
     await waitFor(() => expect(JSON.parse(rows()[0]!.data).status).toBeUndefined());
+  });
+});
+
+describe("CommentPane: a compose box writes a note on the current page (S6.1, ruling (b))", () => {
+  it("adds a pane-composed comment to the same list the page popup fills", async () => {
+    const { rows } = mountPane([makeAnnotation({ page: 0, text: "from the page" })], 0);
+    await waitForRows("from the page");
+
+    // The compose box is the second entry point. Its acceptance is that both land in one
+    // list, so the assertion is on what was *persisted*, not on a local array: a box that
+    // kept its own copy would pass a screen query and vanish on save.
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /new comment/i }),
+      "written in the pane",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /add comment/i }));
+
+    await waitFor(() => expect(screen.getByText("written in the pane")).toBeTruthy());
+    expect(rows().filter((row) => row.text === "written in the pane")).toHaveLength(1);
+  });
+
+  it("records the page it was written on and carries no page-jump control", async () => {
+    // Ruled option (b): the model is page-required (P2-D4/D-A2), so the row *is* anchored --
+    // but the UX half of "two entry points, one list" is that a comment written in the pane
+    // has no click-on-page origin to jump back to, so it shows as plain text where a
+    // page-anchored row shows a page button.
+    const { rows } = mountPane([], 3);
+    await waitForRows("No comments in this document yet.");
+
+    await userEvent.type(screen.getByRole("textbox", { name: /new comment/i }), "on page four");
+    await userEvent.click(screen.getByRole("button", { name: /add comment/i }));
+
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]!.page).toBe(3);
+    expect(JSON.parse(rows()[0]!.data).point).toEqual(expect.any(Array));
+
+    const row = screen.getByText("on page four").closest("li") as HTMLElement;
+    expect(within(row).queryByTitle(/Go to page/)).toBeNull();
+    // It still says which page it is on, so the list stays sortable and readable by page.
+    expect(within(row).getByText("p4")).toBeTruthy();
+  });
+
+  it("survives a save and reopen: the same path the popup writes through", async () => {
+    // The mutation this guards: make the compose box write to a non-persisted in-memory list.
+    // Re-mounting the pane over the table is the reopen -- a row that only existed in React
+    // state is gone, and the assertion below dies.
+    const first = mountPane([], 1);
+    await waitForRows("No comments in this document yet.");
+    await userEvent.type(screen.getByRole("textbox", { name: /new comment/i }), "keep me");
+    await userEvent.click(screen.getByRole("button", { name: /add comment/i }));
+    await waitFor(() => expect(first.rows()).toHaveLength(1));
+    const saved = first.rows().map((row) => ({ ...row }));
+    open?.teardown();
+    open = null;
+    cleanup();
+
+    mountPane(saved, 1);
+    await waitForRows("keep me");
+  });
+
+  it("refuses an empty comment instead of writing an anonymous pin", async () => {
+    // A note's value is its text; the writer refuses an empty free text for the same reason.
+    // The button is disabled behind the guard, so this asserts the guard and not only the UI.
+    const { rows } = mountPane([], 0);
+    await waitForRows("No comments in this document yet.");
+    expect(screen.getByRole("button", { name: /add comment/i })).toBeDisabled();
+    expect(rows()).toHaveLength(0);
   });
 });
 

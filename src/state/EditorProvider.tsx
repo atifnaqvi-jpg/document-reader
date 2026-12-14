@@ -78,6 +78,16 @@ const MAX_STACK = 100;
  */
 const REPLY_POINT: [number, number] = [8, 8];
 
+/**
+ * Where a pane-composed comment's implicit note icon sits (P3.6 S6.1).
+ *
+ * The model is page-required, so a comment written in the pane still needs a point. It is
+ * placed near the page's top-left, one icon below a reply's anchor, so it neither claims the
+ * click-on-page origin the compose box deliberately does not have nor is it read as a reply.
+ * Like a reply, the pane is the surface that lists it; the icon is not meant to be hunted for.
+ */
+const PANE_COMMENT_POINT: [number, number] = [8, 30];
+
 interface EditorContextValue {
   /** Annotations for the open page, in draw order. */
   annotations: Annotation[];
@@ -144,6 +154,16 @@ interface EditorContextValue {
    * (`/IRT`), rather than a separate table with its own index and undo machinery.
    */
   reply: (parent: Annotation, text: string) => Promise<void>;
+  /**
+   * Writes a comment composed in the Comments pane onto the current page (P3.6 S6.1).
+   *
+   * Ruled option (b): the annotation model is page-required (P2-D4/D-A2), so this is a real
+   * `note` on the page being viewed -- it saves and round-trips through the same writer,
+   * XFDF and search paths as a note placed on the page. The blob carries `paneComposed`
+   * so the list can show it without a page-jump control even after a reopen; a row that only
+   * remembered this in React state would lose it on save.
+   */
+  composeComment: (text: string) => Promise<boolean>;
   /**
    * Applies an in-place content-stream text edit (P2.4/T2) and records the inverse for
    * undo (T5). Returns the path of the new file the edit was written to, or `null` when
@@ -755,6 +775,61 @@ export function EditorProvider({
     [documentId, docKey, refresh, push],
   );
 
+  /**
+   * Writes a comment composed in the pane onto the current page (P3.6 S6.1, ruling (b)).
+   *
+   * The same `addAnnotation` command the page popup writes through, so the row reaches the
+   * list, the save path, XFDF and search by construction rather than by a parallel code path.
+   * `paneComposed` marks it for the list; like a reply, it is anchored at a fixed point because
+   * the compose box has no click-on-page origin to record.
+   */
+  const composeComment = useCallback(
+    async (text: string): Promise<boolean> => {
+      if (!documentId) return false;
+      const body = text.trim();
+      if (body === "") return false;
+      const data: NoteData & CommonData = {
+        v: 1,
+        point: PANE_COMMENT_POINT,
+        paneComposed: true,
+      };
+      try {
+        const created = await addAnnotation(
+          documentId,
+          page,
+          "note",
+          JSON.stringify(data),
+          body,
+        );
+        await refresh();
+        let currentId = created.id;
+        push(docKey, {
+          label: "Comment on page",
+          undo: async () => {
+            await removeAnnotation(currentId);
+            await refresh();
+          },
+          redo: async () => {
+            const again = await addAnnotation(
+              documentId,
+              page,
+              "note",
+              created.data,
+              created.text,
+            );
+            currentId = again.id;
+            await refresh();
+          },
+        });
+        return true;
+      } catch (e) {
+        setError(e as AppError);
+        return false;
+      }
+    },
+    [documentId, page, docKey, refresh, push],
+  );
+
   const editText = useCallback(
     async (
       targetPage: number,
@@ -974,6 +1049,7 @@ export function EditorProvider({
       updateText,
       setStatus,
       reply,
+      composeComment,
       editText,
       substitution,
       clearSubstitution,
@@ -1019,6 +1095,8 @@ export function EditorProvider({
       create,
       remove,
       updateText,
+      setStatus,
+      composeComment,
       editText,
       substitution,
       clearSubstitution,

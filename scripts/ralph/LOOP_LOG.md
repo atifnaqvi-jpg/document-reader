@@ -2989,3 +2989,50 @@ the library or not -- and then both pins consulted.
   - **Do not run a fourth blocked pass.** Three identical BLOCKED verdicts are a defect of the
     programme, not of any one iteration: no further information is gained by re-reading the same
     unchanged files. The loop should halt here until a ruling lands.
+
+## Iteration 45 — P3.6 S6.1 (a compose box in the Comments pane) — green
+- Task: A compose box at the top of the Comments pane writes a real `note` on the current
+  page (ruling (b)), so it shares one list with the page popup, carries no page-jump control,
+  and survives save + reopen. No model/schema change.
+- Test: `CommentPane.test.tsx` — "a compose box writes a note on the current page (S6.1,
+  ruling (b))" (4 cases: one list, page recorded + no jump, save/reopen, empty refusal) and
+  `EditorProvider.test.tsx` — "a pane-composed comment (P3.6 S6.1)" (3 cases: command + trim,
+  refusal without a backend call, undo/redo with a fresh id). **Red before: yes** — the compose
+  box did not exist, so the textarea query failed for all four pane cases.
+- Files: `src/state/EditorProvider.tsx` (`composeComment`, `PANE_COMMENT_POINT`),
+  `src/api/types.ts` (`CommonData.paneComposed`, read by `commonOf`),
+  `src/components/CommentPane.tsx` (form + `submitCompose` + `pN` text vs jump button),
+  `src/App.css` (`.comment-compose`, `.comment-page`), the two test files,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`.
+- Gate: cargo test 1223 passed / 127 ignored, AND --include-ignored 1350 passed / 0 ignored,
+  clippy clean, fmt clean, tsc clean, vitest 404 passed (both cargo shapes, both counts).
+- Commit: `feat(p3.6): S6.1 pane compose box writes a note on the current page`
+- Mutation-verified (all in the guarded source, restored to green after each):
+  1. dropped `paneComposed` from the blob → "records the page … carries no page-jump control"
+     fails (a 1-vs-27 split), because the row falls back to the jump button.
+  2. replaced the `addAnnotation` call with a local object + `refresh()` → the three
+     persistence tests fail (one list, page recorded, save/reopen). This is the plan's own
+     mutation and it dies exactly where the row would have vanished on save.
+  3. made `redo` a no-op → the undo/redo test fails on the second undo deleting a dead id.
+  `cmp` confirmed each mutation landed before running; `git diff --stat` named the mutated file.
+- Learned:
+  - **The ruling's option (b) is genuinely smaller than the model change.** Because
+    `composeComment` reuses `add_annotation`, the row reaches the writer, XFDF export/import,
+    FTS and flatten with no new code. Nothing in the Rust writer needed to change: `paneComposed`
+    is an additive blob key that `apply_annotations`' per-kind parsers ignore (the Note arm reads
+    `point`/`color` only) and `common_blob` need not know. The only Rust risk was a strict
+    round-trip, and there is none — verified by the include-ignored save/open tests staying green.
+  - **`NoteData.v` is typed `1`, not `2`.** Writing `v: 2` failed `tsc` with `TS2322`. The
+    reader tolerates v2 (notes are stored as v2 elsewhere, e.g. replies), but the TS type is the
+    v1 shape, so a fresh note must write `v: 1`. The Rust writer's version check only rejects
+    `version > SUPPORTED_BLOB_VERSION` (2), so v1 saves fine.
+  - **The compose box is an element, not a mode.** It is a plain `<form>` above the sort/filter
+    controls; a test can drive it without entering any tool, which is the whole point of "two
+    entry points, one list" — the popup needs the note tool, the pane does not.
+  - **`commonOf` is the single reader of blob flags.** `paneComposed` is added there (not read
+    ad-hoc in the pane), so the pane and any future surface agree on what a flag means, matching
+    how `status`/`parent` are read. A new blob key belongs in `CommonData` + `commonOf`, nowhere
+    else.
+  - No P3.6 `S`-row is startable after this: S5.1/S5.2 are `[>]` (moved to P3.8), S6.1 is now
+    `[x]`. The next iteration should read the plan's S6 section and P3.8 before picking work;
+    do not reopen S5.1 without its selection surface.

@@ -151,6 +151,14 @@ export interface CommonData {
   status?: AnnotationStatus;
   /** The annotation this one replies to (D-A5). Absent means it is a root. */
   parent?: string;
+  /**
+   * Written by the Comments pane's compose box rather than by a click on the page (P3.6 S6.1).
+   *
+   * Stored in the blob rather than held in React state because the row must still read as
+   * pane-composed after a save and reopen: the flag is what suppresses its page-jump control.
+   * Additive to v2's shapes, so a build that does not know it ignores it.
+   */
+  paneComposed?: boolean;
 }
 
 export type AnnotationData =
@@ -243,6 +251,7 @@ export function commonOf(annotation: Annotation): CommonData {
         ? (status as AnnotationStatus)
         : undefined,
     parent: typeof parent === "string" && parent.length > 0 ? parent : undefined,
+    paneComposed: parsed.paneComposed === true ? true : undefined,
   };
 }
 

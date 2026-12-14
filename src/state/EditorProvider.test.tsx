@@ -368,6 +368,71 @@ describe("EditorProvider: undo/redo bookkeeping", () => {
   });
 });
 
+describe("EditorProvider: a pane-composed comment (P3.6 S6.1)", () => {
+  it("writes through add_annotation on the current page, not a private list", async () => {
+    const { backend, view, rows } = mountEditor();
+    open = backend;
+    await waitForLoad(view.result);
+
+    await act(async () => {
+      expect(await view.result.current.composeComment("  a pane comment  ")).toBe(true);
+    });
+
+    const call = backend.callsTo("add_annotation")[0];
+    expect(call).toBeDefined();
+    expect(call.page).toBe(0);
+    expect(call.kind).toBe("note");
+    // Trimmed: the row's text is what the user meant, and an untrimmed one would sort and
+    // search differently from the same words typed on the page.
+    expect(call.text).toBe("a pane comment");
+    const blob = JSON.parse(call.data as string);
+    expect(blob.paneComposed).toBe(true);
+    expect(blob.point).toEqual(expect.any(Array));
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("refuses a blank comment without touching the backend", async () => {
+    const { backend, view, rows } = mountEditor();
+    open = backend;
+    await waitForLoad(view.result);
+
+    await act(async () => {
+      expect(await view.result.current.composeComment("   \n ")).toBe(false);
+    });
+    expect(backend.callsTo("add_annotation")).toHaveLength(0);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("is undoable, and redo re-creates it so the second undo still deletes a live row", async () => {
+    const { backend, view, rows } = mountEditor();
+    open = backend;
+    await waitForLoad(view.result);
+
+    await act(async () => {
+      await view.result.current.composeComment("undo me");
+    });
+    expect(view.result.current.canUndo).toBe(true);
+
+    await act(async () => {
+      await view.result.current.undo();
+    });
+    expect(rows()).toHaveLength(0);
+
+    await act(async () => {
+      await view.result.current.redo();
+    });
+    expect(rows()).toHaveLength(1);
+    const recreated = rows()[0].id;
+
+    await act(async () => {
+      await view.result.current.undo();
+    });
+    expect(rows()).toHaveLength(0);
+    expect(rows().find((row) => row.id === recreated)).toBeUndefined();
+    expect(view.result.current.error).toBeNull();
+  });
+});
+
 describe("EditorProvider: a search hit selects its annotation (P3.1 D-A12)", () => {
   /**
    * A provider whose props the test can change.

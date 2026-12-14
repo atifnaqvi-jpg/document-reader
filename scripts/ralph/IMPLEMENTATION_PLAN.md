@@ -1645,13 +1645,24 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S6 — comments: two entry points, one list
 
-- [ ] **S6.1** A compose box at the top of the Comments pane for a **comment on the current page**,
+- [x] **S6.1** A compose box at the top of the Comments pane for a **comment on the current page**,
       alongside the existing page-anchored popup. Both land in the same list.
       Acceptance: a pane-composed comment and a page-anchored comment both appear in the list;
       the pane-composed one carries **no page-jump control** and no click-on-page origin, records
       the page it was written on (the model is page-required by P2-D4/D-A2, see the ruling below),
       and **survives save + reopen**.
       **Mutation:** write the pane comment to an in-memory list → the save-and-reopen case dies.
+
+      **DONE (2026-12-14, iteration 45).** Implemented under the ruling's option (b), no migration:
+      `EditorProvider.composeComment(text)` writes a real `note` (`v:1`, fixed `point`, `paneComposed`)
+      through the same `add_annotation` command the page popup uses, pushes an undo entry (redo
+      re-creates with a fresh id), and the pane lists it with a plain `pN` label instead of a jump
+      button. Tests: `CommentPane.test.tsx` (4) assert one list, page recorded, save+reopen survival,
+      and the empty-comment refusal; `EditorProvider.test.tsx` (3) assert the command, the trim/refusal,
+      and undo/redo. Mutation-verified: dropping `paneComposed` → the no-jump test fails; replacing the
+      `addAnnotation` call with a local object → three persistence tests fail; a no-op redo → the
+      redo test fails. `paneComposed` is additive to the blob, so `apply_annotations` ignores it and
+      `common_blob` does not need it.
 
       **BLOCKED (2026-12-14, iteration 43) — the acceptance requires a page-less annotation, and
       the annotation model is page-required by frozen decision; making it optional is an un-ruled
