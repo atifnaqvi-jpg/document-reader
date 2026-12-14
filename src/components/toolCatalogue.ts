@@ -1,0 +1,151 @@
+/**
+ * The All tools catalogue (P3.6 S4.1, design §3).
+ *
+ * ## What this is
+ *
+ * The list of every feature that ships and had no place in the old panel stack — design §9.1's
+ * "built and shipped, but currently unplaced" table. The catalogue is the surface that names them
+ * all in one flat grid, so a feature's absence is a missing card rather than a scroll position a
+ * user never reached.
+ *
+ * ## Two things it must not carry
+ *
+ * * **No gating.** Nothing here is locked, premium or `Pro`: the reference product marks 23 of its
+ *   cards because its paid tier withholds them, and DocuPro withholds nothing. A badge would
+ *   invent a restriction the product does not have.
+ * * **No nesting.** The grid is flat — every entry is one card at one level. Grouping headings
+ *   would recreate the panel stack's hierarchy, which is the structure this shell replaces.
+ *
+ * ## Why it is data, not markup
+ *
+ * A card with no entry behind it is a button that does nothing. Keeping the list as data lets the
+ * test assert coverage of §9.1 against a named id, and lets a future feature be added in one place
+ * rather than in a block of JSX.
+ */
+
+export interface CatalogueEntry {
+  /** Stable id, so a test names a feature rather than its current label. */
+  id: string;
+  /** What the user reads on the card. */
+  label: string;
+  /** One line of what the tool does, so the grid is scannable rather than a wall of nouns. */
+  hint: string;
+  /**
+   * Where the tool's surface lives once chosen. Named so S4.2's reachability guard can say which
+   * kind of surface a card must produce, instead of accepting "something opened".
+   */
+  surface: "rail" | "panel" | "dialog" | "viewer";
+  /**
+   * Whether the tool acts on the open document. A document-scoped card is disabled with a stated
+   * reason when nothing is open; a library-wide one (search) is not.
+   */
+  needsDocument: boolean;
+}
+
+/**
+ * Design §9.1, one entry per shipped feature that had no home.
+ *
+ * Order is the order of §9.1 itself, not alphabetical: the table groups related tools, and a
+ * reader comparing the catalogue to the design should find them in the same sequence.
+ */
+export const CATALOGUE: CatalogueEntry[] = [
+  {
+    id: "annotations",
+    label: "Annotations and comments",
+    hint: "Highlight, underline, note, ink and the rest, with a comment list",
+    surface: "rail",
+    needsDocument: true,
+  },
+  {
+    id: "fillsign",
+    label: "Fill & Sign",
+    hint: "Place a drawn or typed visual signature on the page",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
+    id: "forms",
+    label: "Fill a form",
+    hint: "Type into the form fields already in the document",
+    surface: "viewer",
+    needsDocument: true,
+  },
+  {
+    id: "protect",
+    label: "Protect a PDF",
+    hint: "Write a copy with a password and permissions",
+    surface: "dialog",
+    needsDocument: true,
+  },
+  {
+    id: "redact",
+    label: "Redact a PDF",
+    hint: "Mark areas or search for text, then remove it from a copy",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
+    id: "certificate",
+    label: "Use a certificate",
+    hint: "Sign with a certificate and check an existing signature",
+    surface: "dialog",
+    needsDocument: true,
+  },
+  {
+    id: "organize",
+    label: "Organize pages",
+    hint: "Insert, combine, crop, rotate and number pages",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
+    id: "compress",
+    label: "Compress a PDF",
+    hint: "Write a smaller copy that opens faster",
+    surface: "dialog",
+    needsDocument: true,
+  },
+  {
+    id: "ocr",
+    label: "Scan and recognise text",
+    hint: "Recognise text on a scanned page so search can find it",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
+    id: "export",
+    label: "Export a PDF",
+    hint: "Write a flattened copy, extract or split pages",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
+    id: "search",
+    label: "Find text",
+    hint: "Search across the text of every document in the library",
+    surface: "viewer",
+    needsDocument: false,
+  },
+  {
+    id: "zoom",
+    label: "Zoom and navigate",
+    hint: "Move through the pages and change the zoom level",
+    surface: "viewer",
+    needsDocument: true,
+  },
+];
+
+/**
+ * The entries whose label or hint matches `query`, case-insensitively.
+ *
+ * An empty query returns the whole catalogue. Search matches the hint as well as the label
+ * because a user who types "smaller" is looking for Compress and does not know its label.
+ */
+export function filterCatalogue(entries: CatalogueEntry[], query: string): CatalogueEntry[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return entries;
+  return entries.filter(
+    (entry) =>
+      entry.label.toLowerCase().includes(needle) || entry.hint.toLowerCase().includes(needle),
+  );
+}

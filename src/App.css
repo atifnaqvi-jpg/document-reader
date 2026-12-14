@@ -1556,6 +1556,63 @@ button:disabled {
   font-size: 18px;
 }
 
+/* The All tools catalogue (P3.6 S4.1, design §3): a search field above a **flat grid** of cards.
+   The grid is `display: grid` with wrapping columns and no intervening group, so every entry sits
+   at one level -- the opposite of the nested panel stack this shell replaces. The search field is
+   a block above the grid, not an item inside it, so it filters what is below it. */
+.all-tools-search {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.all-tools-search input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.all-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.all-tools-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.all-tools-card button {
+  padding: 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text);
+  cursor: pointer;
+  /* A gating badge would set a lock or a "Pro" mark here; DocuPro withholds nothing, so the one
+     cue a card can carry is the disabled state of a document-scoped tool with no document open. */
+}
+
+.all-tools-card button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.all-tools-hint {
+  font-size: 12px;
+}
+
+.all-tools-empty {
+  margin: 0;
+}
+
 /* The Home surface (P3.6 S1.4): a tool entry point, then the recent documents. Styled to read as
    a quiet landing page rather than a second library -- the full list stays in the sidebar. */
 .home-actions {

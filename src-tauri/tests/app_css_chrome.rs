@@ -838,3 +838,47 @@ fn the_banner_sits_above_the_page_and_shrinks_it() {
          takes height from the page. Declarations: {canvas:?}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The All tools catalogue is a flat grid under a search field (P3.6 S4.1, design §3)
+// ---------------------------------------------------------------------------------------------
+
+/// Design §3 asks for the catalogue as a **flat grid**, with the **search field above it**. jsdom
+/// cannot lay out, so the mounted test (`src/App.all-tools.test.tsx`) proves the *structure* it can
+/// see -- one list, every card a direct child, no heading between them, the field before the grid
+/// in document order -- and this guard proves the *mechanism* the structure depends on: the grid is
+/// `display: grid` and the list markers are gone (a `list-style` disc on a grid item reads as a
+/// nested list), while the search field is a block above it rather than an item inside the grid.
+///
+/// A flat grid that fell back to `display: block` with `list-style: disc` would look like the panel
+/// stack this shell replaces; that is the defect this catches.
+///
+/// Mutation pair (each in `App.css`, the file this reads): `.all-tools-grid` `display: grid` ->
+/// `block` (CAUGHT -- it stops being a grid), and `.all-tools-search` `display: block` -> `inline`
+/// (CAUGHT -- the field no longer sits on its own line above the grid).
+#[test]
+fn the_catalogue_is_a_flat_grid_under_a_search_field() {
+    let css = app_css();
+
+    let grid = declarations_of_rule(&css, ".all-tools-grid");
+    assert_eq!(
+        declaration(&grid, "display"),
+        Some("grid"),
+        "the catalogue must be a grid; a block list of cards is the stacked column the shell \
+         replaces. Declarations: {grid:?}"
+    );
+    assert_eq!(
+        declaration(&grid, "list-style"),
+        Some("none"),
+        "the grid must drop its list markers; a disc per card reads as a nested list, not a flat \
+         grid. Declarations: {grid:?}"
+    );
+
+    let search = declarations_of_rule(&css, ".all-tools-search");
+    assert_eq!(
+        declaration(&search, "display"),
+        Some("block"),
+        "the search field must be a block above the grid, so it filters what is below it rather \
+         than flowing beside the first card. Declarations: {search:?}"
+    );
+}

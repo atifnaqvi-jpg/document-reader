@@ -1559,9 +1559,26 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S4 — the catalogue and reachability
 
-- [ ] **S4.1** An **All tools catalogue**, flat grid, **no gating badges** (design §3 — nothing
+- [x] **S4.1** An **All tools catalogue**, flat grid, **no gating badges** (design §3 — nothing
       is withheld in DocuPro). Search field above it.
       Acceptance: every shipped feature of design §9.1 appears in the catalogue.
+      **Landed 2026-12-13.** `src/components/toolCatalogue.ts` is the data — one `CatalogueEntry`
+      per §9.1 feature (`{id,label,hint,surface,needsDocument}`), so a missing feature is a missing
+      **id** rather than a shrunken grid, and the `surface` field is the hook S4.2 will use to say
+      *which* surface a card must produce. `AllToolsSurface.tsx` renders it as one flat `<ul>` (no
+      group headings — that is the panel stack this shell replaces), with the search field above it
+      (`filterCatalogue`, a view not a removal: an empty result says so, clearing restores all),
+      and no lock/premium badge. Cards are destinations: choosing one closes the browser and
+      reveals the document (`App.tsx`'s `chooseCatalogueTool`), and a document-scoped card is
+      disabled with a stated reason when nothing is open while the library-wide Search card stays
+      enabled. Tests: `src/App.all-tools.test.tsx` (6 cases on the mounted app) and
+      `the_catalogue_is_a_flat_grid_under_a_search_field` in `app_css_chrome.rs` (the grid/search
+      mechanism jsdom cannot lay out). **Mutations, all in the file each reads:** drop a catalogue
+      entry (vitest CAUGHT), make `filterCatalogue` return all (`_query` ignored — CAUGHT), a
+      `<h2>` inside the grid (CAUGHT), the search field moved below the grid (CAUGHT), `onChoose`
+      a no-op (CAUGHT), a "🔒 Premium" badge (CAUGHT); `display: grid`→`block` and
+      `display: block`→`inline` in `App.css` (CAUGHT). One Rust test added, so the six carriers
+      moved 1222/1349/1328 → **1223/1350/1329**, measured.
 
 - [ ] **S4.2** **The reachability guard (design §10.7, and the P3.4 defect class).** A test that
       mounts the real application and asserts **every catalogue entry can be clicked and produces

@@ -2748,3 +2748,62 @@ the library or not -- and then both pins consulted.
   - Next startable: **S4.1** (an All tools catalogue, flat grid, no gating badges, search field
     above it — every shipped feature of design §9.1 must appear). S4.2 is the reachability guard,
     which the whole section exists to install.
+
+## Iteration 40 — P3.6 S4.1 (the All tools catalogue) — green
+- Task: Fill the `All tools` panel with the **catalogue** — a flat grid, a search field above it,
+  and **no gating badges** (design §3), listing every shipped feature that had no home (design
+  §9.1). The panel before this rendered an honest empty `AllToolsSurface`.
+- Test: `src/App.all-tools.test.tsx` (6 cases) + `the_catalogue_is_a_flat_grid_under_a_search_field`
+  in `src-tauri/tests/app_css_chrome.rs`. Red before: yes — the module `src/components/toolCatalogue`
+  did not exist (import failed), then after it was written the CSS guard had no `.all-tools-grid`
+  rule. All six vitest cases and the Rust guard were red/green-verified against their mutants.
+- Files: `src/components/toolCatalogue.ts` (new — the data + `filterCatalogue`),
+  `src/components/AllToolsSurface.tsx` (empty placeholder → the grid + search),
+  `src/components/AllToolsPanel.tsx` (passes `hasDocument`/`onChoose` through, keeps its own close),
+  `src/App.tsx` (`chooseCatalogueTool`: a card reveals the selected document and closes the browser),
+  `src/App.css` (`.all-tools-search` block above `.all-tools-grid` grid + card rules),
+  `src/App.all-tools.test.tsx` (new), `src-tauri/tests/app_css_chrome.rs` (the CSS guard), and the
+  six count carriers.
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0 ignored**
+  (both measured on this host, PDFium fetched, `OCR_EXE=tesseract` via `gate.sh`), clippy clean
+  (`-D warnings`), `cargo fmt --check` clean, tsc clean, vitest **384 passed** (37 files; +6 from the
+  new test, 378 → 384). One Rust test added (both shapes), so the Rust pins moved **1222→1223**,
+  **1349→1350**, Windows derived **1328→1329**; measured, not incremented: `1223 + 127 = 1350`, and
+  `1350 - 3 - 20 + 3 - 1 = 1329`.
+- Commit: `feat(p3.6): the All tools catalogue (S4.1)`.
+- Learned:
+  - **The catalogue is data, not JSX, so a missing feature is a named id.** `CATALOGUE` carries
+    `{id,label,hint,surface,needsDocument}`; the test writes out the twelve §9.1 ids and asserts
+    `CATALOGUE.map(id).sort()` equals them, so dropping an entry fails by *name* rather than by a
+    rendered-count that a relabel could preserve. The `surface` field is deliberately unused by S4.1 —
+    it exists so S4.2's reachability guard can say which kind of surface a card must produce, instead
+    of accepting "something opened".
+  - **Search is scoped, and the field must precede the grid in DOM order, not pixels.** jsdom does not
+    lay out, so "above the grid" is proven as `search.compareDocumentPosition(grid) &
+    DOCUMENT_POSITION_FOLLOWING`, and the *mechanism* (`.all-tools-search { display: block }`, grid
+    `display: grid` + `list-style: none`) is the Rust guard. Two mutations confirmed both halves:
+    moving the `<label>` below the `<ul>` fails the vitest case; `display: block` → `inline` on the
+    search rule fails the Rust guard.
+  - **"Flat grid" is checked structurally, not by a class name.** The vitest case asserts every
+    `<li>`'s parent is the one `<ul>` and the grid contains no `role="heading"` — so grouping cards
+    under a heading (which recreates the panel stack) dies. Mutating a `<h2>` *inside* the `<ul>`
+    failed it (a `<h2>` *before* the `<ul>` produced invalid nesting and a parse error, which is why
+    the mutant that matters is inside the list).
+  - **A card is a destination, not a settings form.** Choosing one closes the catalogue panel and
+    selects the document (every document-scoped tool lives in the document view). The test proves it
+    is not a no-op by clicking Compress and asserting the panel is gone while the document is still
+    shown; `onChoose={() => {}}` fails it. A card with `needsDocument` is disabled with a stated
+    `title` when nothing is open, and the library-wide card (Search) stays enabled — both asserted.
+  - **No gating is asserted by scanning the grid's text for `locked|premium|upgrade|subscribe|trial`
+    and every card enabled**; appending "🔒 Premium" failed it. This is the design's central copy
+    rule (nothing is withheld in DocuPro), so it is a test rather than a note.
+  - **Filter is a view, not a removal.** An empty result says "No tools match your search." rather
+    than an empty grid, and clearing restores all entries — a real `filterCatalogue` returns all
+    entries (`_query` ignored) failed the filter case, whereas the earlier "special-case empty" edit
+    was equivalent and correctly *not* counted as a mutation.
+  - Next startable: **S4.2** — the reachability guard. It must mount the app, click **every**
+    catalogue card, and assert each produces its `surface` (a source-text assertion does not satisfy
+    it: 1.5.0's `command_callers.rs` proved an invoke name exists while `CompressDialog` was imported
+    by nothing). The `surface` field on each entry is the hook: `rail` → the rail's mode group,
+    `panel` → `RedactPanel`/`FillSignPanel`/`OrganizePanel`, `dialog` → `CompressDialog`/
+    `ProtectDialog`/`SignDialog`, `viewer` → the `ViewerPane` (forms/search/zoom live there).

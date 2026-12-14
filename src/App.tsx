@@ -196,6 +196,16 @@ function Workspace() {
   }, []);
 
   /**
+   * Choosing a catalogue card (P3.6 S4.1) is a *place to go*, not a settings form: it reveals the
+   * document the tool acts on and closes the browser behind it. Every document-scoped tool lives in
+   * the document view, so landing there is what makes the card a destination rather than a label.
+   */
+  const chooseCatalogueTool = useCallback(() => {
+    setToolsPanelOpen(false);
+    if (selected) setActive({ kind: "document", id: selected.id });
+  }, [selected]);
+
+  /**
    * Imports a path, prompting for a password when the document needs one.
    *
    * The retry lives here rather than in a loop over `openDocument` because the prompt is a distinct
@@ -401,7 +411,11 @@ function Workspace() {
             and closing it leaves the tab alone (Q2a). Rendered only when a tool panel is wanted;
             whether it survives is `toolsPanelOpen`, which tab closure never writes. */}
         {toolsPanelOpen ? (
-          <AllToolsPanel onClose={() => setToolsPanelOpen(false)} />
+          <AllToolsPanel
+            onClose={() => setToolsPanelOpen(false)}
+            hasDocument={selected !== null}
+            onChoose={() => chooseCatalogueTool()}
+          />
         ) : null}
         <section className="content">
           {active.kind === "document" ? (
