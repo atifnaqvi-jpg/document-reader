@@ -2893,3 +2893,51 @@ the library or not -- and then both pins consulted.
   - **What S5.1 needs from the user:** a ruling on (a) schedule selectable-text + pixel→PDF
     mapping as its own phase; (b) redefine S5.1 against a surface that exists; or (c) accept the
     refusal under C-8. Until then it stays `[!]`.
+
+## Iteration 43 — P3.6 S6.1 — blocked
+
+- Task: P3.6 S6.1 — a compose box at the top of the Comments pane for a **document-level**
+  comment that "carries no page anchor", alongside the page-anchored popup, both in one list.
+- Test: **none written.** The acceptance ("the pane-composed one carries no page anchor") requires
+  a `page`-less annotation, and no such row is representable or savable today. Writing a test
+  would first require inventing the page-less state it claims to detect — a rehearsal the loop
+  forbids, and the "fixture that cannot distinguish correct from broken" failure class. This is
+  the same shape as S5.1: a task whose premise contradicts the frozen model, to stop on, not
+  reinterpret.
+- Files: `scripts/ralph/IMPLEMENTATION_PLAN.md` (S6.1 marked `[!]` with evidence and options),
+  `scripts/ralph/LOOP_LOG.md` (this entry). **No product code changed.**
+- Gate: measured green at HEAD *before* the edit — `cargo test` **1223 passed / 127 ignored**, AND
+  `-- --include-ignored` **1350 passed / 0 ignored** (both counts asserted by `gate.sh`'s exact
+  `-ne` pins 1223/127/1350/0), clippy clean (`-D warnings`), fmt clean, tsc clean, vitest
+  **397 passed** (38 files). No guard reads the plan or the log: `git grep
+  'IMPLEMENTATION_PLAN|LOOP_LOG'` in `src-tauri` and `src` returns nothing, and neither file is in
+  `GOVERNED_DOCS` (`tests/docs_citations.rs`). So a docs-only edit cannot move the suite; the green
+  stands.
+- Commit: `docs(p3.6): block S6.1 — a document-level comment needs a page-less annotation model`
+- Learned:
+  - **The gap is the persistence model, not the UI.** Iteration 42 flagged it; this iteration
+    verified every carrier. `Annotation.page` is a required `u32` (`model/mod.rs:275`);
+    `Annotation.page INTEGER NOT NULL` (`db/schema.rs:48`); `schema::apply` only does `ADD COLUMN`
+    migrations, so relaxing `NOT NULL` needs a **full table rebuild**, not an additive migration.
+  - **A page-less row would be silently dropped on save.** `apply_annotations` resolves a *page*
+    dictionary and `continue`s (no error) when the page is absent (`editor/annotate.rs:122-127`).
+    There is no document-level `/Annots` target: ISO 32000-1 §12.5 anchors an annotation to a page,
+    and `attach_annotation` takes a `page_id` (`lopdf_write.rs:394`). So a "document-level comment"
+    in a plain PDF has no spec-legal home as an annotation object. This is the decisive fact.
+  - **Five more carriers assume a page:** XFDF import treats a missing page as *malformed*
+    (`xfdf.rs:849`), export writes `annotation.page` (`xfdf.rs:241`), FTS stores it
+    (`db/annotations.rs:359`), flatten groups by it (`export.rs:43`), and `SearchHit.page` is a
+    required `u32` (`model/mod.rs:90`). All must move with an `Option<u32>` change.
+  - **The pane is the *only* thing missing, per the inventory.** `docs/P3.6a-FEATURE-INVENTORY.csv`
+    says "CommentPane (list only, no pane compose)" — the feature is wanted; *how to model a
+    page-less comment* is what is undecided. So this is a ruling, not a missing capability.
+  - **Two viable rulings, one honest refusal.** (a) schedule the model migration (literal
+    page-less, largest); (b) redefine S6.1 within the current model — a pane compose box that
+    writes a real `note` on the current page, shown without a page-jump control (smallest, no
+    migration, matches Acrobat's own document-vs-page comment split only partly); or (c) accept
+    the refusal under C-8. Recommended: **(b)** — it delivers the user-visible "compose from the
+    pane" half without reversing D-A2/P2-D4 or inventing a persistence model.
+  - **Next startable: none unblocked.** S5.1 and S5.2 are `[!]`; S6.1 is now `[!]`. The remaining
+    `[~]` rows are P2.7.6 awaiting an installer hand-test, which is not loop work. The loop is
+    **BLOCKED pending a user ruling** on S6.1 (and S5.1). Do not pick up an S-row by reinterpreting
+    it.

@@ -1638,11 +1638,53 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S6 — comments: two entry points, one list
 
-- [ ] **S6.1** A compose box at the top of the Comments pane for a **document-level** comment,
+- [!] **S6.1** A compose box at the top of the Comments pane for a **document-level** comment,
       alongside the existing page-anchored popup. Both land in the same list.
       Acceptance: a pane-composed comment and a page-anchored comment both appear in the list,
       and the pane-composed one carries no page anchor.
       **Mutation:** drop the anchorless case → the test dies.
+
+      **BLOCKED (2026-12-14, iteration 43) — the acceptance requires a page-less annotation, and
+      the annotation model is page-required by frozen decision; making it optional is an un-ruled
+      migration, not an iteration's call.** Iteration 42 handed this off with *"confirm the
+      `Option<u32>` change is ruled before implementing — do not assume it is free."* It is not
+      ruled. Every carrier checked:
+      - **Model:** `Annotation.page` is a required `u32` (`src-tauri/src/model/mod.rs:275`).
+      - **Schema:** `Annotation.page INTEGER NOT NULL` (`src-tauri/src/db/schema.rs:48`), and
+        `apply` runs `ADD COLUMN`-only migrations (`schema.rs:117-121`) — it cannot relax `NOT NULL`;
+        a nullable column needs a full table rebuild.
+      - **Writer:** `apply_annotations` addresses a *page* dictionary and silently `continue`s on a
+        row whose page is absent (`src-tauri/src/editor/annotate.rs:122-127`). There is no
+        document-level `/Annots` target — ISO 32000-1 §12.5 ties an annotation to a location on a
+        page, and `attach_annotation` takes a `page_id` (`editor/lopdf_write.rs:394`). So a page-less
+        comment either never reaches the file (silent loss on save — the "text the user wrote that
+        vanishes" failure D3/D-A2 exist to prevent) or is forced onto a page (contradicting "no
+        page anchor").
+      - **Interchange / search / flatten:** XFDF import counts a missing page as *malformed*
+        (`editor/xfdf.rs:849`) and export writes `annotation.page` directly (`xfdf.rs:241`); the
+        FTS row stores `annotation.page` (`db/annotations.rs:359`); flatten groups by page
+        (`editor/export.rs:43`); `SearchHit.page` is a required `u32` (`model/mod.rs:90`).
+      - **Contract:** P2-D4 freezes the row as "doc + page …" (`docs/P2-DESIGN.md:39`); D-A2 says
+        "The DB stays the source of truth; the file stays a projection … **No per-type persistence
+        model**" (`docs/P3.1-annotations-DESIGN.md`). A page-less row is a new persistence model.
+      - **No ruling exists:** the P3.6a design says nothing about comments (grep), `DECISIONS.md`
+        has no amendment for page-less annotations, and §F/§F.2 are the P2.7 programme. The feature
+        is *wanted* (`docs/P3.6a-FEATURE-INVENTORY.csv`: "CommentPane (list only, no pane compose)")
+        but *how to model* a page-less comment is undecided.
+
+      This needs a **user ruling**, not this iteration's guess (loop rule: *a task that contradicts
+      the contract is one to stop on, not to reinterpret*). Options:
+      (a) **Schedule the model change** as its own migration — `page: Option<u32>` across model,
+      schema (table rebuild), writer (a spec-legal home for a page-less annotation, which a plain
+      PDF annotation lacks), XFDF, search, flatten, and undo. The largest, and the only one that
+      yields a literal "no page anchor".
+      (b) **Redefine S6.1 within the current model** (smallest): the pane compose box creates a
+      real `note` on the current page — so it saves and round-trips — presented without a
+      page-jump control and without a click-on-page origin. A design change to the acceptance
+      (no longer literally "page-less"), needing sign-off but no migration.
+      (c) **Accept the refusal under C-8** and drop the pane compose box from the shell.
+      **Do not** fabricate a page-less row the save path drops, nor a test that manufactures the
+      anchorless state the code cannot represent.
 
 ---
 
