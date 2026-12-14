@@ -467,7 +467,15 @@ function Workspace() {
                         configures it (design §1). The rail is inside the provider because it reads
                         and writes the active tool the overlay draws with. */}
                     <div className="viewer-with-rail">
-                      <ToolRail onChoose={() => setPanelTool(null)} />
+                      <ToolRail
+                        onChoose={() => setPanelTool(null)}
+                        organizeActive={panelTool === "organize"}
+                        onOrganize={() =>
+                          setPanelTool((current) =>
+                            current === "organize" ? null : "organize",
+                          )
+                        }
+                      />
                       <ViewerPane
                         ref={viewerRef}
                         entry={selected}

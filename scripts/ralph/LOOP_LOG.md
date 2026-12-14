@@ -3542,3 +3542,53 @@ the library or not -- and then both pins consulted.
     and the crop caveat, so it lost no coverage, it moved with the behaviour.
   - **No count moved.** Frontend-only; both cargo pins are exact and unchanged, and vitest has no
     pin. `gate.sh`'s self-check (it refuses to run if it is dirty) passed because it was not touched.
+
+## Iteration 55 — P3.7.2 (rail's Organize icon) — green
+- Task: Close P3.7.2's one open piece — the rail's **Organize icon** — so organize is reachable
+  from the rail as well as its catalogue card, and both summon the same single panel.
+- Test: two cases added to `src/App.tool-panel.test.tsx` — **red before: yes**. Both failed on the
+  pre-change tree: "opens organize from the rail, and Select closes it" threw `Unable to find an
+  accessible element with the role "button" and name "Organize"` (no icon existed), and "summoning
+  organize yields the page mode to it" failed at `getByText("Organize pages")` after the card click
+  *and* would have failed the Comment-pressed assertion — the card path left the annotation mode in
+  force while the panel configured Organize (a real exclusion gap, not just the missing icon).
+- Files: `src/components/ToolRail.tsx` (`organizeActive` + `onOrganize` props; the Organize icon),
+  `src/App.tsx` (pass `organizeActive`/`onOrganize`, toggling `panelTool`), `src/components/EditorPane.tsx`
+  (yield effect — `setActiveTool(null)` + `setRedactMode(false)` when any panel tool is summoned;
+  `PanelToolId` re-exported from the catalogue module), `src/components/toolCatalogue.ts`
+  (`PanelToolId` defined beside `CATALOGUE`), `src/App.tool-panel.test.tsx` (two cases),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (P3.7.2 `[x]` + landed note), `scripts/ralph/LOOP_LOG.md`.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact `-ne` pins asserted by the gate),
+  fmt clean, clippy clean (`-D warnings`), tsc clean, vitest **409 passed** (39 files; was 407, +2).
+  Both cargo shapes, both counts. Frontend-only; no Rust test changed, so no count carrier moved.
+- Commit: `feat(p3.7): the rail's Organize icon summons organize's panel, and a panel yields the page`
+- Mutation-verified, each mutation in the file the tests read, each a red→restored-green pair:
+  1. Rail icon `onClick` → no-op (a button that does nothing). `git diff --stat` named
+     `ToolRail.tsx`; the rail case failed (`Unable to find ... name "Organize"` after the press
+     produced nothing); restored byte-identical, 5/5 green.
+  2. Yield effect dropped `setActiveTool(null)` (kept only `setRedactMode(false)`). `git diff`
+     named `EditorPane.tsx`; the card-yield case failed on the Comment-pressed assertion; restored,
+     green.
+  3. Re-mounted `OrganizePanel` unconditionally in the document column. `git diff` named
+     `EditorPane.tsx`; **all five** cases in the file failed on the screen-wide
+     `organizeAnywhere()` absence precondition; restored, green.
+- Learned:
+  - **The row's exclusion was an actual defect the stricter test caught.** P3.7.1 bound `panelTool`
+    to the panel but nothing stopped an annotation tool staying active while the panel configured
+    Organize — two tools claiming to be in force at once, exactly what the rail's own mode
+    exclusivity forbids. Summoning a panel now yields the page in an `EditorPane` effect keyed on
+    `panelTool`, so it holds from **both** summoning surfaces (card and icon) without the App having
+    to reach into the provider. Tested from the card path deliberately, to prove it is not the rail
+    that does the yielding.
+  - **Organize is not a rail *mode*, so it cannot be data in `RAIL_MODES`.** A mode owns the page
+    via an overlay and is read back from `activeTool`; organize neither draws nor is provider state.
+    It is a tool the *shell* selects, so the icon takes `organizeActive`/`onOrganize` props fed from
+    `App`'s `panelTool`. Forcing it into `RAIL_MODES` would have made `selectionForTool` return a
+    variant it cannot style and put a page-owning overlay in force for a non-drawing tool.
+  - **`PanelToolId` belongs beside `CATALOGUE`, not in the pane.** The rail, the shell and the pane
+    all need the type; keeping it in `EditorPane` would make `ToolRail`/`App` import a component
+    just for a union, and inviting a cycle once P3.7.3/P3.7.4 add arms. It now lives in
+    `toolCatalogue.ts` and is re-exported from `EditorPane` for existing importers.
+  - **No count pin moved.** Vitest is unpinned; both cargo shapes are exact and unchanged, and
+    `gate.sh`'s self-check passed because gate.sh was not touched.

@@ -199,3 +199,96 @@ describe("P3.7.1: the panel host shows the active tool's settings and nothing el
     );
   });
 });
+
+/**
+ * P3.7.2: organize is reachable from **both** surfaces that name a tool — its catalogue card and
+ * the rail's Organize icon — and both open the same single panel.
+ *
+ * The card path landed with P3.7.1. The row's open work is the rail icon: before this, organize
+ * could be reached only by opening the catalogue, so a user working on a document had no way to
+ * get to it from where they were. The acceptance is a statement about the mounted shell, so this
+ * drives `Root` and presses the control a user presses.
+ *
+ * The mutations this is written against:
+ * 1. Re-mount `OrganizePanel` unconditionally in the column → the "no tool chosen shows no
+ *    settings" precondition dies, exactly as in P3.7.1 (the absence must be screen-wide).
+ * 2. Give the rail icon no `onChooseTool` (a button that does nothing) → the first case dies when
+ *    the panel never appears.
+ * 3. Let organise open **without** yielding the page mode → the second case dies: the Comment
+ *    group stays pressed while the panel configures Organize, so two tools claim to be in force.
+ */
+describe("P3.7.2: the rail's Organize icon summons the same panel as its card", () => {
+  it("opens organize from the rail, and Select closes it", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    // Precondition, asserted: no tool is chosen, and no tool renders itself anywhere on screen.
+    expect(organizeAnywhere()).toBeNull();
+    expect(within(settings()).getByText("Select")).toBeInTheDocument();
+
+    const organizeIcon = screen.getByRole("button", { name: "Organize" });
+    expect(organizeIcon).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(organizeIcon);
+
+    await waitFor(() => expect(organizeAnywhere()).toBeInTheDocument());
+    // One panel, not a second copy: the rail opens the tool's one home.
+    expect(screen.getAllByRole("region", { name: "Organize pages" })).toHaveLength(1);
+    expect(within(settings()).getByText("Organize pages")).toBeInTheDocument();
+    // The same four groups the card opens -- the icon is a launcher for this panel, not a stub.
+    for (const legend of [
+      "Insert pages from another document",
+      "Combine documents",
+      "Crop the selected pages",
+      "Page numbering",
+    ]) {
+      expect(within(settings()).getByText(legend), legend).toBeInTheDocument();
+    }
+    // The page stays mounted beside it: a tool owns its panel, it does not displace the document.
+    expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
+    // And the rail says which tool is in force, the same as a chosen annotation mode does.
+    expect(screen.getByRole("button", { name: "Organize" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Select returns to the document and closes the tool's settings.
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(organizeAnywhere()).toBeNull();
+    expect(within(settings()).getByText("Select")).toBeInTheDocument();
+  });
+
+  it("summoning organize yields the page mode to it, so only one tool is in force", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    // An annotation tool owns the page first, so this is a real transition rather than a claim
+    // about a state that was never occupied.
+    chooseVariant("Comment", "Highlight");
+    expect(within(settings()).getByLabelText("Colour")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comment" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Reach organize the **other** way this time -- its catalogue card -- so the yield is proved
+    // for both summoning surfaces, not just the one the first case pressed.
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(within(grid()).getByRole("button", { name: "Organize pages" }));
+    await waitFor(() => expect(organizeAnywhere()).toBeInTheDocument());
+
+    // The panel configures Organize and shows none of the annotation style controls.
+    expect(within(settings()).getByText("Organize pages")).toBeInTheDocument();
+    expect(within(settings()).queryByLabelText("Colour")).toBeNull();
+    // The page mode yielded: no rail icon claims the page while the panel configures Organize.
+    expect(screen.getByRole("button", { name: "Comment" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Organize" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+});

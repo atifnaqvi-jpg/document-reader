@@ -1817,17 +1817,27 @@ summoned.
   "no tool renders itself outside the host". No Rust test changed, so both Rust pins and the six
   count carriers are unchanged; `App.test.tsx` is a vitest file with no count pin.
 
-- **[ ] P3.7.2** **`OrganizePanel` moves in** — its four fieldsets (insert pages, combine, crop,
+- **[x] P3.7.2** **`OrganizePanel` moves in** — its four fieldsets (insert pages, combine, crop,
   page numbering) become the `organize` tool's panel, opened by the rail's Organize icon and by
   its catalogue card. Acceptance: neither surface is on screen with the document open and no tool
   chosen. Mutation: re-mount it unconditionally → the absence assertion dies.
-  **Partial — P3.7.1 did the move.** P3.7.1's acceptance could only be proved *with* organize's
-  settings, so `OrganizePanel` already renders in the host and its old always-on column mount is
-  gone (verified absent screen-wide with no tool chosen; see P3.7.1's landed note and
-  `src/App.tool-panel.test.tsx`). What remains for this row: the **rail's Organize icon** does not
-  yet exist, so organize is reachable by its catalogue card but not by a rail icon. This row is
-  **not** done on the move alone — the rail icon is the open work. A row that only re-asserted the
-  absence would be a green gate over an untouched acceptance, so it stays `[ ]`.
+  **Landed 2026-12-14 (iteration 55).** P3.7.1 did the move; this row closed the open work, the
+  **rail's Organize icon**. `ToolRail` gained an optional `organizeActive` + `onOrganize`; the icon
+  summons the same panel its catalogue card does, and its `aria-pressed` reports the shell's
+  `panelTool`, since organize is not a pointer mode the rail could read from its own state. `App`
+  toggles `panelTool` on a press. The exclusion the row implies is enforced: summoning any panel
+  tool (`panelTool !== null`) now yields the page — `setActiveTool(null)` and `setRedactMode(false)`
+  in an `EditorPane` effect — so an annotation tool cannot stay in force while the panel configures
+  a different tool. `PanelToolId` moved to `toolCatalogue.ts` so the shell and the pane share the
+  type without a component import cycle. Tests: two cases added to `src/App.tool-panel.test.tsx` —
+  the rail icon opens organize (one panel, four legends, document mounted, icon pressed) and Select
+  closes it; and summoning organise from its **card** yields a live Comment mode, so the exclusion
+  holds for both summoning surfaces. **Mutations, three, each a red→restored-green pair:** (1) rail
+  icon `onClick` a no-op → the rail case dies; (2) the yield effect drops `setActiveTool(null)` →
+  the card-yield case dies (Comment stays pressed); (3) re-mount `OrganizePanel` unconditionally in
+  the column → all five cases die on the screen-wide absence precondition. No Rust test changed, so
+  both Rust pins and the six count carriers are unchanged; these are vitest tests, which have no
+  count pin.
 
 - **[ ] P3.7.3** **Pages and export moves in** — rotate, delete, extract, split, flatten,
   watermark, compress, decrypt. These are `organize` (or its own `pages` variant) by the same

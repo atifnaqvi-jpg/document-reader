@@ -100,6 +100,8 @@ export const RAIL_MODES: RailMode[] = [
 
 export function ToolRail({
   onChoose,
+  organizeActive = false,
+  onOrganize,
 }: {
   /**
    * Called whenever the user chooses a mode, a variant, Select or Redact (P3.7.1).
@@ -109,6 +111,16 @@ export function ToolRail({
    * rail press would leave Organize's settings in the panel while the page drew annotations.
    */
   onChoose?: () => void;
+  /**
+   * Whether the `organize` tool owns the panel (P3.7.2).
+   *
+   * Organize is not a pointer mode -- it has no overlay and does not draw -- so the rail cannot
+   * read it from its own state. The shell owns which panel is open and reports it here, so the
+   * icon's pressed state names the same choice the card does.
+   */
+  organizeActive?: boolean;
+  /** Asks the shell to summon the `organize` tool's panel (P3.7.2). */
+  onOrganize?: () => void;
 } = {}) {
   const { activeTool, setActiveTool, redactMode, setRedactMode, toolPinned, setToolPinned } =
     useEditor();
@@ -208,6 +220,22 @@ export function ToolRail({
           </div>
         );
       })}
+
+      {/* P3.7.2: organize is a tool, not a pointer mode -- it configures pages rather than drawing
+          on them -- so it gets its own icon rather than joining `RAIL_MODES`. Before this the only
+          way to reach it was the catalogue, which meant a user editing a document had to leave it
+          to find the tool. Pressing it summons the same panel its catalogue card does, and the
+          pressed state names the same choice. */}
+      <button
+        type="button"
+        className="tool-rail-icon"
+        aria-label="Organize"
+        aria-pressed={organizeActive}
+        title="Organize pages"
+        onClick={() => onOrganize?.()}
+      >
+        ▦
+      </button>
 
       <button
         type="button"

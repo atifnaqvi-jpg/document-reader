@@ -18,6 +18,7 @@ import { CompressAction } from "./CompressDialog";
 import { OrganizePanel } from "./OrganizePanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { selectionForTool } from "./ToolRail";
+import type { PanelToolId } from "./toolCatalogue";
 
 /**
  * Editing tools (docs/P2-DESIGN.md D9/D10).
@@ -117,13 +118,12 @@ export function colourOptions(current: string): { value: string; label: string }
 
 
 /**
- * The tools that own a settings panel in the left panel (P3.7).
+ * The tool whose settings the left panel host renders, or `null` for none (P3.7.1).
  *
- * Deliberately a small closed list, not a registry: a tool's settings appear here only by an
- * explicit arm in `EditorPane`'s host, so a tool cannot render itself outside the one mount
- * point. `organize` is the first; the remaining groups join in P3.7.3/P3.7.4.
+ * Defined in `toolCatalogue` because it names the same tools the catalogue does; the shell and
+ * the pane share the type without importing each other's components.
  */
-export type PanelToolId = "organize";
+export type { PanelToolId } from "./toolCatalogue";
 
 export function EditorPane({
   entry,
@@ -138,7 +138,9 @@ export function EditorPane({
 }) {
   const {
     activeTool,
+    setActiveTool,
     redactMode,
+    setRedactMode,
     style,
     setStyle,
     canUndo,
@@ -157,6 +159,17 @@ export function EditorPane({
   const selected = annotations.find((row) => row.id === selectedId) ?? null;
   // The rail owns the choice; the panel only names and configures it (P3.6 S2.3).
   const selection = selectionForTool(activeTool);
+
+  // A panel tool and a pointer mode are exclusive, the same rule the rail applies between its own
+  // modes (P3.7.2). Summoning Organize yields the page: otherwise an annotation tool would still
+  // claim the page while the panel configured a different tool, and a drag would draw with a tool
+  // the panel says is not in force. The reverse direction is handled on the rail, which is where
+  // the choice is made; this only reacts to a panel being summoned from anywhere (card or icon).
+  useEffect(() => {
+    if (panelTool === null) return;
+    setActiveTool(null);
+    setRedactMode(false);
+  }, [panelTool, setActiveTool, setRedactMode]);
 
   const [saveError, setSaveError] = useState<AppError | null>(null);
   const [saving, setSaving] = useState(false);
