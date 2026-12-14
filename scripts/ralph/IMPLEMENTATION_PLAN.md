@@ -2085,8 +2085,26 @@ mine from S1.1/S4.1.
   lists `Find text` (`toolCatalogue.ts:130`, `surface: "viewer"`). Two entry points to one
   capability, in two different places, neither acknowledging the other — and the catalogue's
   version does not own a panel, so its card scrolls to a column that may be hidden by D-2.
-  **Ruling needed, and this is the only row here that needs one:** the user's stated preference is
-  that search belongs **inside All tools only** and the dedicated column should go. That is a
+  **RULED 2026-12-14 (user): option (b) — keep both, but the card must open the column.**
+  Search stays visible while reading, and the catalogue's `Find text` card stops pretending to be a
+  surface of its own. It becomes an honest launcher: choosing it opens the search column (and the
+  document view, since that is where the column lives), rather than declaring `surface: "viewer"`
+  and pointing at something it does not own. The `search-sidebar` column is **kept** — the cost of
+  option (a), losing a search box while reading, was refused.
+
+  **The acceptance has two halves and both are load-bearing:**
+  1. The card's declared `surface` is changed from `"viewer"` to whatever the guard can *mount and
+     assert*, so S4.2's reachability case for `search` names the column it actually opens. A card
+     whose declaration and destination disagree is the P3.4 defect, and the reachability guard is
+     the only thing that can catch it.
+  2. Choosing the card **opens the column**. Asserted on the mounted app: with the column closed,
+     choose the card, and the column is present. Mutation: make the card a no-op → the case dies.
+  **Do not** remove the column (that was (a), refused), and do not leave `surface: "viewer"` while
+  changing only the click handler — that would leave the declaration lying.
+
+  Original framing, kept as the reason (was: ruling needed): the user's stated preference was
+  that search belongs **inside All tools only** and the dedicated column should go; on the cost
+  being stated — losing a search box visible while reading — the user chose (b) instead. That is a
   layout decision with a real cost — the search column is visible while reading, which the
   catalogue is not — so it is recorded as a ruling request rather than assumed:
   (a) **search becomes a catalogue tool with its own panel** (the user's preference): the
