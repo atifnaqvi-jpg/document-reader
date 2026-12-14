@@ -1609,6 +1609,26 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       no-op `chooseCatalogueTool` now fails **all 12 named cases** where the old guard passed
       silently; restoring it returns 13/13 green.
 
+- [x] **S4.2c** **The dialog probes' trigger press must be load-bearing too.** S4.2b fixed the
+      *card* click, but the same vacuity remained one surface-type over: for the three `dialog`
+      cards (`protect`, `certificate`, `compress`) the case asserted only that the dialog is
+      present *after* pressing its trigger, never that it was **absent before**. The guard's own
+      docstring claimed *"a user does not see a dialog merely by being on the page"*, a property
+      nothing asserted. **Measured (iteration 48):** mutating `ProtectAction`/`SignAction`/
+      `CompressAction` to render their dialog **unconditionally** left the guard **13/13 green** —
+      the trigger was decorative for all three. (The *no-op trigger* mutant was already caught, so
+      the realistic wiring defect was covered; what survived is the "a dialog is always on screen"
+      state a careless mount introduces, which the copy explicitly promises does not happen.)
+      **Fixed:** each dialog probe gains a `query` (the same landmark, returning `null` not
+      throwing); the case asserts `probe.query()` is `null` before the trigger press and present
+      after. The coverage case now requires every triggered probe to carry a `query`, so the
+      optional-chaining `probe.query?.() ?? null` cannot pass vacuously for a new dialog probe.
+      **Mutation pair (always-render, in the three guarded components, restored green after each):**
+      old guard 13/13 green; new guard fails `'protect'`, `'certificate'`, `'compress'` by name on
+      `dialog must not be visible before its trigger is pressed`. Removing a `query` from one probe
+      fails the coverage case (`dialog probe "compress" has a trigger but no query`). Count
+      unchanged (body-only within an existing `it.each`), so the six carriers do not move.
+
 ### S5 — contextual entries
 
 - [>] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
@@ -1794,17 +1814,21 @@ programme with its own design gate.
   rule applies unchanged.
 - **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to
   install.
-- **The section is COMPLETE pending phase sign-off (iteration 47, 2026-12-14).** Sixteen
-  `S`-rows, all resolved: **fourteen `[x]`**, and S5.1/S5.2 delegated `[>` to **P3.8** by the
+- **The section is COMPLETE pending phase sign-off (iteration 48, 2026-12-14).** Seventeen
+  `S`-rows, all resolved: **fifteen `[x]`**, and S5.1/S5.2 delegated `[>` to **P3.8** by the
   2026-12-14 ruling (they need a selectable-text surface, which is a different phase with its own
   design gate). There are **zero `[!]`**. S6.1 landed under ruling option (b) — a pane compose box
   writing a real `note` on the current page, no migration — in iteration 45 (`6b51ea7`). S4.2b
   landed in iteration 47: S4.2's reachability guard was passing with its **card click removed**,
   because it opened the document before clicking and every surface was already mounted; the case
   now returns Home first and asserts the document view is gone, so the click is load-bearing (the
-  mutation pair is recorded in the S4.2b row). The earlier note here said "thirteen `[x]`" and,
-  before that, "twelve `[x]`, three `[!]`, halt until S6.1 gets a ruling"; both went stale the
-  moment the work they described changed, so they are corrected here rather than left to halt a
-  later iteration on a blocker that no longer exists. **No `S`-row is startable**; the loop's next
-  work is one of P3.8 (a different programme, out of this loop's scope), P2.7.6's installer
-  hand-test, or C-9/U-3 (ruled separate), none of which the P3.6 loop may pick up.
+  mutation pair is recorded in the S4.2b row). S4.2c landed in iteration 48: the same vacuity one
+  surface-type over — the three `dialog` probes never asserted the dialog was **absent** before
+  its trigger, so an always-rendered dialog passed 13/13; each probe now carries a `query` and the
+  case asserts absence before the press (pair in the S4.2c row). The earlier note here said
+  "sixteen" and, before that, "thirteen `[x]`" and "twelve `[x]`, three `[!]`, halt until S6.1 gets
+  a ruling"; each went stale the moment the work it described changed, so they are corrected here
+  rather than left to halt a later iteration on a blocker that no longer exists. **No `S`-row is
+  startable**; the loop's next work is one of P3.8 (a different programme, out of this loop's
+  scope), P2.7.6's installer hand-test, or C-9/U-3 (ruled separate), none of which the P3.6 loop
+  may pick up.

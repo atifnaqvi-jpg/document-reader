@@ -116,6 +116,13 @@ interface SurfaceProbe {
   kind: CatalogueEntry["surface"];
   trigger?: string;
   find: () => HTMLElement;
+  /**
+   * For a `dialog`: the same landmark as `find`, but returning `null` instead of throwing. The
+   * case uses it to assert the dialog is **not** on screen before its trigger is pressed, so the
+   * press is load-bearing. Without it an always-mounted dialog passes the final assertion while
+   * the press does nothing — the vacuity S4.2b removed from the card click, one surface-type over.
+   */
+  query?: () => HTMLElement | null;
 }
 
 /**
@@ -142,6 +149,7 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "dialog",
     trigger: "Protect…",
     find: () => screen.getByRole("group", { name: "Protect with password" }),
+    query: () => screen.queryByRole("group", { name: "Protect with password" }),
   },
   redact: {
     kind: "panel",
@@ -151,6 +159,7 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "dialog",
     trigger: "Sign…",
     find: () => screen.getByRole("dialog", { name: "Sign document" }),
+    query: () => screen.queryByRole("dialog", { name: "Sign document" }),
   },
   organize: {
     kind: "panel",
@@ -160,6 +169,7 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "dialog",
     trigger: "Compress…",
     find: () => screen.getByRole("region", { name: "Compress document" }),
+    query: () => screen.queryByRole("region", { name: "Compress document" }),
   },
   ocr: {
     kind: "panel",
@@ -190,6 +200,15 @@ describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app
       expect(SURFACES[entry.id].kind, `surface kind drifted for "${entry.id}"`).toBe(
         entry.surface,
       );
+    }
+
+    // A dialog probe must carry a `query`, or its absence-before-press assertion collapses to
+    // `null` and passes vacuously (the optional-chaining hole). Requiring it here means a new
+    // dialog probe that forgets it fails this case rather than quietly not checking anything.
+    for (const [id, probe] of Object.entries(SURFACES)) {
+      if (probe.trigger) {
+        expect(probe.query, `dialog probe "${id}" has a trigger but no query`).toBeDefined();
+      }
     }
   });
 
@@ -224,6 +243,16 @@ describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app
 
     // A dialog is not on screen until its trigger is pressed; a panel/rail/viewer surface already is.
     if (probe.trigger) {
+      // Precondition, asserted rather than assumed: the dialog must be **absent** before the
+      // press. Without this, an always-mounted dialog would satisfy the final `find()` while the
+      // trigger press did nothing -- the decorative-click vacuity S4.2b removed from the card,
+      // repeated one surface-type over. `query` returns null instead of throwing, so the absence
+      // is a real assertion rather than a swallowed error.
+      expect(
+        probe.query?.() ?? null,
+        `"${entry.id}" dialog must not be visible before its trigger is pressed`,
+      ).toBeNull();
+
       fireEvent.click(screen.getByRole("button", { name: probe.trigger }));
     }
 

@@ -3129,3 +3129,63 @@ the library or not -- and then both pins consulted.
   - **No count moved.** The change is body-only within an existing `it.each` case, so vitest stays
     404 and the six carriers are untouched. A strengthened test with the same number of cases is
     not a count change; do not touch the pins.
+
+## Iteration 48 — P3.6 S4.2c (the dialog probes' trigger press was decorative) — green
+- Task: The three `dialog` cards (`protect`, `certificate`, `compress`) in S4.2's reachability
+  guard asserted their dialog only **after** pressing its trigger, never that it was **absent**
+  before. Make the trigger press load-bearing, exactly as S4.2b did for the card click.
+- Test: `src/App.reachability.test.tsx` — the `it.each(CATALOGUE)` "is reachable by clicking its
+  card" case, `if (probe.trigger)` arm, plus the coverage case. **Red before: no — and that is the
+  finding.** Measured first: mutating `ProtectAction`/`SignAction`/`CompressAction` to render their
+  dialog **unconditionally** left the guard **13/13 green**. The trigger was decorative for all
+  three dialogs. (For contrast the *no-op trigger* mutant — `onClick={() => {}}` — WAS already
+  caught, 3 named cases failed, so the realistic wiring defect was covered; what survived is the
+  always-mounted-dialog state the guard's own docstring promises cannot happen: *"a user does not
+  see a dialog merely by being on the page"*.)
+- Files: `src/App.reachability.test.tsx` (each dialog probe gains a `query`; the case asserts
+  `probe.query()` is null before the trigger press; the coverage case requires every triggered
+  probe to carry a `query`), `scripts/ralph/IMPLEMENTATION_PLAN.md` (S4.2c row + loop-note counts
+  16→17 rows, 14→15 `[x]`), `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` (stale "Fifteen `S`-tasks" →
+  "Seventeen", naming S4.2b/S4.2c). **No product code changed** (the fix is a stronger guard, not
+  a code change — the code was already correct).
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0
+  ignored** (both exact `-ne` pins asserted by `gate.sh`), clippy clean, fmt clean, tsc clean,
+  vitest **404 passed** (38 files). Both cargo shapes, both counts. (A hand `cargo test
+  --include-ignored` without `OCR_EXE` fails `d21` as a *stated* OCR skip-required row; the gate
+  exports `OCR_EXE=tesseract`, which this host has — run `scripts/ralph/gate.sh`, not cargo by
+  hand, or the OCR rows read as red for an environment reason.)
+- Commit: `fix(p3.6): S4.2c — require each dialog to be absent before its trigger press`
+- Mutation-verified, **the mutation is in the guarded source components, not the guard**, and each
+  is a pair (restored green after):
+  1. always-render `ProtectDialog`/`SignDialog`/`CompressDialog` (`{open ? … : null}` → unconditional)
+     → **old guard 13/13 green** (measured before the fix); **new guard fails `'protect'`,
+     `'certificate'`, `'compress'` by name**: `"<id>" dialog must not be visible before its trigger
+     is pressed: expected <…> to be null`. `git diff --stat` named the three components; restored
+     and re-run → 13/13 green.
+  2. removed the `query` from one probe (the guard's own file) → the coverage case fails
+     (`dialog probe "compress" has a trigger but no query`), proving the new must-carry-`query`
+     requirement is load-bearing rather than decorative itself. Restored green.
+- Learned:
+  - **"Absent before, present after" is the general shape of a trigger guard.** S4.2b fixed it for
+    the card click; the same hole existed one surface-type over for the dialog trigger. The tell
+    is identical: a mutant that makes the asserted thing *always* true leaves the guard green. The
+    fix is always a precondition asserting absence, so the click/press is the only thing that can
+    produce the presence. When adding a probe for a new surface kind, ask "what broken state makes
+    my final assertion true regardless?" — here, a dialog that is always mounted.
+  - **The realistic mutant and the vacuity mutant are different, and only the second exposes the
+    hole.** A no-op trigger was already caught (the wiring is exercised); the survivor was
+    *always-mounted*, which no realistic one-line edit produces but a careless refactor easily
+    could (moving the dialog out of its `{open ? …}` guard). Do not stop at "the obvious defect is
+    caught"; run the mutant that makes the asserted property unconditionally true.
+  - **A probe field read through `?.` needs its own coverage case.** `probe.query?.() ?? null` would
+    pass for a probe that forgot `query` — the optional chaining turns "missing" into "null, i.e.
+    absent", which is exactly the asserted state. The coverage case now demands `query` whenever
+    `trigger` is present, so the hole is closed at the metadata level rather than per-case.
+  - **Run the gate script, not bare cargo, for the OCR rows.** `cargo test -- --include-ignored`
+    without `OCR_EXE` panics in `d21_a_decorated_passport_page_is_searchable` (the bundled engine is
+    a Windows `.exe`); `gate.sh` exports `OCR_EXE=tesseract`. A 1000-vs-1350 shortfall was that, not
+    a regression — the tell is `exit=101` and a `test result: FAILED` on one binary, not a count
+    drift in the pins.
+  - **No count moved.** Body-only change inside an existing `it.each`, 13 cases before and after;
+    the six carriers are untouched. A strengthened guard with the same case count is not a count
+    change.
