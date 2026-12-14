@@ -1800,6 +1800,22 @@ programme with its own design gate.
   so it cannot be lost, and it is **not** picked up by the P3.6 loop, which would otherwise
   reinterpret a P2.7 row as P3.6 work.
 
+- **[x] L-1 (loop infrastructure)** **The loop's own instruction files stated gate counts the tree
+  denied.** `scripts/ralph/PROMPT.md` — injected verbatim as every iteration's initial message
+  (`run-iteration.sh` reads it) — told each iteration the gate expects `525 passed, 93 ignored`
+  and `618 passed, 0 ignored`, against pins of `1223 / 127` and `1350 / 0` (~700 tests stale).
+  `AGENTS.md`'s standing rule called the ignored pin `74` in one place and `"exactly 76 ignored"`
+  in another, against the real `127`. Nothing read either file, so they drifted exactly like the
+  pins this repo centralises; a stale number in the *instruction* file is worse than in code,
+  because it tells a **correct** run it is a count change and should halt.
+  **Fixed 2026-12-14 (iteration 49).** `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file`
+  (`tests/test_count_pins.rs`) was extended —
+  body-only, so no count moved — to require `PROMPT.md` to state both pinned count pairs and
+  `AGENTS.md` to state the ignored pin in both places. Mutation-verified in the guarded files (a
+  pair each, restored green after): `AGENTS.md` `exactly 127` → `126` (CAUGHT) and `PROMPT.md`
+  `# 1223 passed,127 ignored` → `525,93` (CAUGHT); `cmp -l` confirmed each mutation landed and
+  `git diff --stat` named the guarded file both times.
+
 ---
 
 ## Loop notes for this section

@@ -3189,3 +3189,43 @@ the library or not -- and then both pins consulted.
   - **No count moved.** Body-only change inside an existing `it.each`, 13 cases before and after;
     the six carriers are untouched. A strengthened guard with the same case count is not a count
     change.
+
+## Iteration 49 — L-1 (the loop's instruction files stated stale gate counts) — green
+- Task: No P3.6 `S`-row is startable (15 `[x]`, S5.1/S5.2 `[>` moved to P3.8, zero `[!]`). Verifying
+  that exposed a real defect: `scripts/ralph/PROMPT.md`, injected verbatim as every iteration's
+  initial message, said the gate expects `525 passed, 93 ignored` and `618 passed, 0 ignored`
+  against pins of `1223 / 127` and `1350 / 0`; `AGENTS.md`'s standing rule said `74` and
+  `"exactly 76 ignored"` against the real `127`. Nothing read either file.
+- Test: `the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file`
+  (`tests/test_count_pins.rs`). **Red before: yes** — with the stale `PROMPT.md`/`AGENTS.md` in
+  place it failed on `PROMPT.md must state # 1223 passed, 127 ignored`, the right reason.
+- Files: `src-tauri/tests/test_count_pins.rs` (extend the pins test body — prompt + AGENTS carriers),
+  `scripts/ralph/PROMPT.md` (counts + "90"→"127"), `AGENTS.md` (74→127, 76→127),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (L-1 row), `scripts/ralph/LOOP_LOG.md`.
+- Gate: cargo test **1223 passed / 127 ignored**, AND `--include-ignored` **1350 passed / 0
+  ignored** (both exact pins asserted by `gate.sh`), clippy clean, fmt clean, tsc clean, vitest
+  **404 passed** (38 files). Both cargo shapes, both counts. Body-only test change: no count moved.
+- Commit: `fix(loop): hold the prompt and AGENTS.md to the pinned test counts`
+- Mutation-verified, **each mutation in the guarded file, each a pair (restored green after)**,
+  run through `scripts/mutate.sh` with `MUTATE_RUNTIME_READ` set (these are runtime-read guards):
+  1. `AGENTS.md` `exactly 127 ignored` → `exactly 126 ignored`: `cmp -l` showed a byte changed
+     (offset 14695), `git diff --stat` named `AGENTS.md`, harness exit 0 **CAUGHT**.
+  2. `scripts/ralph/PROMPT.md` `# 1223 passed, 127 ignored` → `# 525 passed, 93 ignored`:
+     `cmp -l` showed bytes changed (offsets 2881/2883/2884), `git diff --stat` named `PROMPT.md`,
+     harness exit 0 **CAUGHT**.
+  Restored both; guard green again (1/1).
+- Learned:
+  - **The instruction file is a carrier too, and it was the most stale one in the tree.** The repo
+    centralises the pins precisely so a number cannot drift; both the loop prompt and `AGENTS.md`
+    quoted the counts and nothing read them, so `PROMPT.md` sat ~700 tests behind. The fix is the
+    same shape as every other pin: a guard that reads the file and compares to `test_count_pins.rs`.
+  - **A stale count in the prompt is worse than in code.** The prompt is the first thing an
+    iteration reads; the `Do` step 4 says "the counts are pins — if either moves, stop and report a
+    count change". Fed 525/93, a correct iteration seeing 1223/127 would halt on a phantom count
+    change. This is the same failure family as the stale plan notes iterations 46 and 48 already
+    corrected, one level further out (the instructions, not the plan).
+  - **`AGENTS.md` had two occurrences of the ignored count** (prose `74`, workflow-quote `76`), both
+    wrong, both now guarded. When adding a "file must contain N" guard, remember a file can state
+    the same fact in more than one place; assert each one the rule actually depends on.
+  - **No count moved.** The guard is body-only additions inside one existing `#[test]`, so
+    `PLAIN_PASSED`/`INCLUDED_PASSED`/... are untouched; the six carriers did not move.

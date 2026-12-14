@@ -405,8 +405,17 @@ fn gate_script() -> String {
 
 /// The gate's four pins are the source values themselves, so this asserts the file says what this
 /// file says. It is the one carrier that can fail without a number changing elsewhere.
+///
+/// It also holds the **loop's own instruction files** to the same source. Those are carriers in
+/// exactly the sense this file exists for: they state gate counts, and nothing read them, so they
+/// drifted. `scripts/ralph/PROMPT.md` is injected verbatim as every iteration's initial message
+/// (`run-iteration.sh` reads it), and `AGENTS.md` is the rule file a human and an agent read first.
+/// When this guard was written the prompt still said the gate expects `525 passed, 93 ignored` and
+/// `618 passed, 0 ignored` against pins of `1223 / 127` and `1350 / 0`, and `AGENTS.md` still called
+/// the ignored pin 74 and "exactly 76". A stale number in the instruction file is worse than a
+/// stale comment in code: it tells a *correct* run it is a count change and should halt.
 #[test]
-fn the_gate_carries_the_same_pins_as_this_file() {
+fn the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file() {
     let gate = gate_script();
     assert_eq!(
         shell_pin(&gate, "PIN_PLAIN_PASSED"),
@@ -417,6 +426,34 @@ fn the_gate_carries_the_same_pins_as_this_file() {
     assert_eq!(shell_pin(&gate, "PIN_PLAIN_IGNORED"), PLAIN_IGNORED);
     assert_eq!(shell_pin(&gate, "PIN_IGNORED_PASSED"), INCLUDED_PASSED);
     assert_eq!(shell_pin(&gate, "PIN_IGNORED_IGNORED"), INCLUDED_IGNORED);
+
+    let prompt = read("scripts/ralph/PROMPT.md");
+    for expected in [
+        format!("# {PLAIN_PASSED} passed, {PLAIN_IGNORED} ignored"),
+        format!("# {INCLUDED_PASSED} passed, {INCLUDED_IGNORED} ignored"),
+    ] {
+        assert!(
+            prompt.contains(&expected),
+            "scripts/ralph/PROMPT.md must state `{expected}` -- it is the text injected into every \
+             iteration, so a stale count there tells a correct run it is a count change and should \
+             halt. The prompt's gate block disagrees with this file's pins."
+        );
+    }
+
+    // `AGENTS.md` states the ignored pin twice in its standing rules: as prose ("The N
+    // `#[ignore]`d tests") and as the workflow's number ("exactly N ignored"). Both must be the
+    // measured count, not the count they held when the rule was written.
+    let agents = read("AGENTS.md");
+    for expected in [
+        format!("The {PLAIN_IGNORED} `#[ignore]`d tests"),
+        format!("exactly {CI_LINUX_IGNORED} ignored"),
+    ] {
+        assert!(
+            agents.contains(&expected),
+            "AGENTS.md must state `{expected}` -- its standing rule on `--include-ignored` quotes \
+             the ignored pin, and a stale number there misstates what the gate enforces."
+        );
+    }
 }
 
 /// The Linux job's ignored count. This is the pin that failed CI twice.

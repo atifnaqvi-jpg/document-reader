@@ -41,13 +41,13 @@ cryptographic signature weight."* Do not copy their sentence.
    stop — do not proceed on tests that already pass.
 3. Implement the smallest change that makes it pass. No drive-by refactors.
 4. Run the full gate. All six commands must pass, and the two `cargo test` shapes are
-   **separate** — running only the first one silently skips the 90 PDFium-backed ink tests,
+   **separate** — running only the first one silently skips the 127 PDFium-backed ink tests,
    which are the only tests that compare the renderer to the ink:
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 525 passed, 93 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 618 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1223 passed, 127 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1350 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run
