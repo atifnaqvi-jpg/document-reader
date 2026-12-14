@@ -1972,6 +1972,63 @@ new home, found by its label, before the old mount is removed. The migration ord
 
 ---
 
+## P3.7d — the three defects the 1.6.2 hand test found in the shell itself
+
+Found by the user on the installed 1.6.2 build, 2026-12-14. All three are **shell** defects — the
+catalogue, the tab strip and the side-panel gate — not editing defects, and two of them are
+mine from S1.1/S4.1.
+
+- [ ] **D-1 (blocking) — closing the `All tools` tab is a one-way door.**
+  `setAllToolsOpen` is called in exactly two places: `useState(true)` (`src/App.tsx:62`) and
+  `setAllToolsOpen(false)` on close (`:188`). **Nothing ever sets it back to `true`.** The Home
+  surface's `All tools` button and the tab's own `onSelect` both call `openToolsPanel`, which sets
+  `toolsPanelOpen` — the panel — but the tab that is its navigation surface is gone, so the panel
+  opens with no way to return to it and no way to reach the catalogue again for the rest of the
+  session. This is the Q2a **independent lifetimes** rule applied in one direction only: the panel
+  outlives the tab (correct), but the tab cannot be re-created (wrong). Independence means neither
+  is the other's prisoner, in both directions.
+  **Fix:** a way back that does not depend on the closed tab existing — the Home surface's
+  `All tools` button must both restore the tab (`setAllToolsOpen(true)`) and open the panel; the
+  Menu should offer the same entry. When the tab is restored it must select (the panel is open),
+  not appear inert.
+  **Acceptance (mounted):** close the tab → the panel is still open → go Home → press `All tools`
+  → the tab is present **and** the panel is open; and pressing `All tools` in the Menu does the
+  same from a document. **Mutation:** make the Home button call only `openToolsPanel` (today's
+  behaviour) → the restored-tab assertion dies.
+
+- [ ] **D-2 — `All tools` is only reachable when side panels are shown.**
+  The tab strip is inside the chrome that `Menu.tsx:196` hides with `chromeHidden`. So hiding side
+  panels removes the library, the search column **and the catalogue's only entry point**, with no
+  other route to the tools. Hiding the side panels is a *reading* choice; it must not take the
+  tool catalogue away.
+  **Fix:** the catalogue must be reachable when the side panels are hidden — at minimum from the
+  Menu, ideally also from the toolbar beside Open. Decide and record which, then guard it.
+  **Acceptance (mounted):** with side panels hidden, the catalogue can still be opened and a tool
+  summoned. **Mutation:** hide the only remaining entry point → the assertion dies.
+
+- [ ] **D-3 — two search surfaces, one of them redundant.**
+  `SearchPane` renders in its own `search-sidebar` column (`App.tsx:434`) **and** the catalogue
+  lists `Find text` (`toolCatalogue.ts:130`, `surface: "viewer"`). Two entry points to one
+  capability, in two different places, neither acknowledging the other — and the catalogue's
+  version does not own a panel, so its card scrolls to a column that may be hidden by D-2.
+  **Ruling needed, and this is the only row here that needs one:** the user's stated preference is
+  that search belongs **inside All tools only** and the dedicated column should go. That is a
+  layout decision with a real cost — the search column is visible while reading, which the
+  catalogue is not — so it is recorded as a ruling request rather than assumed:
+  (a) **search becomes a catalogue tool with its own panel** (the user's preference): the
+  `search-sidebar` column is removed, `SearchPane` moves into the panel host as `panelTool:
+  "search"`, and the catalogue's `surface` changes from `viewer` to `panel` so the reachability
+  guard follows it; (b) keep both but make the catalogue card *open the column* rather than
+  pretending to be a surface of its own; (c) keep both as they are.
+  **Do not implement (a) or (b) without the ruling.** Whichever lands, the reachability guard must
+  be updated in the same commit: `surface` is what S4.2 asserts, so a card that lies about where it
+  leads is the P3.4 defect again.
+
+**Order:** D-1 first (it is a trap: the product becomes unusable), then D-2, then D-3 once ruled.
+D-1 and D-2 need no ruling — both restore behaviour the design already promises.
+
+---
+
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
 **Why this is a phase and not a task:** S5.1 asked for "Recognize text" in the *selection menu*,

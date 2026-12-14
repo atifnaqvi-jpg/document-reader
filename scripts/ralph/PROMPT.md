@@ -16,8 +16,13 @@ previous iterations**; everything you need is in the files named below. Read the
 
 **Several programmes live in the plan.** `H0`/`P2.7.*` are the text-editing parity programme.
 `P3.6` is the UX shell, whose `S`-tasks are **complete** (thirteen `[x]`, two `[>]` moved to P3.8).
-`P3.7` is **the phase you work now**: every tool owns its panel, seven `P3.7.x` rows, its own section
-in this plan. **Work the P3.7 rows, in their stated order, and do not merge them.** The P2.7 rows
+`P3.7` is **complete**: seven rows, all `[x]` — every tool owns its panel.
+**`P3.7d` is the phase you work now**: the three shell defects the user found on the installed
+1.6.2 build. **Work D-1, then D-2, then D-3, in that order, and do not merge them.** D-1 is the trap
+that makes the product unusable — closing the `All tools` tab is a one-way door, because nothing
+ever sets `allToolsOpen` back to `true`. D-2 is that hiding the side panels hides the catalogue's
+only entry point. **D-3 is a ruling request: do not implement it until the ruling lands — stop and
+report instead.** The P2.7 rows
 that remain are `[~]` awaiting a user hand test, not work you can do. `P3.8` and `C-9` are scheduled
 but out of this loop's scope. If you cannot tell which programme a task belongs to, stop and ask
 rather than guessing.
