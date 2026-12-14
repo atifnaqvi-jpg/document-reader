@@ -98,7 +98,18 @@ export const RAIL_MODES: RailMode[] = [
   },
 ];
 
-export function ToolRail() {
+export function ToolRail({
+  onChoose,
+}: {
+  /**
+   * Called whenever the user chooses a mode, a variant, Select or Redact (P3.7.1).
+   *
+   * The shell uses it to dismiss a panel opened from the catalogue: the panel shows the tool
+   * chosen *most recently*, and a press on the rail is a newer choice than the card. Without it a
+   * rail press would leave Organize's settings in the panel while the page drew annotations.
+   */
+  onChoose?: () => void;
+} = {}) {
   const { activeTool, setActiveTool, redactMode, setRedactMode, toolPinned, setToolPinned } =
     useEditor();
   // Which mode's variant dropdown is open, if any. One at a time: two open menus would offer two
@@ -111,6 +122,7 @@ export function ToolRail() {
     setRedactMode(false);
     setActiveTool(kind);
     setOpenMenu(null);
+    onChoose?.();
   };
 
   const noModeActive = activeTool === null && !redactMode;
@@ -127,6 +139,7 @@ export function ToolRail() {
           setActiveTool(null);
           setRedactMode(false);
           setOpenMenu(null);
+          onChoose?.();
         }}
       >
         ⌖
@@ -157,6 +170,7 @@ export function ToolRail() {
                 if (active) {
                   setActiveTool(null);
                   setOpenMenu(null);
+                  onChoose?.();
                   return;
                 }
                 chooseVariant(pressedVariant.kind);
@@ -205,8 +219,10 @@ export function ToolRail() {
           setOpenMenu(null);
           if (redactMode) {
             setRedactMode(false);
+            onChoose?.();
             return;
           }
+          onChoose?.();
           // Redaction is a full-surface mode too, so it takes the page from the annotation tool.
           setActiveTool(null);
           setRedactMode(true);

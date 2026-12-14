@@ -3480,3 +3480,65 @@ the library or not -- and then both pins consulted.
     `PLAIN_PASSED`, `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two
     `ci_workflow.rs` literals are untouched, so the six carriers did not move and `gate.sh`'s
     exact pins still pass.
+
+## Iteration 54 — P3.7.1 (a panel host) — green
+- Task: Make the left panel render the *active* tool's settings and nothing else — the row every
+  other P3.7 row depends on. `EditorPane`'s `Tool settings` region becomes the single mount point,
+  chosen by a `panelTool` prop; `OrganizePanel` moves into it and its always-on column mount is
+  deleted.
+- Test: `src/App.tool-panel.test.tsx` (new, 3 cases) — **red before: yes**. With the source reverted
+  and only the test kept, 2 of 3 failed: "choosing organize renders Organize's settings" (no host
+  summoned it) and "choosing an annotation tool … hides organize". The third (no tool chosen shows
+  no settings) passed before by accident — the old column showed Organize unconditionally, but the
+  case looked for the annotation Colour control, which was never there with no tool chosen; the
+  strengthened screen-wide `organizeAnywhere()` absence assertion is what makes it red against the
+  always-on column. `src/App.test.tsx`'s D19 case was rewritten to reach Organize through its card
+  (the same four legends and the crop caveat, now a summoned panel).
+- Files: `src/App.tool-panel.test.tsx` (new), `src/App.tsx` (`panelTool` state, catalogue card
+  summons `organize`, `ToolRail onChoose` clears it, pass `panelTool` to `EditorPane`),
+  `src/components/EditorPane.tsx` (`PanelToolId` type, host dispatch, old `OrganizePanel` mount
+  removed), `src/components/ToolRail.tsx` (optional `onChoose` fired on every mode/variant/Select/
+  Redact press), `src/App.test.tsx` (D19 reaches organize via card),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (P3.7.1 `[x]` + landed note; P3.7.2 marked *partial*, rail
+  icon still open), `scripts/ralph/LOOP_LOG.md`.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact `-ne` pins asserted by the gate),
+  fmt clean, clippy clean (`-D warnings`), tsc clean, vitest **407 passed** (39 files; was 404, +3
+  from the new file). Both cargo shapes, both counts. No Rust test changed, so no count carrier
+  moved; the new tests are vitest, which has no count pin.
+- Commit: `feat(p3.7): the panel host renders the active tool's settings — organize moves in`
+- Mutation-verified, **each mutation in `src/components/EditorPane.tsx` (the file the tests read),
+  each a red→restored-green pair**:
+  1. Render the annotation style controls (`Colour`/`Opacity`) **beside** Organize's settings —
+     the "render every tool's settings" mutation the row names. `git diff --stat` named
+     `EditorPane.tsx`; 1 of 3 failed on "and nothing else"; restored byte-identical, green.
+  2. Re-mount `OrganizePanel` **unconditionally in the document column** (the always-on column
+     returns). 3 of 3 failed on the screen-wide absence / "exactly one" assertions; restored
+     byte-identical, green.
+- Learned:
+  - **The first version of the absence check survived mutant 2.** It scoped
+    `queryByRole("region", { name: "Organize pages" })` to `within(settings())`, so an
+    unconditional column mount *outside* the panel was invisible to it — the guard tested the shape
+    of its own reading, not the row's rule "no tool renders itself outside the host". The fix was to
+    search the **whole screen** and assert absent-when-unchosen and **exactly one** when chosen.
+    This is the vacuity class the repo keeps re-learning: a scope that hides the defect passes.
+  - **The row's acceptance forced a slice of P3.7.2.** P3.7.1 can only be proved *with* organize's
+    settings, so moving `OrganizePanel` and deleting its column mount happened here. That leaves
+    P3.7.2 genuinely unfinished — the **rail's Organize icon** — and I recorded that in the plan so
+    the next iteration does not tick P3.7.2 on the absence alone. Do not merge rows; the migration
+    order still holds, but a dependency the earlier row's acceptance creates is a real overlap, not
+    a licence to call the next row done.
+  - **Panel choice belongs to `App`, not `EditorProvider`.** A catalogue card reveals the document
+    by setting `active`, which unmounts the provider for a render: a `panelTool` held in the
+    provider would be cleared by the very action that set it. It is a shell fact (which panel is
+    open), not editing state, so it lives beside `toolsPanelOpen`.
+  - **Two surfaces can name the active tool, so most-recent-choice must win explicitly.**
+    `ToolRail`'s `onChoose` fires on every press and `App` clears `panelTool`, so a rail press after
+    a card leaves the rail's tool in the panel rather than Organize's settings beside a page drawing
+    annotations. Without it the two surfaces disagree about what the panel configures.
+  - **`App.test.tsx`'s D19 case was the old defect written as a guard.** It asserted Organize's
+    fieldsets mount merely because a document is open — which is exactly the always-on column. The
+    row changed the correct path, so the test now opens the card; it still asserts all four legends
+    and the crop caveat, so it lost no coverage, it moved with the behaviour.
+  - **No count moved.** Frontend-only; both cargo pins are exact and unchanged, and vitest has no
+    pin. `gate.sh`'s self-check (it refuses to run if it is dirty) passed because it was not touched.

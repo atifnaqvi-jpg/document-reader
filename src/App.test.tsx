@@ -313,6 +313,18 @@ describe("App: organize is reachable with a document open (D19)", () => {
     render(<Root />);
     fireEvent.click(await within(library()).findByText("LEA"));
 
+    // P3.7.1: organize is no longer always mounted above the page. It is the `organize` tool's
+    // panel, opened from its catalogue card, and this reaches it the way a user does. What the
+    // row still proves is unchanged: every one of the four features is reachable, not merely that
+    // a panel exists. Opening the card is the load-bearing step here (before P3.7 the fieldsets
+    // mounted on their own, which is the always-on column this phase deletes).
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Tool catalogue" })).getByRole("button", {
+        name: "Organize pages",
+      }),
+    );
+
     // Each heading is one of the four features. A mount-only assertion would pass with any of
     // these fieldsets deleted, which is exactly the class of silence this pair of guards exists
     // for.

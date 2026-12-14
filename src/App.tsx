@@ -17,11 +17,13 @@ import { RedactPanel } from "./components/RedactPanel";
 import { FillSignPanel } from "./components/FillSignPanel";
 import { OcrPanel } from "./components/OcrPanel";
 import { EditorPane } from "./components/EditorPane";
+import type { PanelToolId } from "./components/EditorPane";
 import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
 import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
 import { AllToolsPanel } from "./components/AllToolsPanel";
+import type { CatalogueEntry } from "./components/toolCatalogue";
 import { HomeSurface } from "./components/HomeSurface";
 import { TabStrip } from "./components/TabStrip";
 import type { ActiveTab } from "./components/TabStrip";
@@ -197,14 +199,30 @@ function Workspace() {
   }, []);
 
   /**
-   * Choosing a catalogue card (P3.6 S4.1) is a *place to go*, not a settings form: it reveals the
-   * document the tool acts on and closes the browser behind it. Every document-scoped tool lives in
-   * the document view, so landing there is what makes the card a destination rather than a label.
+   * Which tool owns the left panel's settings (P3.7.1). `null` means no tool is summoned and the
+   * panel shows only the mode name. Kept here rather than in `EditorProvider` because a catalogue
+   * card reveals the document by setting `active`, which unmounts the provider for a beat: a choice
+   * held inside it would be lost the instant the card made it. It is a *shell* fact — which panel is
+   * open — not editing state.
    */
-  const chooseCatalogueTool = useCallback(() => {
-    setToolsPanelOpen(false);
-    if (selected) setActive({ kind: "document", id: selected.id });
-  }, [selected]);
+  const [panelTool, setPanelTool] = useState<PanelToolId | null>(null);
+
+  /**
+   * Choosing a catalogue card (P3.6 S4.1) is a *place to go*, not a settings form: it reveals the
+   * document the tool acts on, opens that tool's panel (P3.7.1), and closes the browser behind it.
+   * Every document-scoped tool lives in the document view, so landing there is what makes the card
+   * a destination rather than a label.
+   */
+  const chooseCatalogueTool = useCallback(
+    (entry: CatalogueEntry) => {
+      setToolsPanelOpen(false);
+      if (selected) setActive({ kind: "document", id: selected.id });
+      // Only the tools that own a panel today are summoned; a card for a tool whose panel lands in
+      // a later P3.7 row still reveals its document, which is where its surface already lives.
+      if (entry.id === "organize") setPanelTool("organize");
+    },
+    [selected],
+  );
 
   /**
    * Imports a path, prompting for a password when the document needs one.
@@ -415,7 +433,7 @@ function Workspace() {
           <AllToolsPanel
             onClose={() => setToolsPanelOpen(false)}
             hasDocument={selected !== null}
-            onChoose={() => chooseCatalogueTool()}
+            onChoose={(chosen) => chooseCatalogueTool(chosen)}
           />
         ) : null}
         <section className="content">
@@ -430,7 +448,11 @@ function Workspace() {
                 page={visiblePage}
                 selectRequest={selectRequest}
               >
-                <EditorPane entry={selected} currentPage={visiblePage} />
+                <EditorPane
+                  entry={selected}
+                  currentPage={visiblePage}
+                  panelTool={panelTool}
+                />
                 {/* The document area (P3.6 S3.1, design §2): the page column and the browsing
                     pane are **members of one row**, so an open pane narrows the page rather than
                     landing below it in the scrolling .content column. The pane *resizes* the page;
@@ -445,7 +467,7 @@ function Workspace() {
                         configures it (design §1). The rail is inside the provider because it reads
                         and writes the active tool the overlay draws with. */}
                     <div className="viewer-with-rail">
-                      <ToolRail />
+                      <ToolRail onChoose={() => setPanelTool(null)} />
                       <ViewerPane
                         ref={viewerRef}
                         entry={selected}

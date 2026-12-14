@@ -116,13 +116,25 @@ export function colourOptions(current: string): { value: string; label: string }
 }
 
 
+/**
+ * The tools that own a settings panel in the left panel (P3.7).
+ *
+ * Deliberately a small closed list, not a registry: a tool's settings appear here only by an
+ * explicit arm in `EditorPane`'s host, so a tool cannot render itself outside the one mount
+ * point. `organize` is the first; the remaining groups join in P3.7.3/P3.7.4.
+ */
+export type PanelToolId = "organize";
+
 export function EditorPane({
   entry,
   currentPage,
+  panelTool = null,
 }: {
   entry: LibraryEntry | null;
   /** Zero-based page the viewer is showing, so the page tools start on it. */
   currentPage: number;
+  /** The tool whose settings the panel host renders, or `null` for none (P3.7.1). */
+  panelTool?: PanelToolId | null;
 }) {
   const {
     activeTool,
@@ -286,6 +298,10 @@ export function EditorPane({
           defect the shell exists to remove. It stays mounted with nothing selected (it says
           Select) so the user sees a stable region rather than one that appears with the first
           tool. Settings are offered only when there is a tool to configure. */}
+      {/* P3.7.1: the panel host. One mount point, chosen by `panelTool`; no tool renders itself
+          outside it. With no tool chosen it names the rail's mode and offers no settings — the
+          stable region S2.3 built. Choosing a tool renders *that tool's* settings and nothing
+          else, which is the whole difference between a launcher and a scrollbar. */}
       <section className="editor-style" role="region" aria-label="Tool settings">
         <p className="editor-style-mode">
           {selection ? (
@@ -295,11 +311,20 @@ export function EditorPane({
             </>
           ) : redactMode ? (
             "Redact"
+          ) : panelTool === "organize" ? (
+            "Organize pages"
           ) : (
             "Select"
           )}
         </p>
-        {selection ? (
+        {panelTool === "organize" ? (
+          <OrganizePanel
+            documentId={entry.id}
+            selectedPages={[currentPage + 1]}
+            pageCount={entry.pages}
+            pickFiles={(multiple) => pickPdfFiles(multiple)}
+          />
+        ) : selection ? (
           <>
             <label>
               Colour
@@ -423,23 +448,10 @@ export function EditorPane({
         <p className="muted">These write a new file. The original is never changed.</p>
       </fieldset>
 
-      {/* D19: the organize-completion surface -- insert, combine, crop, numbering -- was written,
-          documented and covered by acceptance rows while **nothing imported it**. Same defect as
-          D18, one file over: four features of this phase were unreachable in 1.5.0. Mounted here,
-          in the page-tools region next to the page and export buttons, because all four operate on
-          the page tree and write a sibling copy.
-
-          `selectedPages` is the page the user is on, not a multi-page selection: the viewer tracks
-          one current page and no range-selection exists anywhere in the app yet. Passing a
-          one-element list is honest about that -- it means "the page you are looking at", and the
-          panel's own copy says "1 selected page". A fabricated multi-page list would let the panel
-          claim a facility that has no UI to make it. */}
-      <OrganizePanel
-        documentId={entry.id}
-        selectedPages={[currentPage + 1]}
-        pageCount={entry.pages}
-        pickFiles={(multiple) => pickPdfFiles(multiple)}
-      />
+      {/* P3.7.1: `OrganizePanel` no longer renders in the document column — it is the `organize`
+          tool's panel, mounted in the host above and only when that tool is chosen. Its four
+          fieldsets (insert, combine, crop, numbering) are unchanged; they moved, they were not
+          duplicated, so there is one home and the capability is not lost. */}
 
       <div className="editor-actions">
         {/* Without this there is no way to remove a mark once drawn: annotations could be

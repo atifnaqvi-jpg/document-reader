@@ -1789,17 +1789,45 @@ summoned.
 
 ### Rows
 
-- **[ ] P3.7.1** **A panel host.** The left panel renders the *active* tool's settings component
+- **[x] P3.7.1** **A panel host.** The left panel renders the *active* tool's settings component
   instead of a fixed column. One mount point, chosen by the tool; no tool renders itself outside
   it. Acceptance: with no tool chosen the panel shows the mode name and no settings (it already
   says "Select"); choosing `organize` renders Organize's settings **and nothing else**. Mutation:
   render every tool's settings regardless of the active tool → the "and nothing else" assertion
   dies. **This is the row that makes the other five possible.**
+  **Landed 2026-12-14 (iteration 54).** `EditorPane`'s `Tool settings` region is now the host: it
+  renders exactly one arm chosen by a `panelTool: "organize" | null` prop, or the annotation style
+  controls when an annotation tool owns the page, or nothing when neither. `panelTool` is owned by
+  `App` (not the provider) because a catalogue card reveals the document by setting `active`, which
+  unmounts the provider for a beat — a choice held inside it would be lost the instant the card made
+  it. `AllToolsPanel`'s `onChoose` now passes the chosen `CatalogueEntry`, so `chooseCatalogueTool`
+  can summon `organize`; `ToolRail` gained an optional `onChoose` that `App` uses to clear
+  `panelTool` so the rail's newer choice wins over an earlier card. `OrganizePanel`'s four fieldsets
+  moved into the host (its old always-on column mount is gone — moved, not duplicated). Tests:
+  `src/App.tool-panel.test.tsx`, three cases — no tool chosen names Select and shows no settings
+  (Organize absent screen-wide); choosing organize shows its four legends, exactly one copy, and
+  **no** annotation colour/opacity; choosing an annotation tool replaces Organize with the style
+  controls. `src/App.test.tsx`'s D19 case now reaches Organize through its card (the old path —
+  fieldsets mounting merely because a document is open — is the always-on column this row deletes).
+  **Mutations, two, each a red→restored-green pair in `EditorPane.tsx` (the file the tests read):**
+  (1) rendering the annotation style controls beside Organize → "and nothing else" dies (1 fail);
+  (2) re-mounting `OrganizePanel` unconditionally in the document column → the screen-wide absence
+  and "exactly one" assertions die (3 fail). The first test scoped the absence check to the panel and
+  **survived mutant 2**, which exposed the hole; it now asks the whole screen, per the row's rule
+  "no tool renders itself outside the host". No Rust test changed, so both Rust pins and the six
+  count carriers are unchanged; `App.test.tsx` is a vitest file with no count pin.
 
 - **[ ] P3.7.2** **`OrganizePanel` moves in** — its four fieldsets (insert pages, combine, crop,
   page numbering) become the `organize` tool's panel, opened by the rail's Organize icon and by
   its catalogue card. Acceptance: neither surface is on screen with the document open and no tool
   chosen. Mutation: re-mount it unconditionally → the absence assertion dies.
+  **Partial — P3.7.1 did the move.** P3.7.1's acceptance could only be proved *with* organize's
+  settings, so `OrganizePanel` already renders in the host and its old always-on column mount is
+  gone (verified absent screen-wide with no tool chosen; see P3.7.1's landed note and
+  `src/App.tool-panel.test.tsx`). What remains for this row: the **rail's Organize icon** does not
+  yet exist, so organize is reachable by its catalogue card but not by a rail icon. This row is
+  **not** done on the move alone — the rail icon is the open work. A row that only re-asserted the
+  absence would be a green gate over an untouched acceptance, so it stays `[ ]`.
 
 - **[ ] P3.7.3** **Pages and export moves in** — rotate, delete, extract, split, flatten,
   watermark, compress, decrypt. These are `organize` (or its own `pages` variant) by the same
