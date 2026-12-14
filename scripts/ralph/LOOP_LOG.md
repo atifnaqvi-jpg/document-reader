@@ -2941,3 +2941,51 @@ the library or not -- and then both pins consulted.
     `[~]` rows are P2.7.6 awaiting an installer hand-test, which is not loop work. The loop is
     **BLOCKED pending a user ruling** on S6.1 (and S5.1). Do not pick up an S-row by reinterpreting
     it.
+
+## Iteration 44 — P3.6 (no startable task) — blocked
+
+- Task: **None.** All fifteen P3.6 `S`-tasks are resolved: twelve `[x]`, three `[!]` (S5.1, S5.2,
+  S6.1). The only remaining `[~]` row is P2.7.6, awaiting an installer hand-test the loop cannot
+  perform. Re-verified against the tree rather than trusting the log, because a third blocked
+  iteration is a place to check one's own reading, not to repeat it.
+- Test: **none written.** There is no task whose acceptance test could be written; the three
+  blocked rows each require a *user ruling* first (selection surface / page-less annotation model),
+  and writing a test around any of them would first require inventing the surface or model it
+  claims to detect — the "fixture that cannot distinguish correct from broken" failure class the
+  loop forbids. Stopped rather than reinterpret an `S`-row.
+- Files: `scripts/ralph/LOOP_LOG.md` (this entry) only. **No product code changed.**
+- Gate: measured green at HEAD `4b01b04` this iteration, all six commands —
+  `cargo test` **1223 passed / 127 ignored**, AND `-- --include-ignored` **1350 passed / 0 ignored**
+  (both exact `-ne` pins asserted by `gate.sh`), `cargo clippy --all-targets -- -D warnings` clean,
+  `cargo fmt --check` clean, `npx tsc --noEmit` clean, `npx vitest run` **397 passed** (38 files).
+  No guard reads `IMPLEMENTATION_PLAN.md` or `LOOP_LOG.md` (`git grep` in `src-tauri/{src,tests}`
+  returns 0), so this docs-only edit cannot move the suite; the green stands.
+- Commit: `docs(p3.6): iteration 44 — re-verified blocked, no startable task`
+- Learned (for the next iteration, which should **stop** rather than open a fourth blocked pass):
+  - **Re-verified the blockers in the tree, not from the log.** `Annotation.page` is still a
+    required `u32` (`model/mod.rs:275`) and `Annotation.page` is still `INTEGER NOT NULL`
+    (`db/schema.rs:48`) with `ADD COLUMN`-only migrations; `apply_annotations` still `continue`s on
+    a page-less row (`editor/annotate.rs:122-127`) and XFDF still counts a missing page as
+    malformed (`editor/xfdf.rs:849`). No selection surface exists: `git grep` for
+    `getSelection|SelectionMenu|onContextMenu` over `src/` is empty; the only `user-select` is
+    `none` (`App.css:1493`). **Both blockers are unchanged**, so iterations 42 and 43's analysis
+    still stands in full.
+  - **No ruling has landed.** `docs/DECISIONS.md` has no amendment for a page-less annotation or a
+    selectable-text layer; the P3.6a design says nothing about comments. Nothing unblocks S5.1
+    (needs a selection surface + pixel→PDF mapping, reversing Q2/Q6) or S6.1 (needs `Option<u32>`
+    model + schema rebuild + a spec-legal home for a page-less `/Annots`).
+  - **One genuinely open, ruled-in-scope defect exists but is P2.7/C-6, not P3.6: U-3.** It is *not*
+    this loop's task — the prompt scopes P3.6 work and says the P2.7 rows are not loop work — so it
+    is recorded, not picked up here. Fact worth carrying if a P2.7 iteration resumes: `runDerived`
+    (`EditorPane.tsx:217`) takes a `label`, discards it (`void label`, `:229`) and never calls
+    `push`; rotate/delete (`:355`, `:366`) are in-place edits the UI treats as derived-file
+    exports, so they are saved as new files and never enter the undo stack. Fixing it needs a
+    *before* snapshot of the page tree the page commands do not return — a command-signature
+    change (`docs/P2.7-TEXT-EDITING-PARITY-PLAN.md`, "U-3").
+  - **What the loop needs to resume:** a user ruling on S6.1 — recommended option (b), a pane
+    compose box that writes a real `note` on the current page without a page-jump control, which
+    needs no migration and no reversal of D-A2/P2-D4. S5.1 needs its own ruling (schedule the
+    selectable-text layer as a phase, redefine, or accept the refusal under C-8).
+  - **Do not run a fourth blocked pass.** Three identical BLOCKED verdicts are a defect of the
+    programme, not of any one iteration: no further information is gained by re-reading the same
+    unchanged files. The loop should halt here until a ruling lands.

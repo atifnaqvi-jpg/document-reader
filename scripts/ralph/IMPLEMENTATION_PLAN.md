@@ -1700,3 +1700,10 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
   rule applies unchanged.
 - **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to
   install.
+- **The section is BLOCKED, not stalled (iteration 44, 2026-12-14).** All fifteen `S`-tasks are
+  resolved: twelve `[x]`, three `[!]`. The three are `[!]` because each needs a *user ruling* —
+  S5.1/S5.2 a selectable-text surface (reversing Q2/Q6), S6.1 a page-less annotation model — and
+  no ruling has landed since iterations 42/43. Iteration 44 re-verified both blockers against the
+  tree (unchanged) and the gate at `4b01b04` (green, both cargo shapes). **Do not open a fourth
+  blocked pass:** the next iteration should halt until S6.1 gets a ruling (recommended: option
+  (b), a pane compose box on the current page, no migration). S5.1 needs its own ruling.
