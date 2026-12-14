@@ -176,6 +176,28 @@ fn the_shipped_version_has_release_notes() {
 /// for a reason unrelated to the property.
 #[test]
 fn the_tree_version_is_ahead_of_every_published_tag() {
+    // Parser coverage first, so a broken `readme_section` fails on its own assertion whether or
+    // not git (below) is available. The defect shapes are the ones the README actually produced:
+    // a `## Status` heading that a naive `starts_with("## Status")` also matches in `## Status
+    // codes`, and a section terminated by the *next* heading rather than by a fixed line count.
+    let sample = "# Title\n\n## Shipped\n\n- v1.0.0\n- v1.2.0 in flight\n\n## Status codes\n\nnone\n\n## Status\n\nP1 done.\nP2 not yet specified.\n\n## Stack\n\nRust\n";
+    assert_eq!(
+        readme_section(sample, "Shipped"),
+        "- v1.0.0\n- v1.2.0 in flight",
+        "the section parser must return the body up to the next heading"
+    );
+    assert_eq!(
+        readme_section(sample, "Status"),
+        "P1 done.\nP2 not yet specified.",
+        "the section parser must match the heading exactly, so `## Status` is not satisfied by \
+         `## Status codes`, and must stop at the following heading"
+    );
+    assert_eq!(
+        readme_section(sample, "Absent"),
+        "",
+        "a heading the file does not carry must yield an empty body, not the whole file"
+    );
+
     let root = repo_root();
     let tag = std::process::Command::new("git")
         .args(["describe", "--tags", "--exact-match", "HEAD"])
@@ -186,10 +208,6 @@ fn the_tree_version_is_ahead_of_every_published_tag() {
         eprintln!("git unavailable; skipping the published-tag comparison");
         return;
     };
-    if tag.status.success() {
-        // HEAD *is* a tagged release: the carriers are expected to name it.
-        return;
-    }
 
     let listed = std::process::Command::new("git")
         .args(["tag", "--list", "v*"])
@@ -212,6 +230,66 @@ fn the_tree_version_is_ahead_of_every_published_tag() {
     published.sort_unstable();
     let highest = *published.last().expect("non-empty");
 
+    // `README.md`'s "Shipped" and "Status" sections are instruction-shaped carriers too: they
+    // tell a reader (and every loop iteration, which has no memory of the last) which version is
+    // newest and which phase is next. That narrative was written when v1.2.0 was the frontier and
+    // never moved: it still says "v1.2.0 — protect + redact + offline signatures, in flight" and
+    // "P2 — next phase, not yet specified", while tags `v1.2.0`-`v1.6.1` are published. This is the
+    // L-series defect class (an instruction carrier stating a fact the tags deny), and it is
+    // checked here rather than by a count, because the property is "the README does not name a
+    // *published* version as in-flight", not a number. The highest published tag is the source of
+    // truth; the README's newest bullet must name that version and must not call it in-flight.
+    let highest_str = format!("{}.{}.{}", highest.0, highest.1, highest.2);
+    let readme = read(&root.join("README.md"));
+
+    let shipped = readme_section(&readme, "Shipped");
+    assert!(
+        shipped.contains(&format!("**v{highest_str}**")),
+        "README.md's `## Shipped` list does not name the highest published tag v{highest_str}; a \
+         reader is told the shipped releases stop somewhere earlier. Add the v{highest_str} bullet."
+    );
+    // The negative half. The equality above passes a README that names v{highest} *and* keeps a
+    // stale "v1.2.0 ... in flight" bullet beside it, which is exactly the defect that was found;
+    // so this asserts the stale phrase is gone too. Every bullet under `## Shipped` is a release a
+    // tag already names, so none of them can be in flight.
+    assert!(
+        !shipped.to_lowercase().contains("in flight"),
+        "README.md's `## Shipped` list still calls a published release `in flight`; every bullet \
+         there is a release a tag already names, so none of them is in flight"
+    );
+
+    // The `## Status` section carried the same stale claim: "P2 — next phase, not yet specified",
+    // after P2 *and* P3.0-P3.6 had shipped. A phase list that stops at P1 tells a new reader the
+    // programme has not started.
+    let status = readme_section(&readme, "Status");
+    assert!(
+        !status.contains("not yet specified"),
+        "README.md's `## Status` section still says a phase is `not yet specified`; the phase \
+         programme has shipped through P3.6 and every phase is specified in `docs/P3-PLAN.md`"
+    );
+
+    // The feature list carried a third copy of the drift: "Not in v1: OCR of scanned PDFs (planned
+    // as P3.5)". P3.5 shipped at v1.6.0 (tagged and hand-tested) and is what v1.6.1 repairs, so the
+    // list denies a shipped feature. Assert both halves: the exact stale phrase is gone, *and* OCR
+    // still appears as a feature -- deleting the mention outright would satisfy only the first.
+    let features = readme_section(&readme, "Features");
+    assert!(
+        !features.contains("OCR of scanned PDFs (planned as P3.5)"),
+        "README.md's feature list still says OCR is `planned as P3.5`; OCR shipped at v1.6.0, so \
+         the list describes a shipped feature in the future tense"
+    );
+    assert!(
+        features.contains("OCR"),
+        "README.md's feature list no longer mentions OCR at all; OCR shipped at v1.6.0 and must be \
+         described as a present feature, not removed to satisfy the stale-phrase guard"
+    );
+
+    if tag.status.success() {
+        // HEAD *is* a tagged release: the carriers are expected to name it, so the
+        // ahead-of-tags assertion does not apply. The narrative guard above still does.
+        return;
+    }
+
     let current = parse_semver(&cargo_toml_version())
         .unwrap_or_else(|| panic!("Cargo.toml version is not plain semver: three numbers"));
 
@@ -228,6 +306,29 @@ fn the_tree_version_is_ahead_of_every_published_tag() {
         highest.1,
         highest.2
     );
+}
+
+/// The body of a `## <heading>` section in `README.md`, up to the next `## ` heading. The heading
+/// text after `## ` must equal `heading` exactly, so `## Status` does not match `## Status codes`.
+fn readme_section<'a>(text: &'a str, heading: &str) -> &'a str {
+    let mut offset = 0;
+    let mut found: Option<usize> = None;
+    for line in text.split_inclusive('\n') {
+        if let Some(title) = line.strip_prefix("## ") {
+            let title = title.trim_end();
+            if let Some(start) = found {
+                return text[start..offset].trim();
+            }
+            if title == heading {
+                found = Some(offset + line.len());
+            }
+        }
+        offset += line.len();
+    }
+    match found {
+        Some(start) => text[start..].trim(),
+        None => "",
+    }
 }
 
 fn parse_semver(text: &str) -> Option<(u64, u64, u64)> {

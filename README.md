@@ -7,7 +7,7 @@ offline. Nothing ever leaves your machine.
 - 📐 [Architecture design (draft)](docs/ARCHITECTURE.md) — components, modules, roadmap.
 - ✅ [Frozen decisions (v1.0)](docs/DECISIONS.md) — resolves the architecture open questions. **Read this first.**
 - 🎛️ [UX specification](docs/UX-DESIGN.md) — surfaces, states, and `UX-###` requirements derived from the shipped build; feeds phase designs.
-- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme: annotations (shipped), protect/redact/signatures (in flight), forms, organize/compress, OCR.
+- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme: annotations, protect/redact/signatures, forms, organize/compress and OCR (all shipped); the UX shell is in progress.
 
 ## Privacy
 
@@ -31,14 +31,14 @@ read only from the document itself or from certificates the user imports.
   save path (AES-128/rev 4).
 - **Redact:** true removal — the content is deleted from the file, never
   painted over; metadata sanitize; reachability GC with xref integrity so
-  nothing dangles (in flight for v1.2.0). Removal covers text runs, image
-  XObjects and annotations. **It does not cover vector graphics:** a filled
+  nothing dangles. Removal covers text runs, image XObjects and annotations.
+  **It does not cover vector graphics:** a filled
   path, chart or logo drawn under a mark stays in the file, and a mark that
   covers only such drawing is refused with a warning naming what remains
   rather than quietly reported as a success.
 - **Sign:** offline PFX/PKCS#12 import, CMS/PKCS#7 detached signatures, DocMDP
-  certification, and signature badges — strictly no network (in flight for
-  v1.2.0). Signing writes a new file beside the original and never rewrites it.
+  certification, and signature badges — strictly no network. Signing writes a
+  new file beside the original and never rewrites it.
   The badge reports `valid` / `modified` / `unknown` / `unsigned` and is
   deliberately conservative: trust is local configuration only. A certificate
   chains to something only if you imported it, and revocation information comes
@@ -47,8 +47,9 @@ read only from the document itself or from certificates the user imports.
   `valid`; importing the issuer's certificate and its revocation list is what
   lets a signature read `valid`. Signing with a certificate from the Windows
   store is not available yet; import the certificate's `.pfx` instead.
-- **Not in v1:** OCR of scanned PDFs (planned as P3.5), EPUB/DOCX, any form of
-  sync or cloud.
+- **OCR:** scanned pages with no text layer are recognised on-device (bundled
+  tesseract, English) so their words are searchable; nothing leaves the machine.
+- **Not in v1:** EPUB/DOCX, any form of sync or cloud.
 
 ## Platform
 
@@ -61,7 +62,12 @@ only if it is missing.
 - ✅ **v1.0.0** — the text-editing programme (in-place edits through reflow) complete.
 - ✅ **v1.0.1** — DocuPro naming + library migration.
 - ✅ **v1.1.0** — the annotation programme (13 kinds, comment pane, XFDF, annotation search).
-- 🔨 **v1.2.0** — protect + redact + offline signatures, in flight.
+- ✅ **v1.2.0** — protect, redact, and offline signatures.
+- ✅ **v1.3.0** — forms: AcroForm fill and XFDF form-data import/export.
+- ✅ **v1.4.0** — Fill & Sign: visual signatures, with the permanent no-cryptographic-weight label.
+- ✅ **v1.5.0** — organize completion (insert, combine, crop, numbering) and compress.
+- ✅ **v1.6.0** — on-device OCR: scanned pages become searchable.
+- ✅ **v1.6.1** — search finds the words on a scanned page (OCR fixes).
 
 ## Stack
 
@@ -70,14 +76,17 @@ React + TypeScript frontend.
 
 ## Status
 
-**P1 implemented.** Open a file and it appears in your library; it can be read
-(pages, zoom, keyboard navigation) and searched full-text, with indexing running
-in the background on import.
+**The P2 text-editing programme and the P3 parity programme have shipped.** Through
+v1.6.1 a document can be read, searched (including scanned pages), edited in place,
+annotated, protected, redacted, signed, organised, compressed, and filled. The UX
+shell (P3.6) is the work in progress towards 1.7.0.
 
 - ✅ P0 — Skeleton: app shell, provider seam, SQLite schema, full command surface.
 - ✅ P1 — Read PDF: PDFium rendering, page navigation, zoom, text extraction,
   background indexing into FTS5, and a search UI.
-- ⏭️  P2 — next phase, not yet specified.
+- ✅ P2 — Text editing: structure-aware in-place edits through line-level reflow.
+- ✅ P3 — Parity programme: annotations, protect/redact/signatures, forms, Fill & Sign,
+  organize/compress, and OCR. See `docs/P3-PLAN.md`.
 
 ## Build
 
