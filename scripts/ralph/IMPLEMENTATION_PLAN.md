@@ -1781,10 +1781,13 @@ programme with its own design gate.
   rule applies unchanged.
 - **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to
   install.
-- **The section is BLOCKED, not stalled (iteration 44, 2026-12-14).** All fifteen `S`-tasks are
-  resolved: twelve `[x]`, three `[!]`. The three are `[!]` because each needs a *user ruling* —
-  S5.1/S5.2 a selectable-text surface (reversing Q2/Q6), S6.1 a page-less annotation model — and
-  no ruling has landed since iterations 42/43. Iteration 44 re-verified both blockers against the
-  tree (unchanged) and the gate at `4b01b04` (green, both cargo shapes). **Do not open a fourth
-  blocked pass:** the next iteration should halt until S6.1 gets a ruling (recommended: option
-  (b), a pane compose box on the current page, no migration). S5.1 needs its own ruling.
+- **The section is COMPLETE pending phase sign-off (iteration 45, 2026-12-14).** All fifteen
+  `S`-tasks are resolved: **thirteen `[x]`**, and S5.1/S5.2 delegated `[>` to **P3.8** by the
+  2026-12-14 ruling (they need a selectable-text surface, which is a different phase with its own
+  design gate). There are **zero `[!]`**. S6.1 landed under ruling option (b) — a pane compose box
+  writing a real `note` on the current page, no migration — in iteration 45 (`6b51ea7`). The
+  earlier note here said "twelve `[x]`, three `[!]`, halt until S6.1 gets a ruling"; that went stale
+  the moment S6.1's ruling landed and its code merged, so it is corrected here rather than left to
+  halt a later iteration on a blocker that no longer exists. **No `S`-row is startable**; the loop's
+  next work is one of P3.8 (a different programme, out of this loop's scope), P2.7.6's installer
+  hand-test, or C-9/U-3 (ruled separate), none of which the P3.6 loop may pick up.

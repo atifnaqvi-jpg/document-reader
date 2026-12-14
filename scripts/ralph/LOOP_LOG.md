@@ -3036,3 +3036,47 @@ the library or not -- and then both pins consulted.
   - No P3.6 `S`-row is startable after this: S5.1/S5.2 are `[>]` (moved to P3.8), S6.1 is now
     `[x]`. The next iteration should read the plan's S6 section and P3.8 before picking work;
     do not reopen S5.1 without its selection surface.
+
+## Iteration 46 — P3.6 (no startable task) — blocked, stale note corrected
+
+- Task: **None startable.** Re-verified all fifteen P3.6 `S`-tasks against the tree: **thirteen
+  `[x]`** (S1.1-S1.4, S2.1-S2.3, S3.1-S3.3, S4.1, S4.2, S6.1) and **two `[>`** (S5.1, S5.2, moved to
+  P3.8 by the 2026-12-14 ruling). **Zero `[!]`.** The remaining `[~]` row is P2.7.6, awaiting an
+  installer hand-test the loop cannot perform; C-9/U-3 is ruled a separate task and P3.8 is a
+  different programme the P3.6 loop must not start.
+- Test: **none written, and that is the correct outcome here — say why.** There is no `S`-row whose
+  acceptance test could be written: the two remaining rows (S5.1/S5.2) are delegated to P3.8 and
+  would first require the selectable-text surface that phase exists to build, and writing a test
+  around it now would manufacture the very selection it claims to detect (the "fixture that cannot
+  distinguish correct from broken" class the loop forbids). P2.7.6 needs a human on an installer;
+  C-9/U-3 needs a command-signature design note and is out of this loop's scope. Nothing to write.
+- **What this iteration actually fixed:** the plan's own "Loop notes for this section" bullet still
+  said *"the section is BLOCKED… twelve `[x]`, three `[!]`… halt until S6.1 gets a ruling"*. That was
+  true at iteration 44 and became false the moment S6.1's ruling landed and its code merged
+  (`6b51ea7`, iteration 45). Left alone it would halt a later iteration on a blocker that no longer
+  exists — the same "stale pin reports a defect that is not there" failure the count pins exist to
+  prevent, one level up. Corrected to the measured state (thirteen `[x]`, two `[>]`, zero `[!]`,
+  COMPLETE pending phase sign-off).
+- Files: `scripts/ralph/IMPLEMENTATION_PLAN.md` (the stale loop note only),
+  `scripts/ralph/LOOP_LOG.md` (this entry). **No product code changed.**
+- Gate: measured green at HEAD `6b51ea7` this iteration, all six commands —
+  `cargo test` **1223 passed / 127 ignored**, AND `-- --include-ignored` **1350 passed / 0 ignored**
+  (both exact `-ne` pins asserted by `gate.sh`), `cargo clippy --all-targets -- -D warnings` clean,
+  `cargo fmt --check` clean, `npx tsc --noEmit` clean, `npx vitest run` **404 passed** (38 files).
+  No guard reads `IMPLEMENTATION_PLAN.md` or `LOOP_LOG.md` (`git grep` over `src`, `src-tauri/src`,
+  `src-tauri/tests` returns 0), so this docs-only edit cannot move the suite; the green stands.
+- Commit: `docs(p3.6): iteration 46 — correct the stale "section blocked" note to the measured state`
+- Learned:
+  - **The stale-note hazard is the mirror of the stale-pin hazard.** A count pin that says 70 while
+    the tree says 76 reports a defect that is not there; so does a prose note that says "three
+    `[!]`, halt" while the tree has zero. Both are *committed* text going stale relative to the
+    tree, and both mislead the next reader in the same direction — toward stopping on phantom work.
+    When a ruling lands mid-stream (as S6.1's did), the loop note that recorded the *previous*
+    blocked verdict is now a lie and must be corrected in the same pass that closes the row.
+  - **A blocked iteration is still worth one real check.** Rather than a fourth identical re-read,
+    this pass (a) re-derived the status counts from the tree (`grep -c` over the S-section:
+    13/2/0), not from the log, and (b) ran the whole gate at HEAD. The first caught the stale note;
+    the second confirms the base the note now describes is green in both cargo shapes.
+  - **What unblocks the loop:** nothing in P3.6. The next startable unit is P3.8.1 (P3.8's own first
+    row, its own design gate) or a P2.7 iteration. Do not open P3.8 from this loop — its section
+    explicitly says so, and its first row is a decision (C-8's replacement) before it is code.
