@@ -1598,7 +1598,8 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ### S5 — contextual entries
 
-- [!] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
+- [>] **S5.1** **"Recognize text" in the selection menu** (Q3), keeping automatic indexing.
+      **MOVED to P3.8 by the 2026-12-14 ruling — not P3.6 work.**
       Acceptance: selecting text on an image-only page offers the action; invoking it runs
       recognition for the document; selecting text on a born-digital page does not offer it.
       **Mutation:** offer it unconditionally → the second assertion dies.
@@ -1623,22 +1624,28 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
         where a text layer exists — i.e. **born-digital**, the opposite of the case the
         acceptance targets. On a scan it is empty.
 
-      This needs a **user ruling**, not an iteration's judgement (the loop rule: *a task that
-      contradicts the contract is one to stop on, not to reinterpret*). The options are:
+      **RULED 2026-12-14 (user): option (a) — schedule the selectable-text layer as its own
+      phase.** S5.1 is therefore not implementable in P3.6 and is **moved out of this programme**
+      into a new phase, **P3.8 — the selectable-text layer** (see the phase section added below).
+      S5.2 follows it. Do **not** build a selection surface in P3.6, and do not reinterpret S5.1
+      against a different surface here: the ruling names the phase, and the phase owns it.
+
+      Original analysis, kept because it is the reason for the ruling (was: needs a ruling):
       (a) schedule the selectable-text layer + pixel→PDF mapping as its own phase (reversing
       Q2/Q6 for a later release), which makes S5.1 implementable; (b) redefine S5.1 against a
       surface that exists (e.g. the search empty-state or a page affordance) — a design change
       needing sign-off; or (c) drop it as an accepted refusal under C-8. **Do not fabricate a
       selection surface and a test that manufactures the very selection it claims to detect.**
 
-- [!] **S5.2** The selection menu **anchors to the selection**, not the pointer (design §4.3),
+- [>] **S5.2** The selection menu **anchors to the selection**, not the pointer (design §4.3),
+      **MOVED to P3.8 with S5.1.**
       with icon actions in row 1 and labelled actions in row 2.
       **BLOCKED behind the same missing surface as S5.1** (iteration 42). A menu cannot "anchor
       to the selection" where no selection exists; this resolves with S5.1's ruling.
 
 ### S6 — comments: two entry points, one list
 
-- [!] **S6.1** A compose box at the top of the Comments pane for a **document-level** comment,
+- [ ] **S6.1** A compose box at the top of the Comments pane for a **comment on the current page**,
       alongside the existing page-anchored popup. Both land in the same list.
       Acceptance: a pane-composed comment and a page-anchored comment both appear in the list,
       and the pane-composed one carries no page anchor.
@@ -1672,8 +1679,24 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
         is *wanted* (`docs/P3.6a-FEATURE-INVENTORY.csv`: "CommentPane (list only, no pane compose)")
         but *how to model* a page-less comment is undecided.
 
-      This needs a **user ruling**, not this iteration's guess (loop rule: *a task that contradicts
-      the contract is one to stop on, not to reinterpret*). Options:
+      **RULED 2026-12-14 (user): option (b) — redefine S6.1 within the current model.**
+      The pane compose box creates a **real `note` on the current page**, so it saves and
+      round-trips through the existing writer, XFDF and search paths with **no migration and no
+      schema rebuild**. It is presented **without a page-jump control and without a
+      click-on-page origin**, which is the UX half of "two entry points, one list". The
+      acceptance is amended below; the literal "no page anchor" wording is **withdrawn by this
+      ruling** because the model is page-required by P2-D4 and D-A2, and a page-less row would be
+      dropped silently by `apply_annotations` — the "text the user wrote that vanishes" failure
+      D3/D-A2 exist to prevent.
+
+      **Amended acceptance (binding):** a comment composed in the pane appears in the same list
+      as a comment created by the page popup; the pane-composed one records the page it was
+      written on, carries **no page-jump control**, and **survives a save + reopen**. Both entry
+      points write through one path, so the list cannot diverge.
+      **Mutation:** make the pane compose box write to a non-persisted in-memory list → the
+      save-and-reopen assertion dies.
+
+      Original analysis, kept because it is why (b) rather than (a) (was: needs a ruling):
       (a) **Schedule the model change** as its own migration — `page: Option<u32>` across model,
       schema (table rebuild), writer (a spec-legal home for a page-less annotation, which a plain
       PDF annotation lacks), XFDF, search, flatten, and undo. The largest, and the only one that
@@ -1685,6 +1708,51 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       (c) **Accept the refusal under C-8** and drop the pane compose box from the shell.
       **Do not** fabricate a page-less row the save path drops, nor a test that manufactures the
       anchorless state the code cannot represent.
+
+---
+
+## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
+
+**Why this is a phase and not a task:** S5.1 asked for "Recognize text" in the *selection menu*,
+and there is no selection surface to put it in. Recognised text is stored only in FTS5 by ruling
+**Q2** (D-C6), no pixel→PDF mapping exists by ruling **Q6** (D-C10), and the page renders as a
+raster `<img>` with `user-select: none`. Reversing Q2 and Q6 is a programme, not an iteration.
+
+**The phase's own scope, in dependency order.** Each row needs its own design note before code,
+and the design must say what it does to the released statement *"you cannot select, copy, or
+highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`):
+
+- **[ ] P3.8.1** Decide and record **C-8's replacement**: what the product says once text *is*
+  selectable, and what remains true (e.g. that the layer is derived and may be imperfect).
+- **[ ] P3.8.2** **Pixel→PDF coordinate mapping** — reverses Q6/D-C10. Needs a tested transform
+  that survives zoom, rotation and scroll, and a stated accuracy bound.
+- **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
+  DOM overlay derived from it — reverses Q2/D-C6. The choice matters: a real PDF layer makes text
+  selectable *and* copyable, and makes the artefact durable outside the app.
+- **[ ] P3.8.4** **Write recognised words onto the page** at recognition time instead of FTS-only,
+  with the FTS index still built from the same words (one source, two readers).
+- **[ ] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level
+  counts exist (`IndexStatus.pagesImageOnly`), so "selecting text on an image-only page" cannot be
+  evaluated per page.
+- **[ ] P3.8.6** **S5.1 itself** — "Recognize text" in the selection menu, on the surface that
+  now exists. Then **S5.2**, the menu anchored to the selection.
+
+**Do not start P3.8 in the P3.6 loop.** The loop's prompt scopes P3.6; a row here is a different
+programme with its own design gate.
+
+## Carried defect — fix separately, and it is part of the plan
+
+- **[ ] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
+  **Observed in the tree at `4b01b04`:** `runDerived` (`src/components/EditorPane.tsx:217`) takes a
+  `label`, discards it (`void label`, `:229`) and never calls `push`; rotate (`:355`) and delete
+  (`:366`) are in-place edits the UI treats as derived-file exports, so they are saved as **new
+  files** and never enter history. A user who rotates a page cannot undo it.
+  **Why it is not a one-line fix:** undo needs a *before* snapshot of the page tree, and the page
+  commands do not return one — this is a **command-signature change**, so it needs its own design
+  note (`docs/P2.7-TEXT-EDITING-PARITY-PLAN.md`, "U-3") and its own gate.
+  **Ruled 2026-12-14 (user): fix separately, and keep it on the plan** — i.e. it is recorded here
+  so it cannot be lost, and it is **not** picked up by the P3.6 loop, which would otherwise
+  reinterpret a P2.7 row as P3.6 work.
 
 ---
 
