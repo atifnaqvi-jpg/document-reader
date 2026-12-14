@@ -1647,9 +1647,11 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 - [ ] **S6.1** A compose box at the top of the Comments pane for a **comment on the current page**,
       alongside the existing page-anchored popup. Both land in the same list.
-      Acceptance: a pane-composed comment and a page-anchored comment both appear in the list,
-      and the pane-composed one carries no page anchor.
-      **Mutation:** drop the anchorless case → the test dies.
+      Acceptance: a pane-composed comment and a page-anchored comment both appear in the list;
+      the pane-composed one carries **no page-jump control** and no click-on-page origin, records
+      the page it was written on (the model is page-required by P2-D4/D-A2, see the ruling below),
+      and **survives save + reopen**.
+      **Mutation:** write the pane comment to an in-memory list → the save-and-reopen case dies.
 
       **BLOCKED (2026-12-14, iteration 43) — the acceptance requires a page-less annotation, and
       the annotation model is page-required by frozen decision; making it optional is an un-ruled
