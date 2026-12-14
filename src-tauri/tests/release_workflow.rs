@@ -426,6 +426,35 @@ fn publish_input(text: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Reads `AGENTS.md`, the rule file a human and an agent read first.
+fn agents_md() -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("src-tauri must have a parent directory")
+        .join("AGENTS.md");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
+}
+
+/// The `prerelease` value `AGENTS.md` claims `release-windows.yml` sets.
+///
+/// `AGENTS.md` stated this fact in the present tense ("The `prerelease: true` in
+/// `release-windows.yml` is guarded; flip it ... when P2.8 ships") and nothing read it, so it
+/// drifted: the workflow flipped to `false` when 1.0.0 shipped, the flip condition was met, and
+/// the rule file kept telling every iteration the flip was still pending. This is the L-series
+/// defect class — an instruction carrier stating a fact the source denies — one carrier over.
+///
+/// Extracted from the backticked `` `prerelease: X` `` rather than a whole-file `contains`,
+/// because a stray `prerelease: true` in prose or a comment would otherwise satisfy it. The
+/// coverage case in the test body feeds it a defect sample where the claimed value disagrees
+/// with the guarded one.
+fn agents_prerelease_claim(text: &str) -> Option<String> {
+    let needle = "`prerelease: ";
+    let start = text.find(needle)? + needle.len();
+    let rest = &text[start..];
+    let end = rest.find('`')?;
+    Some(rest[..end].trim().to_string())
+}
+
 #[test]
 fn a_tag_publishes_a_full_release_since_1_0_0() {
     let text = workflow();
@@ -433,13 +462,49 @@ fn a_tag_publishes_a_full_release_since_1_0_0() {
         text.contains("softprops/action-gh-release"),
         "the publish step is gone; this guard would otherwise pass vacuously"
     );
+    let published = publish_input(&text, "prerelease");
     assert_eq!(
-        publish_input(&text, "prerelease").as_deref(),
+        published.as_deref(),
         Some("false"),
         "the publish step must set `prerelease: false` explicitly. 1.0.0 completes text \
          editing, so its tag publishes as a full release; leaving this at `true` marks the \
          shipped release as intermediate, and omitting the key states it by accident rather \
          than on purpose"
+    );
+
+    // `AGENTS.md` is a third carrier of this same fact: it tells every iteration what the
+    // workflow sets and what still has to be flipped. It stated `prerelease: true` and "flip it
+    // ... when P2.8 ships" long after 1.0.0 had shipped and the flag had been flipped to `false`.
+    // A rule file that misdescribes the release pipeline is the L-1/L-2/L-3/L-4 defect one carrier
+    // further: nothing read it, so it drifted. Hold the claim to the workflow's actual value.
+    let agents = agents_md();
+    assert_eq!(
+        agents_prerelease_claim(&agents).as_deref(),
+        published.as_deref(),
+        "AGENTS.md's `prerelease:` claim disagrees with `release-windows.yml`: the workflow sets \
+         `prerelease: {published:?}`, so the rule file must state the same value. It is the file \
+         an agent reads first, and a stale claim there describes a release pipeline the tree does \
+         not have."
+    );
+    // The stale temporal claim is the load-bearing half: even a corrected value beside the old
+    // "when P2.8 ships" sentence would still tell an iteration a flip is pending. P2.8 shipped at
+    // `v1.0.0`, so that sentence must be gone.
+    assert!(
+        !agents.contains("when P2.8 ships"),
+        "AGENTS.md still says to flip the prerelease flag `when P2.8 ships`, but P2.8 shipped at \
+         `v1.0.0` and the flag is already `false`; the sentence describes a pending action that \
+         has already been taken"
+    );
+
+    // Coverage for the parser, fed a *defect* sample: it must read the backticked claim, not a
+    // value named in surrounding prose, or it would pass against the exact drift it exists to
+    // catch.
+    let defect = "The `prerelease: true` in `release-windows.yml` is guarded; a comment notes \
+                  `prerealese: false` elsewhere but that is not the claim.";
+    assert_eq!(
+        agents_prerelease_claim(defect).as_deref(),
+        Some("true"),
+        "the claim parser must read the backticked `prerelease:` value, not a stray value in prose"
     );
 }
 

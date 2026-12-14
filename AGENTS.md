@@ -363,8 +363,11 @@ publishes first, the earlier one needs a new number.
 Six version carriers must agree (`tests/release_version.rs` enforces it), and
 `docs/RELEASE-NOTES.md` must gain a section before the bump lands.
 
-Release tags publish as **pre-releases** until 1.0.0. The `prerelease: true` in
-`release-windows.yml` is guarded; flip it and the guard together when P2.8 ships.
+Release tags publish as **full releases** since 1.0.0 (`v1.0.0` was the first; the tree is now
+past it). The publish step in `release-windows.yml` states `prerelease: false` explicitly, and
+`tests/release_workflow.rs` (`a_tag_publishes_a_full_release_since_1_0_0`) pins both that value
+and this sentence's agreement with it. Every tag before 1.0.0 was a pre-release by ruling Q7; a
+later phase that wants one back changes the key and the guard in the same commit.
 
 ## Programme documents (read when planning past P2.8)
 

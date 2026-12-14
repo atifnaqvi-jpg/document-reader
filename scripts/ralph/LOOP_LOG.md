@@ -3411,3 +3411,72 @@ the library or not -- and then both pins consulted.
   - **No count moved.** Body-only additions inside one existing `#[test]`; `PLAIN_PASSED`,
     `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two `ci_workflow.rs` literals
     are untouched, so the six carriers did not move and `gate.sh`'s exact pins still pass.
+
+## Iteration 53 — L-5 (AGENTS.md claimed the release flag was still `prerelease: true` and pending a flip at P2.8, after both were false/done) — green
+- Task: No P3.6 `S`-row is startable (15 `[x]`, S5.1/S5.2 `[>` moved to P3.8, zero `[!]`); P2.7
+  rows `[~]` awaiting the user's hand test, C-9/U-3 ruled separate, P3.8 out of this loop's
+  scope. Probing that, the sixth instruction-shaped carrier surfaced: `AGENTS.md`'s "Version and
+  phase numbering" section. It read *"Release tags publish as **pre-releases** until 1.0.0. The
+  `prerelease: true` in `release-windows.yml` is guarded; flip it and the guard together when P2.8
+  ships."* The workflow sets `prerelease: false` (`release-windows.yml:442`), P2.8 shipped at tag
+  `v1.0.0`, and the tree is past 1.0.0 — so the rule told every iteration a release flag was still
+  the pre-1.0.0 value and an action was still pending, both false. Same defect class as
+  L-1/L-2/L-3/L-4 (an instruction carrier stating a fact the source denies), one carrier over.
+  `tests/release_workflow.rs` pinned the workflow's value but nothing read what `AGENTS.md`
+  *claimed* about it.
+- Test: `a_tag_publishes_a_full_release_since_1_0_0` (`tests/release_workflow.rs`), extended
+  body-only — no new `#[test]`, no count carrier moved. **Red before: yes** — with the stale
+  sentence it failed `AGENTS.md's `prerelease:` claim disagrees with `release-windows.yml`: the
+  workflow sets `prerelease: Some("false")` ... left: Some("true") right: Some("false")`, the right
+  reason. A parser coverage case was added inside the same body (a defect sample whose prose
+  carries a decoy `prerealese: false`), so a broken `agents_prerelease_claim` fails its own
+  assertion rather than returning a plausible value.
+- Files: `AGENTS.md` (the stale prerelease paragraph rewritten to the shipped reality and the
+  "when P2.8 ships" clause dropped), `src-tauri/tests/release_workflow.rs` (a `agents_md` +
+  `agents_prerelease_claim` helper pair and the guard body additions — body-only),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (L-5 row), `scripts/ralph/LOOP_LOG.md`. **No product code
+  changed** — an instruction carrier and its guard.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact `-ne` pins asserted by the gate),
+  fmt clean, clippy clean (`-D warnings`), tsc clean, vitest **404 passed** (38 files). Both cargo
+  shapes, both counts. Body-only test change: no count carrier moved.
+- Commit: `fix(loop): hold AGENTS.md's prerelease claim to the workflow it describes`
+- Mutation-verified, **each mutation in the guarded file, each a pair (restored green after)**,
+  through `scripts/mutate.sh` with `MUTATE_RUNTIME_READ=AGENTS.md` (runtime-read class, so
+  `Compiling` is neither required nor evidence; harness exit 0 **CAUGHT** both):
+  1. `prerelease: false` → `true` in the AGENTS claim (the equality half). `diff` showed the line
+     changed, `git diff --stat` named `AGENTS.md`, harness exit 0 **CAUGHT**; restored, guard
+     green again.
+  2. Re-appending the stale *"until 1.0.0 … when P2.8 ships"* sentence **alongside** the corrected
+     `false` value (the negative-assertion half). The equality still held — the corrected value was
+     present — but the `!contains("when P2.8 ships")` assertion caught the re-added sentence,
+     proving it is independently load-bearing rather than dead weight beside the equality. `diff`
+     showed the line appended, `git diff --stat` named `AGENTS.md`, harness exit 0 **CAUGHT**;
+     restored byte-identical (`diff` empty), guard green again.
+- Learned:
+  - **The L-series is still not finished at L-4.** L-1/L-2/L-3 fixed counts and gate shape; L-4
+    fixed the gate *set* in the "never weaken" rule. The **release-pipeline description** in
+    `AGENTS.md` is a further fact the tree denies, and it is the one most likely to mislead:
+    it described a *pending release step* the reader is told to perform, so an iteration that
+    trusted it would think the prerelease flip was still ahead when it was two minor versions
+    behind. The prompt's "no memory of previous iterations" makes a stale present-tense rule file
+    uniquely costly.
+  - **A guard must cross two carriers, not re-assert one.** `a_tag_publishes_a_full_release_since_1_0_0`
+    already pinned the workflow's value; the defect was that `AGENTS.md`'s *description of* that
+    value was never compared to it. Reading the workflow and asserting its value, then separately
+    asserting AGENTS says the same, is what makes the pair load-bearing — the equality alone would
+    pass a workflow that was still `true` as long as AGENTS also said `true`. Here the workflow is
+    the source of truth and AGENTS is held to it.
+  - **The stale *temporal* claim is a second half, and the equality cannot see it.** Mutation 2 is
+    the general lesson: a corrected value beside the old "do X when Y ships" sentence still tells
+    the reader to do X. So the sentence itself needs a negative assertion; the equality on
+    `false`/`true` would pass regardless.
+  - **Parse the backticked claim, not a substring.** `AGENTS.md` (like `README.md`'s release notes)
+    names `prerelease` in several places; `file.contains("prerelease: true")` would pass against a
+    file that says `false` in the claim and `true` in an unrelated aside. `agents_prerelease_claim`
+    reads only the backticked `` `prerelease: X` ``, and the coverage case proves it ignores a
+    decoy value in prose.
+  - **No count moved.** Helpers plus a body extension inside one existing `#[test]`;
+    `PLAIN_PASSED`, `INCLUDED_PASSED`, the four `PIN_*`, the workflow floors and the two
+    `ci_workflow.rs` literals are untouched, so the six carriers did not move and `gate.sh`'s
+    exact pins still pass.

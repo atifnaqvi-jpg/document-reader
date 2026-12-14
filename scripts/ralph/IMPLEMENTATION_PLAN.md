@@ -1893,6 +1893,33 @@ programme with its own design gate.
   *missing*-gate direction, so the check is not merely an equality satisfied by an extra name;
   harness exit 0 **CAUGHT**, diff named `README.md`).
 
+- **[x] L-5 (loop infrastructure)** **`AGENTS.md` told every iteration the release flag was still
+  `prerelease: true` and to flip it "when P2.8 ships" — after 1.0.0 had shipped and the flag had
+  been flipped to `false`.** The rule file's "Version and phase numbering" section carried the
+  sentence *"Release tags publish as **pre-releases** until 1.0.0. The `prerelease: true` in
+  `release-windows.yml` is guarded; flip it and the guard together when P2.8 ships."* The workflow
+  sets `prerelease: false` (`release-windows.yml:442`), P2.8 shipped at tag `v1.0.0`, and the tree
+  is past 1.0.0 — so the rule stated, in the present tense, a pipeline the tree does not have and
+  a pending action already taken. `tests/release_workflow.rs` pinned the workflow's value
+  (`a_tag_publishes_a_full_release_since_1_0_0`) but nothing read what `AGENTS.md` *claimed* about
+  it, so the claim drifted. This is the L-1/L-2/L-3/L-4 defect class one carrier further: an
+  instruction file stating a fact the source denies, guarded by nothing.
+  **Fixed 2026-12-14 (iteration 53).** The sentence now states the shipped reality (full releases
+  since 1.0.0, `prerelease: false` explicit, the guard named) and drops the "when P2.8 ships"
+  pending-action clause. Guarded by extending the **existing** `a_tag_publishes_a_full_release_since_1_0_0`
+  body — body-only, so no test count moved — with a parser `agents_prerelease_claim` that reads the
+  backticked `` `prerelease: X` `` claim (not a whole-file `contains`, so a stray value in prose
+  cannot satisfy it), asserts it equals the workflow's parsed value, **and** a negative assertion
+  that the stale `when P2.8 ships` sentence is gone. A defect-shaped coverage case feeds the parser
+  a sample whose prose contains a decoy `prerealese: false`.
+  Mutation-verified in the guarded file, a pair each, restored green after
+  (`MUTATE_RUNTIME_READ=AGENTS.md`, harness exit 0 **CAUGHT** both):
+  (1) `prerelease: false` → `true` in the claim (the equality half; `diff` named the line);
+  (2) re-appending the stale "until 1.0.0 … when P2.8 ships" sentence *alongside* the corrected
+  `false` value (the negative-assertion half, proving it is independently load-bearing — an
+  equality that still holds because the corrected value sits beside the stale sentence is not
+  enough). `diff` confirmed each mutation landed and `git diff --stat` named `AGENTS.md` both times.
+
 ---
 
 ## Loop notes for this section
