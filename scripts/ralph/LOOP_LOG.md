@@ -3880,3 +3880,42 @@ the library or not -- and then both pins consulted.
     the fix (walk the whole `.content` column before the pane, excluding transient
     status/alert/dialog lines) is specified in the D-1b row and must be mutation-verified with the
     existing three cases staying green while the new case dies.
+
+## Iteration 62 — P3.7d D-1b (the displacement guard now reads the whole content column) — green
+- Task: Close the hole iteration 61 found in P3.7.6's guard — an always-mounted settings surface
+  inserted as an `App`-level sibling before the pane displaced the page while every `bands()`
+  assertion (which reads only `pane().children`) stayed green. This is the first unchecked,
+  unblocked row in the plan; D-3 is still a ruling request and was not touched.
+- Test: new fourth case in `src/App.page-displacement.test.tsx`,
+  `leaves nothing in the content column above the pane, where bands() cannot look`. **Red before:
+  yes, with the defect restored** — this is a guard task, so the clean tree has no band and cannot
+  be red by construction. Mutation: an `App`-level `<section aria-label="Ghost settings">` before
+  `<EditorPane>` (`git diff --stat` named `App.tsx`) made **only** the new case die, naming
+  `Ghost settings`; the three existing cases stayed green (4 → 1 failed / 3 passed). Restored
+  byte-identical (`git diff src/App.tsx` empty) → 4/4 green. That asymmetry — existing three green,
+  new one red — is the proof the new assertion is load-bearing rather than a restatement of
+  `bands()`.
+- Files: `src/App.page-displacement.test.tsx` (new `abovePane()` helper + fourth case + mutation
+  note in the header); `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-1b `[x]` + landed note); this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **431 passed** (45 files; was 430, +1).
+  Both cargo shapes, both counts. Frontend-test-only; no Rust test changed, so no count carrier
+  moved.
+- Commit: `test(p3.7d): the displacement guard reads the whole content column, not just the pane's children`
+- Learned:
+  - **The hole was positional, not semantic.** `bands()` answered "what is inside the pane above
+    the page", but the page is displaced by anything above `.document-view` in `.content`,
+    whatever its parent. Walking `pane().parentElement.children` up to the pane and asserting the
+    run is empty closes the class, not just iteration 61's `Ghost settings` instance.
+  - **`pane().parentElement === .content` is asserted as a precondition.** If the pane were later
+    re-nested (the D-1b defect is *about* nesting), the walk would silently measure the wrong
+    column; the precondition makes a re-nested tree fail loudly instead of passing on an empty
+    slice.
+  - **Transient lines are exempt by `role`, exactly as in `bands()`.** `IndexingIndicator` renders
+    `role="status"`/`role="alert"` inside `.content` above the pane; they are not layout bands. The
+    two helpers now share that rule, so a status line added later does not force the column case
+    red for the wrong reason.
+  - **A guard task cannot be "red before" on a clean tree.** Per the plan row, red means "with the
+    defect restored"; the mutation is the test. Recorded the mutation pair rather than claiming a
+    red run that cannot exist.

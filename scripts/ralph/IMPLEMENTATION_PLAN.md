@@ -1921,18 +1921,21 @@ summoned.
   arm of the panel host, summoned by a new **Edit text** catalogue card (`PanelToolId` gains
   `"textedit"`); its unconditional mount is gone — moved, not deleted, so the run list, the edit
   form, the refusal text and the substitution/ActualText notices all still exist, found by their
-  labels in the panel. The guard is `src/App.page-displacement.test.tsx` (3 cases, **red before**:
-  the third band was `Edit text (page 1)`). Because jsdom has no layout engine, the bound is the
+  labels in the panel. The guard is `src/App.page-displacement.test.tsx` (3 cases at landing,
+  **red before**: the third band was `Edit text (page 1)`; 4 after D-1b, iteration 62). Because
+  jsdom has no layout engine, the bound is the
   **DOM stack** between the content top and the viewer, not pixels: `CHROME_BANDS = 2` names the
   two bands a user sees above the page — the tool-settings region (saying "Select", owning no
   fieldset) and the persistent *Document actions* row — in order, and asserts the viewer is the
   very next element after the pane. A ninth fieldset re-added above the page fails by name and
   by position; a summoned tool must render *inside* the one settings band, not as a new one.
-  **Known gap (iteration 61):** the guard reads only `pane().children`, so a settings surface
-  mounted one level up — an `App`-level sibling before the pane inside `.content` — survives all
-  three cases (mutation-verified). The "ninth fieldset re-added above the page fails by name and by
-  position" claim therefore holds only for a band *inside* the pane. Tracked as **D-1b** under
-  P3.7d, with the column-walking fix specified there.
+  **Known gap closed (iterations 61→62):** iteration 61 found that the guard read only
+  `pane().children`, so a settings surface mounted one level up — an `App`-level sibling before the
+  pane inside `.content` — survived all three cases (mutation-verified). Iteration 62 closed it
+  (`D-1b`): a fourth case walks the whole content column above the pane via `abovePane()`, exempting
+  the same transient `status`/`alert`/`dialog` lines `bands()` exempts, and asserts it is empty. The
+  "ninth fieldset re-added above the page fails by name and by position" claim now holds for the
+  whole column, not only a band *inside* the pane.
   **Mutations, two, each a red→restored-green pair in the file the guard reads:** (1) re-mount
   `TextEditPanel` unconditionally after the actions row (`EditorPane.tsx`) → all three cases die
   (band count 3, last band named "Edit text (page 1)", viewer not preceded by the pane); (2) make
@@ -2015,7 +2018,7 @@ mine from S1.1/S4.1.
   --stat` named `App.tsx` and restoring gave 2/2 green. Both cargo pins (1223/127, 1350/0) and the
   six count carriers are unchanged; vitest moved 428 → **430** (the new file's two cases), no pin.
 
-- [ ] **D-1b (discovered iteration 61) — P3.7.6's displacement guard cannot see an `App`-level
+- [x] **D-1b (discovered iteration 61) — P3.7.6's displacement guard cannot see an `App`-level
   mount above the pane.** While landing D-1, the P3.7.6 guard (`src/App.page-displacement.test.tsx`)
   was mutation-tested with a `<section aria-label="Ghost settings"><fieldset>…` inserted as an
   `App`-level sibling *before* the pane (i.e. between `.content`'s top and the viewer). **The mutant
@@ -2032,7 +2035,17 @@ mine from S1.1/S4.1.
   pane; the three existing cases stay green and only the new case may die (that asymmetry is the
   proof the new assertion is load-bearing). Verified red on the clean tree is impossible (there is
   no band), so this is a guard task: red-before means "with the defect restored", green means
-  "clean". Not started — D-1 outranked it as the blocking defect.
+  "clean".
+  **Landed iteration 62.** `abovePane()` walks `pane().parentElement.children` up to the pane,
+  skipping transient `status`/`alert`/`dialog` lines (the same exemption `bands()` makes, so the
+  indexing line is not a band). New fourth case
+  `leaves nothing in the content column above the pane, where bands() cannot look` asserts the
+  precondition `pane().parentElement === .content` and that the column is empty. **Mutation,
+  red→restored-green in the file the guard reads:** an `App`-level `<section aria-label="Ghost
+  settings">` inserted before `<EditorPane>` (`App.tsx`) made **only** the new case die, naming
+  `Ghost settings`, while the three existing cases stayed green; `git diff --stat` named `App.tsx`
+  and restoring gave 4/4 green. vitest 430 → **431**; both cargo pins and the six count carriers
+  unchanged.
 
 - [ ] **D-2 — `All tools` is only reachable when side panels are shown.**
   The tab strip is inside the chrome that `Menu.tsx:196` hides with `chromeHidden`. So hiding side

@@ -40,6 +40,10 @@
  * 2. Add any new always-mounted settings fieldset above the viewer → the band count dies by name.
  * 3. Put a summoned tool's settings *outside* the panel host as a new band → the band count and
  *    "no fieldset above the page" die even with a tool chosen.
+ * 4. Mount an always-on settings surface as a sibling of the pane inside `.content` (D-1b) →
+ *    `bands()` cannot see it (it reads only the pane's children), but the content-column case
+ *    dies by the surface's name. The three cases above stay green under this mutation, which is
+ *    the proof that the column assertion is load-bearing rather than a restatement.
  */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -138,6 +142,28 @@ function bands(): Element[] {
 /** The stated bound: two chrome bands, the tool-settings region and the actions row. */
 const CHROME_BANDS = 2;
 
+/**
+ * Everything in the content column above the pane (D-1b).
+ *
+ * `bands()` reads only the pane's children, so a settings surface mounted one level up — a
+ * sibling of the pane inside `.content`, which is exactly where `App` mounts document-level
+ * chrome — displaces the page while staying invisible to every `bands()` assertion. This walks
+ * the column instead: each element before the pane, minus the transient status/alert/dialog
+ * lines `bands()` also skips. A surface here is the same 470 px defect by position.
+ */
+function abovePane(): string[] {
+  const column = pane().parentElement;
+  if (!column) throw new Error("the pane has no parent column");
+  const transient = new Set(["dialog", "status", "alert"]);
+  const named: string[] = [];
+  for (const el of Array.from(column.children)) {
+    if (el === pane()) break;
+    if (transient.has(el.getAttribute("role") ?? "")) continue;
+    named.push(el.getAttribute("aria-label") ?? el.className ?? el.tagName);
+  }
+  return named;
+}
+
 describe("P3.7.6: the page is not displaced while no tool is chosen", () => {
   it("stacks exactly two chrome bands above the page, and no tool's settings", async () => {
     backend = shellWithDocument();
@@ -203,6 +229,25 @@ describe("P3.7.6: the page is not displaced while no tool is chosen", () => {
     expect(bands()).toHaveLength(CHROME_BANDS);
     expect(
       Array.from(pane().children).filter((el) => el.tagName === "FIELDSET"),
+    ).toEqual([]);
+  });
+
+  it("leaves nothing in the content column above the pane, where bands() cannot look", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    // The precondition: the pane really is a child of `.content`, so walking its siblings is a
+    // walk over the column a user scrolls. A helper that threw here would be measuring nothing.
+    expect(pane().parentElement).toBe(document.querySelector(".content"));
+
+    // The column above the pane is where `App` mounts document-level chrome (the signature badge,
+    // the protect/sign actions, the indexing line). None of those is a *settings* surface, and none
+    // takes layout space above the page the way a tool's fieldset did. The transient status/alert
+    // lines `IndexingIndicator` renders are exempt, exactly as `bands()` exempts them.
+    expect(
+      abovePane(),
+      "a settings surface is mounted in the content column above the pane, where bands() cannot see it",
     ).toEqual([]);
   });
 });
