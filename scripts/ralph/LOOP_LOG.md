@@ -3919,3 +3919,64 @@ the library or not -- and then both pins consulted.
   - **A guard task cannot be "red before" on a clean tree.** Per the plan row, red means "with the
     defect restored"; the mutation is the test. Recorded the mutation pair rather than claiming a
     red run that cannot exist.
+
+## Iteration 63 — P3.7d D-2 (focus mode keeps the catalogue) — green
+- Task: Make the tool catalogue reachable when the side panels are hidden. Hiding side panels is a
+  *reading* choice (UX-DESIGN §2.1: library, search, metadata) and must not take the tools away.
+- Test: two halves, one per defect.
+  1. `tests/app_css_chrome.rs::the_focus_mode_still_hides_the_panes_but_not_the_tool_panel` — **red
+     before: yes.** It failed naming `.workspace.chrome-hidden .tools-panel`: the focus-mode rule
+     hid the very panel both the `All tools` tab and the D-1 Menu item open.
+  2. `src/App.focus-tools.test.tsx` (mounted) — **red means "with the entry point removed"**: on the
+     clean tree it is green because D-1's Menu item exists; its mutation (delete the Menu item) is
+     the proof it is load-bearing. jsdom cannot see `display:none`, so no mounted test can catch
+     defect 1; the two halves are different bugs and neither implies the other.
+- Files: `src/App.css` (drop `.tools-panel` from the `.chrome-hidden` hide rule; comment records why
+  the panel is not a reading sidebar); `src-tauri/tests/app_css_chrome.rs` (new guard + the sidebar
+  preconditions); `src/App.focus-tools.test.tsx` (new mounted reachability case); the six count
+  carriers: `src-tauri/tests/test_count_pins.rs` (1224/1351/1224/1330 + measured notes),
+  `scripts/ralph/gate.sh` (PIN 1224/1351), `.github/workflows/ci.yml` (Linux `-lt 1224`, Windows
+  `-lt 1330`, comments), `.github/workflows/release-windows.yml` (`-lt 1330`, comment),
+  `src-tauri/tests/ci_workflow.rs` (linux floor literal 1224), `scripts/ralph/PROMPT.md`
+  (`# 1224 passed, 127 ignored` / `# 1351 passed, 0 ignored`), `README.md` (`1351 passed, 0
+  ignored`); `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-2 `[x]` + landed note and the Menu-only
+  decision); this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1224 passed / 127 ignored**, AND
+  `--include-ignored` **1351 passed / 0 ignored** (both exact `-ne` pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **432 passed** (46 files; was 431, +1).
+  Both cargo shapes, both counts. One new Rust test in both shapes, ignored unchanged; Windows
+  derived `1351 - 3 - 20 + 3 - 1 = 1330`. Every number **measured** on this host, not incremented.
+- Commit: `5de06f7`
+- Mutation-verified, each mutation in the file the guard reads, each red→restored-green:
+  1. Restored `.workspace.chrome-hidden .tools-panel { display:none }` in `src/App.css`;
+     `git diff --stat` named `App.css`; `scripts/mutate.sh --test app_css_chrome
+     the_focus_mode_still_hides_the_panes_but_not_the_tool_panel` (with
+     `MUTATE_RUNTIME_READ=src/App.css`) reported **CAUGHT** (exit 0, 1 failed). Restored → green.
+  2. Deleted the Menu's `All tools` menuitem in `src/components/Menu.tsx`; `git diff --stat` named
+     `Menu.tsx`; the mounted case died at `Unable to find role="menuitem", name: "All tools"`.
+     Restored → 1/1 green.
+- Learned:
+  - **D-2 was not "no entry point" — it was "invisible result".** D-1's Menu item already opened
+    the panel; the real defect was `.workspace.chrome-hidden .tools-panel { display:none }` (added
+    silently with S1.2). In focus mode the tab, the Menu item and `openToolsPanel` all *succeeded*:
+    `toolsPanelOpen` went true, the panel mounted in the DOM, and CSS painted nothing. That is the
+    P3.4 "present in the DOM, absent to the user" class one layer deeper — the control is wired and
+    the surface exists; the stylesheet removes it. The plan's own framing ("the catalogue's only
+    entry point") was the wrong model of the bug; the guard had to read `App.css`, not mount.
+  - **A mounted test cannot catch `display:none`.** vitest stubs `App.css` and jsdom has no layout
+    engine, so a panel with `display:none` and a panel without look identical in the tree. This is
+    why the two halves are separate files: the mounted case proves the *route* survives focus mode;
+    the `App.css` text guard proves the *panel* is not styled away. Either alone would have passed
+    while the product stayed broken.
+  - **The `App.css` guard asserts the sidebars are still hidden.** Without that precondition,
+    "`.tools-panel` is not hidden by a `.chrome-hidden` rule" would be trivially true of a rule
+    that hides nothing — the vacuous-pass shape. The positive half makes a mutant that gutted the
+    whole focus rule fail here too.
+  - **Decision recorded: Menu-only, no second toolbar button.** The Menu lives in the toolbar, which
+    `chrome-hidden` does not hide (P1.9 D8), so it is a stable entry point in every mode. A button
+    beside Open would duplicate a control that already works; the plan asked for the smallest route
+    that survives and a recorded choice, so this is it.
+  - **The gate refuses to run while `gate.sh` is dirty.** The pins live in `gate.sh`, so the workflow
+    is "commit, then gate": I committed with the pins, ran the gate green, and the commit is the
+    one the gate certified. If the gate had been red the fix would have been an amend, never a red
+    commit left standing.
