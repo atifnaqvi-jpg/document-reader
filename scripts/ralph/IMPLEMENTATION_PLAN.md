@@ -1757,7 +1757,13 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ---
 
-## P3.7 — every tool owns its panel (ruled 2026-12-14)
+## P3.7 — every tool owns its panel (ruled 2026-12-14) — **[~] all six rows landed; awaiting user installer hand-confirm (Q9)**
+
+**Status 2026-12-14 (iteration 59).** Rows P3.7.1–P3.7.6 are all `[x]`. The phase itself is `[~]`,
+not `[x]`: ruling Q9 says a phase closes only when the gate is green **and** the user has
+confirmed the installer, and no build of this work has been hand-confirmed yet. The always-on
+column is gone — the pane is two bands (the tool-settings region and the persistent Document
+actions row) and the viewer directly after them, pinned by `src/App.page-displacement.test.tsx`.
 
 **The defect, measured.** The P3.6 shell built a rail, a catalogue and a tab strip, and then left
 `EditorPane` exactly as it was: **eight always-mounted fieldsets, 1,342 lines across four
@@ -1905,11 +1911,31 @@ summoned.
   pins (1223/127, 1350/0) and the six count carriers are unchanged; vitest moved 417 → **420**
   (the new file's three cases), which has no pin.
 
-- **[ ] P3.7.6** **The page is not displaced while no tool is chosen.** A mounted test: with a
+- **[x] P3.7.6** **The page is not displaced while no tool is chosen.** A mounted test: with a
   document open and no tool selected, the viewer's top edge is within a stated distance of the
   content top (a measured bound, not "looks right"). This is the row that stops the defect
   returning: every previous attempt at this pane was reverted by accretion, and an unpinned
   layout drifts back.
+  **Landed iteration 59.** The last always-mounted settings block above the viewer was the
+  "Edit text" picker (`TextEditPanel`, a `fieldset` with no tool chosen). It is now the `textedit`
+  arm of the panel host, summoned by a new **Edit text** catalogue card (`PanelToolId` gains
+  `"textedit"`); its unconditional mount is gone — moved, not deleted, so the run list, the edit
+  form, the refusal text and the substitution/ActualText notices all still exist, found by their
+  labels in the panel. The guard is `src/App.page-displacement.test.tsx` (3 cases, **red before**:
+  the third band was `Edit text (page 1)`). Because jsdom has no layout engine, the bound is the
+  **DOM stack** between the content top and the viewer, not pixels: `CHROME_BANDS = 2` names the
+  two bands a user sees above the page — the tool-settings region (saying "Select", owning no
+  fieldset) and the persistent *Document actions* row — in order, and asserts the viewer is the
+  very next element after the pane. A ninth fieldset re-added above the page fails by name and
+  by position; a summoned tool must render *inside* the one settings band, not as a new one.
+  **Mutations, two, each a red→restored-green pair in the file the guard reads:** (1) re-mount
+  `TextEditPanel` unconditionally after the actions row (`EditorPane.tsx`) → all three cases die
+  (band count 3, last band named "Edit text (page 1)", viewer not preceded by the pane); (2) make
+  the `textedit` card a no-op (`App.tsx`) → the reachability case `'textedit' — 'Edit text'`
+  dies. `TextEdit.test.tsx`'s `mountEditor` now summons `textedit` by default (the picker lives
+  there), the read-only case still mounts `pages` for its Decrypt control. No Rust test changed;
+  both cargo pins (1223/127, 1350/0) and the six count carriers are unchanged; vitest moved
+  420 → **424** (the new file's three cases plus the new reachability id), which has no pin.
 
 **Do not** delete a capability while moving it. Every control that exists today must exist in its
 new home, found by its label, before the old mount is removed. The migration order is

@@ -110,6 +110,7 @@ describe("P3.6 S4.1: the All tools catalogue", () => {
     // deleted from CATALOGUE must fail here, and reading the same list twice would not notice.
     const expected = [
       "annotations",
+      "textedit",
       "fillsign",
       "forms",
       "protect",

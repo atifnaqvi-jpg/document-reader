@@ -224,6 +224,9 @@ function Workspace() {
       // P3.7.4: redact and Fill & Sign own their settings beside the page they draw on.
       else if (entry.id === "redact") setPanelTool("redact");
       else if (entry.id === "fillsign") setPanelTool("fillsign");
+      // P3.7.6: the text picker was the last settings block mounted above the page; it is now the
+      // `textedit` panel, opened from this card like every other tool.
+      else if (entry.id === "textedit") setPanelTool("textedit");
     },
     [selected],
   );

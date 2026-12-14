@@ -3725,3 +3725,49 @@ the library or not -- and then both pins consulted.
   the next `gate.sh` was green in both shapes. Per the recorded-intermittent ruling this is
   recorded, not explained; no claim rests on it — the committed tree has two independent green
   include-ignored runs (one direct, one through the gate) and one full green gate run.
+
+## Iteration 59 — P3.7.6 (the page is not displaced while no tool is chosen) — green
+- Task: Remove the last always-mounted settings block above the viewer — the "Edit text" picker
+  (`TextEditPanel`) — by making text editing the `textedit` panel tool, and pin that with no tool
+  chosen the page has exactly two chrome bands between it and the content top.
+- Test: new `src/App.page-displacement.test.tsx`, 3 cases — **red before: yes**. All three failed
+  on the pre-change tree: the third band above the page was `Edit text (page 1)` (the always-mounted
+  `fieldset`), so the band count read 3, the last band was named "Edit text (page 1)" not
+  "Document actions", and the summoned-tool case also counted 3. Also added `textedit` to
+  `src/App.reachability.test.tsx`'s probe map and `src/App.all-tools.test.tsx`'s expected id list,
+  and moved `TextEdit.test.tsx`'s `mountEditor` to summon the panel.
+- Files: `src/components/toolCatalogue.ts` (new `textedit` card; `PanelToolId` gains `"textedit"`);
+  `src/components/EditorPane.tsx` (new `textedit` arm + mode label; unconditional `TextEditPanel`
+  mount removed); `src/App.tsx` (`textedit` card summons the panel); `src/App.page-displacement.test.tsx`
+  (new); `src/App.reachability.test.tsx`; `src/App.all-tools.test.tsx`; `src/components/TextEdit.test.tsx`;
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`; this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **424 passed** (43 files; was 420, +4:
+  three new displacement cases plus the new reachability id). Frontend-only; no Rust test changed,
+  so no count carrier moved.
+- Commit: `feat(p3.7): the page is not displaced while no tool is chosen; text edit owns a panel`
+- Mutation-verified, each mutation in the file the guard reads, each a red→restored-green pair:
+  1. Re-mounted `TextEditPanel` unconditionally after the actions row (`EditorPane.tsx`).
+     `git diff --stat` named `EditorPane.tsx`; **all three** cases failed (band count 3, last band
+     "Edit text (page 1)", viewer not immediately after the pane); restored byte-identical, 3/3 green.
+  2. Made the `textedit` card a no-op (`App.tsx`). `git diff --stat` named `App.tsx`; the
+     reachability case `'textedit' — 'Edit text' is reachable by clicking its card` failed; restored,
+     14/14 green.
+- Learned:
+  - **jsdom cannot measure pixels, so "the page is not displaced" is pinned as a DOM stack, not a
+    distance.** `src/test/setup.ts` already says `getBoundingClientRect` returns zeros; a
+    pixel-distance test would measure a stub. The honest equivalent is the ordered list of bands
+    between the content top and the viewer plus "the viewer is the next element after the pane".
+    `CHROME_BANDS = 2` and the two band names make a 9th fieldset fail *by name and by position*,
+    which is stronger than an absolute pixel count that a font-size change could move.
+  - **The text picker was the eighth always-on fieldset the P3.7 defect named.** Rows .1–.5 moved
+    the four big components but never touched `TextEditPanel`, so the "eight fieldsets" count in the
+    plan was still met by this one. It had no catalogue card, so its move needed a new `textedit`
+    entry — the catalogue is the list of promises, and a tool with no card is a tool the reachability
+    guard cannot see.
+  - **A test that asserts the picker is mounted is a test that asserts the page is displaced.** The
+    P2.4 suite's `mountEditor` reached the picker as a bare pane child; it now passes `panelTool`,
+    the way the shell opens the tool. The one exception is the encrypted read-only case: its
+    *Decrypt a copy* control lives in `pages`, so it keeps mounting `pages` while the "no picker"
+    assertion stays screen-wide and independent of which panel is open.

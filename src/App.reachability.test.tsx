@@ -140,6 +140,12 @@ const SURFACES: Record<string, SurfaceProbe> = {
     // The placement control only this panel owns -- not the in-page surface, which shares its title.
     find: () => screen.getByRole("button", { name: /place a signature/i }),
   },
+  textedit: {
+    kind: "panel",
+    // The picker's own toggle, which lives in the `textedit` panel host (P3.7.6) rather than as an
+    // always-mounted fieldset above the page.
+    find: () => screen.getByRole("button", { name: "Edit text on this page" }),
+  },
   forms: {
     kind: "viewer",
     // The form layer's only write control (P3.3 D8), always mounted beside the page.

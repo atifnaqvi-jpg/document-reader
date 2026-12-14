@@ -57,6 +57,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     needsDocument: true,
   },
   {
+    id: "textedit",
+    label: "Edit text",
+    hint: "Change the words already on a page, in place",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
     id: "fillsign",
     label: "Fill & Sign",
     hint: "Place a drawn or typed visual signature on the page",
@@ -157,7 +164,8 @@ export function filterCatalogue(entries: CatalogueEntry[], query: string): Catal
  * only by an explicit arm in `EditorPane`, so a tool cannot render itself outside the one mount
  * point. It lives here, beside `CATALOGUE`, because it names the same tools; the shell and the
  * pane both need the type without importing each other's components. `organize` was the first;
- * `pages` (rotate/delete/extract/split/flatten/watermark/compress/decrypt) joins in P3.7.3, and
- * `redact` and `fillsign` join in P3.7.4.
+ * `pages` (rotate/delete/extract/split/flatten/watermark/compress/decrypt) joins in P3.7.3,
+ * `redact` and `fillsign` join in P3.7.4, and `textedit` in P3.7.6 — the always-mounted text
+ * picker was the last settings block still stacked above the page.
  */
-export type PanelToolId = "organize" | "pages" | "redact" | "fillsign";
+export type PanelToolId = "organize" | "pages" | "redact" | "fillsign" | "textedit";

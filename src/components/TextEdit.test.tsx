@@ -66,7 +66,7 @@ function makeRun(overrides: Partial<PageTextRun> = {}): PageTextRun {
  * Both panes are rendered for real: the picker's state lives in the provider, so splitting
  * them would test a wiring that does not exist.
  */
-function mountEditor(overrides: Partial<LibraryEntry> = {}, opts: { panelTool?: "pages" } = {}) {
+function mountEditor(overrides: Partial<LibraryEntry> = {}, opts: { panelTool?: "pages" | "textedit" } = {}) {
   const backend = installFakeBackend();
   backend.on("list_annotations", () => []);
   backend.on("get_app_state", () => null);
@@ -78,9 +78,14 @@ function mountEditor(overrides: Partial<LibraryEntry> = {}, opts: { panelTool?: 
   const merged = { ...entry, ...overrides };
   const view = render(
     <EditorProvider documentId={merged.id} page={0}>
-      {/* P3.7.3: decrypt moved into the `pages` panel. A test that exercises it summons the panel
-          the way the shell does, rather than reaching a control that is no longer in the pane. */}
-      <EditorPane entry={merged} currentPage={0} panelTool={opts.panelTool ?? null} />
+      {/* P3.7.6: the text picker is the `textedit` panel now, not an always-mounted fieldset above
+          the page. A test that exercises it mounts the panel the way the shell does, reaching the
+          toggle through the same host every other tool uses. P3.7.3: decrypt lives in `pages`. */}
+      <EditorPane
+        entry={merged}
+        currentPage={0}
+        panelTool={opts.panelTool ?? "textedit"}
+      />
       <ViewerPane entry={merged} />
     </EditorProvider>,
   );
@@ -382,6 +387,10 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
 
 describe("P2.4 encrypted documents are read-only", () => {
   it("shows the banner and offers no picker", async () => {
+    // P3.7.6: mount the `pages` panel, because the explicit way *out* it must name -- Decrypt a
+    // copy -- lives there now. The "no picker" assertion is screen-wide, so it does not depend on
+    // which panel is open; the picker toggle is the `textedit` panel's, and it must be absent for a
+    // protected document wherever the user looks.
     const mounted = mountEditor({ encrypted: true }, { panelTool: "pages" });
     open = mounted.backend;
     // Registered, so the assertion below ("no run request was ever made") is about the UI's

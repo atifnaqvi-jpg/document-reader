@@ -281,6 +281,8 @@ export function EditorPane({
             "Redact"
           ) : panelTool === "fillsign" ? (
             "Fill & Sign"
+          ) : panelTool === "textedit" ? (
+            "Edit text"
           ) : (
             "Select"
           )}
@@ -302,6 +304,8 @@ export function EditorPane({
           <RedactPanel documentId={entry.id} />
         ) : panelTool === "fillsign" ? (
           <FillSignPanel documentId={entry.id} page={currentPage} />
+        ) : panelTool === "textedit" ? (
+          <TextEditPanel entry={entry} page={currentPage} />
         ) : selection ? (
           <>
             <label>
@@ -402,8 +406,6 @@ export function EditorPane({
           />
         </label>
       </div>
-
-      <TextEditPanel entry={entry} page={currentPage} />
 
       {pendingPath ? (
         <div className="editor-confirm" role="dialog" aria-label="Confirm save">
