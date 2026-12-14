@@ -13,7 +13,6 @@ import {
 } from "./api/invoke";
 import type { AppError, LibraryEntry } from "./api/types";
 import { CommentPane } from "./components/CommentPane";
-import { OcrPanel } from "./components/OcrPanel";
 import { EditorPane } from "./components/EditorPane";
 import type { PanelToolId } from "./components/EditorPane";
 import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
@@ -227,6 +226,9 @@ function Workspace() {
       // P3.7.6: the text picker was the last settings block mounted above the page; it is now the
       // `textedit` panel, opened from this card like every other tool.
       else if (entry.id === "textedit") setPanelTool("textedit");
+      // P3.7.7: the OCR surface was the last tool mounted for every open document regardless of
+      // the tool chosen; it is now the `ocr` panel, opened from this card.
+      else if (entry.id === "ocr") setPanelTool("ocr");
     },
     [selected],
   );
@@ -510,12 +512,11 @@ function Workspace() {
                     column they displaced the page for a user who had chosen neither tool -- the
                     always-on column P3.7 deletes. The Fill & Sign placement surface stays in the
                     provider (it is mode state), reached through the panel's toggle. */}
-                {/* Recognition (P3.6 S4.2): the catalogue's "Scan and recognise text" card promised
-                    a panel and led nowhere, because `index_document` was reachable only through the
-                    failure banner's Retry. It runs automatically at import (P3.5 Q5); this surface
-                    is the manual re-run for a missing language pack or a failed run, and it is what
-                    makes the card a destination rather than a label. */}
-                <OcrPanel documentId={selected?.id ?? null} />
+                {/* P3.7.7: the OCR surface (`OcrPanel`) no longer mounts for every open document.
+                    It was the last tool rendering itself outside the panel host — a catalogue card
+                    that promised a `panel` but reached a surface already on screen. It is now the
+                    `ocr` arm of the host, opened by its card. Automatic recognition at import
+                    (P3.5 Q5) is untouched; this row moves a surface, it does not remove the pass. */}
                 {/* D-SG7 requires the badge to be *rendered*, not merely computed. Mounted here rather
                     than inside a pane so it is never conditional on which pane is open: a signature
                     the user cannot see is a check they cannot benefit from. */}

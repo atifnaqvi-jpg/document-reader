@@ -165,7 +165,8 @@ export function filterCatalogue(entries: CatalogueEntry[], query: string): Catal
  * point. It lives here, beside `CATALOGUE`, because it names the same tools; the shell and the
  * pane both need the type without importing each other's components. `organize` was the first;
  * `pages` (rotate/delete/extract/split/flatten/watermark/compress/decrypt) joins in P3.7.3,
- * `redact` and `fillsign` join in P3.7.4, and `textedit` in P3.7.6 — the always-mounted text
- * picker was the last settings block still stacked above the page.
+ * `redact` and `fillsign` join in P3.7.4, `textedit` in P3.7.6 — the always-mounted text
+ * picker was the last settings block stacked above the page — and `ocr` in P3.7.7, the last
+ * tool surface still mounted for every open document regardless of the tool chosen.
  */
-export type PanelToolId = "organize" | "pages" | "redact" | "fillsign" | "textedit";
+export type PanelToolId = "organize" | "pages" | "redact" | "fillsign" | "textedit" | "ocr";

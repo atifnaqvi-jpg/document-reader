@@ -3771,3 +3771,60 @@ the library or not -- and then both pins consulted.
     the way the shell opens the tool. The one exception is the encrypted read-only case: its
     *Decrypt a copy* control lives in `pages`, so it keeps mounting `pages` while the "no picker"
     assertion stays screen-wide and independent of which panel is open.
+
+## Iteration 60 — P3.7.7 (the last always-mounted tool surface, OCR, owns a panel) — green
+- Task: Move the "Scan and recognise text" surface (`OcrPanel`) out of `App`'s unconditional
+  document view and into the panel host as the `ocr` tool, summoned by its catalogue card. It was
+  the last tool surface still mounted for every open document regardless of the tool chosen — the
+  same defect P3.7.6 fixed for the text picker, one surface over.
+- Test: new `src/App.ocr-panel.test.tsx`, 4 cases — **red before: yes**. With no tool chosen the
+  absence case found `<section aria-label="Scan and recognise text">` already mounted
+  (`expected <section …> to be null`); the summoning case died on the same precondition; the
+  invoke case could not find its button because the panel was not the host's arm; the
+  "one panel at a time" case kept the text picker mounted beside OCR because choosing OCR never
+  replaced it.
+- Files: `src/components/EditorPane.tsx` (new `ocr` arm + mode label; `OcrPanel` imported there);
+  `src/App.tsx` (removed the unconditional `<OcrPanel>` mount and its now-unused import; the `ocr`
+  card summons `setPanelTool("ocr")`); `src/components/toolCatalogue.ts` (`PanelToolId` gains
+  `"ocr"`); `src/App.reachability.test.tsx` (the `ocr` probe comment corrected — its card click is
+  now load-bearing; absence is pinned by the dedicated file, not by S4.2); `src/App.ocr-panel.test.tsx`
+  (new); `scripts/ralph/IMPLEMENTATION_PLAN.md`; `scripts/ralph/PROMPT.md`; this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1223 passed / 127 ignored**, AND
+  `--include-ignored` **1350 passed / 0 ignored** (both exact pins asserted by the gate), fmt
+  clean, clippy clean (`-D warnings`), tsc clean, vitest **428 passed** (44 files; was 424, +4).
+  Both cargo shapes, both counts. Frontend-only; no Rust test changed, so no count carrier moved.
+- Commit: `feat(p3.7): scan and recognise text owns its panel; the last always-mounted tool surface moves in`
+- Mutation-verified, each mutation in the file the guard reads, each a red→restored-green pair:
+  1. Re-mounted `<OcrPanel>` unconditionally in the document column (`App.tsx`); `git diff --stat`
+     named `App.tsx`; **all four** cases failed on the screen-wide absence precondition; restored
+     byte-identical, 4/4 green.
+  2. Made the `ocr` card a no-op (`App.tsx`, `setPanelTool("ocr")` → empty block); `git diff`
+     named `App.tsx`; the three summoning cases failed (the region never appeared); restored, green.
+  3. Dropped the `ocr` arm from the panel host (`EditorPane.tsx`); `git diff` named `EditorPane.tsx`;
+     the three summoning cases failed **and** the reachability case
+     `'ocr' — 'Scan and recognise text' is reachable by clicking its card` failed by name;
+     restored, 4 OCR + 14 reachability green.
+- Learned:
+  - **P3.7 had a seventh tool surface the six rows never touched.** P3.7.1–P3.7.6 moved `Organize`,
+    `Pages`, `Redact`, `Fill & Sign` and the text picker, and P3.7.6 pinned "no fieldset above the
+    page". `OcrPanel` is a `<section>`, not a `fieldset`, so the fieldset-based pin could not see
+    it — and it was mounted in `App`, not `EditorPane`, so a guard that only reads the pane's
+    children also missed it. It was reachable (S4.2 found it) but never *summoned*, the exact
+    "reachable but not a launcher" shape the phase exists to delete. The plan's own premise names
+    `ocr` among the eight sections ("Everything else is summoned"), so this was in scope, not a
+    drive-by.
+  - **A surface the reachability guard passes can still be an always-on mount.** S4.2 asserts a
+    card click *produces* a surface; for a card whose surface is already mounted it cannot tell
+    the click from the mount. The absence half has to be its own assertion — here a dedicated
+    file (`App.ocr-panel.test.tsx`), because S4.2's generic case only checks absence before a
+    press for `dialog` probes (those with a `trigger`). Do not add a dead `query` to a
+    non-triggered panel probe expecting the generic case to use it; it would never run.
+  - **jsdom still cannot measure, so the ownership claim is structural.** The case asserts the
+    OCR region is *inside* the `Tool settings` region and *absent* with no tool chosen, the same
+    shape P3.7.1's "and nothing else" and P3.7.6's band stack use. `getAllByRole(...).toHaveLength(1)`
+    fails on a second unconditional mount, and `settings().contains(region)` fails on a panel that
+    renders outside the host.
+  - **A move, not a deletion.** `OcrPanel` keeps its automatic-first/manual-second copy and its one
+    `index_document` control; the invoke case pins the actual command and argument, so a panel that
+    mounted but did not wire the button would fail by the recorded call rather than by "a region
+    appeared".

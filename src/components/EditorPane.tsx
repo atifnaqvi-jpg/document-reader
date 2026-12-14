@@ -13,6 +13,7 @@ import { PagesPanel } from "./PagesPanel";
 import { RedactPanel } from "./RedactPanel";
 import { FillSignPanel } from "./FillSignPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
+import { OcrPanel } from "./OcrPanel";
 import { selectionForTool } from "./ToolRail";
 import type { PanelToolId } from "./toolCatalogue";
 
@@ -283,6 +284,8 @@ export function EditorPane({
             "Fill & Sign"
           ) : panelTool === "textedit" ? (
             "Edit text"
+          ) : panelTool === "ocr" ? (
+            "Scan and recognise text"
           ) : (
             "Select"
           )}
@@ -306,6 +309,8 @@ export function EditorPane({
           <FillSignPanel documentId={entry.id} page={currentPage} />
         ) : panelTool === "textedit" ? (
           <TextEditPanel entry={entry} page={currentPage} />
+        ) : panelTool === "ocr" ? (
+          <OcrPanel documentId={entry.id} />
         ) : selection ? (
           <>
             <label>

@@ -179,6 +179,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
   },
   ocr: {
     kind: "panel",
+    // P3.7.7: the OCR surface is now the `ocr` panel, summoned by this card rather than mounted
+    // for every open document. The card click is therefore load-bearing: the region appears only
+    // because the card summoned it. Absence with no tool chosen is pinned by
+    // `src/App.ocr-panel.test.tsx`, not here (this guard proves reachability, not absence).
     find: () => screen.getByRole("region", { name: "Scan and recognise text" }),
   },
   export: {

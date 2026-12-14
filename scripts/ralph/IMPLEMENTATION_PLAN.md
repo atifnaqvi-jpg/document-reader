@@ -1757,9 +1757,9 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ---
 
-## P3.7 — every tool owns its panel (ruled 2026-12-14) — **[~] all six rows landed; awaiting user installer hand-confirm (Q9)**
+## P3.7 — every tool owns its panel (ruled 2026-12-14) — **[~] all seven rows landed; awaiting user installer hand-confirm (Q9)**
 
-**Status 2026-12-14 (iteration 59).** Rows P3.7.1–P3.7.6 are all `[x]`. The phase itself is `[~]`,
+**Status 2026-12-14 (iteration 60).** Rows P3.7.1–P3.7.7 are all `[x]`. The phase itself is `[~]`,
 not `[x]`: ruling Q9 says a phase closes only when the gate is green **and** the user has
 confirmed the installer, and no build of this work has been hand-confirmed yet. The always-on
 column is gone — the pane is two bands (the tool-settings region and the persistent Document
@@ -1937,9 +1937,34 @@ summoned.
   both cargo pins (1223/127, 1350/0) and the six count carriers are unchanged; vitest moved
   420 → **424** (the new file's three cases plus the new reachability id), which has no pin.
 
+- **[x] P3.7.7** **`OcrPanel` moves in — the last tool surface.** Discovered while landing P3.7.6:
+  `App` still mounted `<OcrPanel>` unconditionally for every open document, and its catalogue card
+  ("Scan and recognise text") declares `surface: "panel"`. So it was the same defect P3.7.6 fixed
+  for the text picker, one surface over — a card that promised a panel reaching a surface already
+  on screen, and a tool rendering itself outside the one host. The plan's own premise names `ocr`
+  among the eight sections P3.7 exists to move ("Everything else is summoned"). Acceptance: with
+  no tool chosen, the OCR region is not mounted; choosing the card summons it *inside* the
+  tool-settings band, and automatic recognition at import (P3.5 Q5) is untouched.
+  **Landed iteration 60.** `ocr` is the sixth `PanelToolId` arm; `OcrPanel` is the panel host's
+  `ocr` arm, summoned by its card (the `chooseCatalogueTool` gains an `ocr` branch), and its
+  unconditional `App` mount is gone — moved, not deleted, so the manual `index_document` re-run
+  and its copy (automatic first, manual second) still exist, found by their labels in the panel.
+  Guard `src/App.ocr-panel.test.tsx` (4 cases, **red before**: the absence case found the region
+  mounted, `getAllByRole` would have found a stray second copy, and the "one panel at a time"
+  case kept the text picker beside OCR). The reachability probe's comment is corrected: its card
+  click is now load-bearing, and absence is pinned by the dedicated file rather than by S4.2's
+  reachability guard (which proves reachability, not absence).
+  **Mutations, three, each a red→restored-green pair in the file the guard reads:** (1) re-mount
+  `<OcrPanel>` unconditionally in the document column (`App.tsx`) → all four cases die on the
+  screen-wide absence precondition; (2) make the `ocr` card a no-op (`App.tsx`) → the three
+  summoning cases die; (3) drop the `ocr` arm from the panel host (`EditorPane.tsx`) → the three
+  summoning cases die and the reachability case `'ocr' — 'Scan and recognise text'` fails by name.
+  No Rust test changed; both cargo pins (1223/127, 1350/0) and the six count carriers are
+  unchanged; vitest moved 424 → **428** (the new file's four cases), which has no pin.
+
 **Do not** delete a capability while moving it. Every control that exists today must exist in its
 new home, found by its label, before the old mount is removed. The migration order is
-**P3.7.1 → P3.7.2 → P3.7.3 → P3.7.4 → P3.7.5 → P3.7.6**; a row may not merge with the next.
+**P3.7.1 → P3.7.2 → P3.7.3 → P3.7.4 → P3.7.5 → P3.7.6 → P3.7.7**; a row may not merge with the next.
 
 **Stirling is read for design, not copied.** Its workbench shape (catalogue → tool owns its panel
 → document stays mounted) is the transferable idea. Its backend, its server model and its tool
