@@ -15,6 +15,7 @@ import type { AppError, LibraryEntry } from "./api/types";
 import { CommentPane } from "./components/CommentPane";
 import { RedactPanel } from "./components/RedactPanel";
 import { FillSignPanel } from "./components/FillSignPanel";
+import { OcrPanel } from "./components/OcrPanel";
 import { EditorPane } from "./components/EditorPane";
 import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
 import { PasswordPrompt } from "./components/PasswordPrompt";
@@ -469,6 +470,12 @@ function Workspace() {
                     overlay read the same list, so a mark drawn on the page appears in the list and a
                     removal in the list disappears from the page. */}
                 <RedactPanel documentId={selected?.id ?? null} />
+                {/* Recognition (P3.6 S4.2): the catalogue's "Scan and recognise text" card promised
+                    a panel and led nowhere, because `index_document` was reachable only through the
+                    failure banner's Retry. It runs automatically at import (P3.5 Q5); this surface
+                    is the manual re-run for a missing language pack or a failed run, and it is what
+                    makes the card a destination rather than a label. */}
+                <OcrPanel documentId={selected?.id ?? null} />
                 {/* Fill & Sign. Mounted beside Redact rather than in the annotation palette: both are
                     a mode over the page rather than a mark kind, and the placement surface needs the
                     page to itself. This is also the only caller that sets `visualSignature`, so without

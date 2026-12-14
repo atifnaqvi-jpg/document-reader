@@ -1580,13 +1580,21 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
       `display: block`→`inline` in `App.css` (CAUGHT). One Rust test added, so the six carriers
       moved 1222/1349/1328 → **1223/1350/1329**, measured.
 
-- [ ] **S4.2** **The reachability guard (design §10.7, and the P3.4 defect class).** A test that
+- [x] **S4.2** **The reachability guard (design §10.7, and the P3.4 defect class).** A test that
       mounts the real application and asserts **every catalogue entry can be clicked and produces
       its surface**. A source-text assertion does not satisfy this: 1.5.0's
       `command_callers.rs` proved an invoke name exists while `CompressDialog` was imported by
       nothing.
       **Mutation:** remove any one mount → the guard must name the feature that became
       unreachable, not just fail.
+      **Done** (`src/App.reachability.test.tsx`): one case per catalogue id, plus a coverage case
+      that `Object.keys(SURFACES)` equals the catalogue ids and that each probe's `kind` equals the
+      entry's declared `surface`. The guard found a real gap on first run: the `ocr` "Scan and
+      recognise text" card declared a `panel` that nothing mounted (`index_document` was reachable
+      only through the failure banner's Retry). Closed by `src/components/OcrPanel.tsx`, mounted in
+      the document view, which keeps automatic-at-import recognition (P3.5 Q5) and adds a manual
+      re-run. Mutations CAUGHT by name: removing `<OcrPanel>` → `'ocr'` fails; removing
+      `<ProtectAction>` → `'protect'` fails. The selection-menu half of Q3 is still S5.1.
 
 ### S5 — contextual entries
 

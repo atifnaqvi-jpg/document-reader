@@ -1,0 +1,220 @@
+/**
+ * P3.6 S4.2: the reachability guard (design §10.7, the P3.4 defect class).
+ *
+ * ## The defect this exists to make impossible
+ *
+ * Twice a surface shipped complete, tested and imported by nothing. `CompressDialog` and
+ * `OrganizePanel` reached the 1.5.0 installer with no mount point, so the product could not do
+ * what the tests proved it could; a component with passing tests and no mount point looks exactly
+ * like a working feature until a user looks for it. The catalogue (S4.1) now *names* every shipped
+ * feature, so the guard's question is narrower and answerable: **for every catalogue card, can a
+ * user click it and land on the surface it promises?**
+ *
+ * ## Why this mounts the application, and why it clicks
+ *
+ * A source-text scan is not a reachability test: 1.5.0's `command_callers.rs` proved an `invoke`
+ * name existed while the dialog behind it was imported by nothing. So every case here renders
+ * `Root`, opens a document, opens the catalogue through the tab a user clicks, clicks the card,
+ * and then asks the accessibility tree for the surface. Nothing is asserted about source text.
+ *
+ * ## The mutation each case is written against
+ *
+ * Remove the mount for one feature (e.g. delete `<OrganizePanel>` from `EditorPane`, or
+ * `<ProtectAction>` from `App`) and the case named for that feature fails where its landmark is
+ * missing --- naming the feature, not merely a count. That is the task's acceptance: the guard must
+ * say *which* feature became unreachable.
+ *
+ * ## What "produces its surface" means per kind
+ *
+ * `CatalogueEntry.surface` is the declared kind and is checked against the probe, so the metadata
+ * cannot drift from the guard. A `dialog` is opened by clicking its trigger (a user does not see a
+ * dialog merely by being on the page); a `panel`, `rail` or `viewer` surface is already mounted
+ * beside the page a user lands on. The probe is the landmark a screen reader would reach, not a
+ * CSS class, so restyling does not silently detach the test from the user.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Root } from "./root";
+import { CATALOGUE } from "./components/toolCatalogue";
+import type { CatalogueEntry } from "./components/toolCatalogue";
+import { installFakeBackend, type FakeBackend } from "./test/tauri";
+import type { LibraryEntry } from "./api/types";
+
+let backend: FakeBackend | null = null;
+
+afterEach(() => {
+  backend?.teardown();
+  backend = null;
+});
+
+const pdf = (id: string, title: string): LibraryEntry => ({
+  id,
+  title,
+  author: null,
+  pages: 3,
+  format: "pdf",
+  path: `/books/${id}.pdf`,
+  missing: false,
+  addedAt: 1,
+  lastOpenedAt: 2,
+  encrypted: false,
+});
+
+/** A mounted shell holding one document, with every read the viewer and providers make. */
+function shellWithDocument(): FakeBackend {
+  const fake = installFakeBackend();
+  fake.on("list_library", () => [pdf("maastricht", "Maastricht")]);
+  fake.on("get_app_state", () => null);
+  fake.on("set_app_state", () => null);
+  fake.on("plugin:window|is_fullscreen", () => false);
+  fake.on("list_annotations", () => []);
+  fake.on("redact_marks", () => []);
+  fake.on("list_form_fields", () => []);
+  fake.on("get_document_page_count", () => 3);
+  fake.on("get_document_page_render", () => ({
+    page: 0,
+    width: 612,
+    height: 792,
+    pngBase64: "",
+  }));
+  fake.on("compress_availability", () => null);
+  fake.on("get_index_status", () => null);
+  fake.on("get_index_trace_path", () => "/tmp/index.log");
+  fake.on("get_signature_badge", () => ({
+    badge: "unsigned",
+    signer: null,
+    signedAt: null,
+    coversWholeDocument: false,
+    modifiedSinceSigned: false,
+    trust: "not checked",
+    detail: null,
+  }));
+  fake.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+  fake.on("list_trust_anchors", () => []);
+  fake.on("list_trust_crls", () => []);
+  return fake;
+}
+
+/** The catalogue's grid, by the accessible name given to its `<ul>`. */
+const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
+
+/** Opens the catalogue through the tab a user clicks. */
+function openCatalogue() {
+  fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+}
+
+/**
+ * How to reach one entry's surface, and the landmark that proves it is on screen.
+ *
+ * `kind` is compared with the entry's own `surface`, so a card whose declared surface changes
+ * without its probe following fails here rather than passing on a stale assumption. `trigger`, when
+ * present, is the control a user presses *after* the card to open a dialog that no page shows until
+ * asked for.
+ */
+interface SurfaceProbe {
+  kind: CatalogueEntry["surface"];
+  trigger?: string;
+  find: () => HTMLElement;
+}
+
+/**
+ * One probe per catalogue id, written out by id so a feature deleted from `CATALOGUE` fails at the
+ * coverage case below, and a probe that stops finding its surface fails *by name* in its own case.
+ */
+const SURFACES: Record<string, SurfaceProbe> = {
+  annotations: {
+    kind: "rail",
+    // The rail is the mode surface; the Comment group is where markup modes live.
+    find: () => screen.getByRole("group", { name: "Comment" }),
+  },
+  fillsign: {
+    kind: "panel",
+    // The placement control only this panel owns -- not the in-page surface, which shares its title.
+    find: () => screen.getByRole("button", { name: /place a signature/i }),
+  },
+  forms: {
+    kind: "viewer",
+    // The form layer's only write control (P3.3 D8), always mounted beside the page.
+    find: () => screen.getByRole("button", { name: "Save form edits" }),
+  },
+  protect: {
+    kind: "dialog",
+    trigger: "Protect…",
+    find: () => screen.getByRole("group", { name: "Protect with password" }),
+  },
+  redact: {
+    kind: "panel",
+    find: () => screen.getByRole("heading", { name: "Redact" }),
+  },
+  certificate: {
+    kind: "dialog",
+    trigger: "Sign…",
+    find: () => screen.getByRole("dialog", { name: "Sign document" }),
+  },
+  organize: {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Organize pages" }),
+  },
+  compress: {
+    kind: "dialog",
+    trigger: "Compress…",
+    find: () => screen.getByRole("region", { name: "Compress document" }),
+  },
+  ocr: {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Scan and recognise text" }),
+  },
+  export: {
+    kind: "panel",
+    // The page/export group's own legend is its accessible name.
+    find: () => screen.getByRole("group", { name: "Pages and export" }),
+  },
+  search: {
+    kind: "viewer",
+    find: () => screen.getByRole("searchbox", { name: "Search documents" }),
+  },
+  zoom: {
+    kind: "viewer",
+    find: () => screen.getByRole("combobox", { name: "Zoom" }),
+  },
+};
+
+describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app", () => {
+  it("has a probe for every catalogue id, and the probes' kinds agree with the catalogue", () => {
+    // Coverage by id: adding a card without teaching this guard how to reach it fails here, and a
+    // probe left behind by a removed card fails too. The catalogue is the list of promises; the
+    // guard must account for each one or it is not a guard over the catalogue.
+    expect(Object.keys(SURFACES).sort()).toEqual(CATALOGUE.map((entry) => entry.id).sort());
+    for (const entry of CATALOGUE) {
+      expect(SURFACES[entry.id].kind, `surface kind drifted for "${entry.id}"`).toBe(
+        entry.surface,
+      );
+    }
+  });
+
+  it.each(CATALOGUE)("$id — $label is reachable by clicking its card", async (entry) => {
+    backend = shellWithDocument();
+    render(<Root />);
+
+    // Land on a document first: every document-scoped card is disabled without one, and the
+    // surfaces live in the document view.
+    fireEvent.click(await within(screen.getByRole("complementary", { name: "Library" })).findByText("Maastricht"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument());
+
+    openCatalogue();
+    const probe = SURFACES[entry.id];
+    // The card a user reads and clicks, by its label -- the same name the catalogue renders.
+    fireEvent.click(within(grid()).getByRole("button", { name: entry.label }));
+
+    // The card is a destination: it reveals the document whose tools it names (S4.1).
+    expect(screen.getByRole("region", { name: "Editing tools" })).toBeInTheDocument();
+
+    // A dialog is not on screen until its trigger is pressed; a panel/rail/viewer surface already is.
+    if (probe.trigger) {
+      fireEvent.click(screen.getByRole("button", { name: probe.trigger }));
+    }
+
+    expect(probe.find()).toBeInTheDocument();
+  });
+});

@@ -2807,3 +2807,44 @@ the library or not -- and then both pins consulted.
     by nothing). The `surface` field on each entry is the hook: `rail` → the rail's mode group,
     `panel` → `RedactPanel`/`FillSignPanel`/`OrganizePanel`, `dialog` → `CompressDialog`/
     `ProtectDialog`/`SignDialog`, `viewer` → the `ViewerPane` (forms/search/zoom live there).
+
+## Iteration 41 — P3.6 S4.2 (the reachability guard) — green
+
+- Task: P3.6 S4.2 — a mounted test proving every All-tools catalogue card, when clicked, lands on
+  the surface its `CatalogueEntry.surface` declares.
+- Test: `src/App.reachability.test.tsx` (red before: **yes** — the very first run failed on
+  `ocr` only, 12 of 13 cases green; the `ocr` "Scan and recognise text" card declared a `panel`
+  that no component mounted).
+- Files: `src/App.reachability.test.tsx` (new), `src/components/OcrPanel.tsx` (new),
+  `src/App.tsx` (mount `OcrPanel` in the document view).
+- Gate: `cargo test` **1223 passed / 127 ignored**, AND `-- --include-ignored` **1350 passed / 0
+  ignored** (both shapes measured by `gate.sh`, whose pins are exact `-ne` equalities; both
+  unchanged because the change is TS-only and adds no Rust test), clippy clean, fmt clean,
+  tsc clean, vitest **397 passed** (prior baseline 384 + this file's 13 cases = 397).
+- Commit: `feat(p3.6): the reachability guard, and the OCR surface it found unreachable (S4.2)`.
+- Learned:
+  - **The guard found a real, shippable gap on the first red run, which is the point of the task.**
+    `ocr` was a catalogue card promising a `panel`; `index_document` was reachable only through the
+    failure banner's **Retry**, i.e. an error path — so recognition could not be run on a page that
+    simply had no text layer, only after a *failure*. The P3.4 defect class exactly: a feature whose
+    tests pass and whose mount is missing.
+  - **`OcrPanel` keeps automatic recognition (P3.5 Q5) and adds a manual re-run** rather than
+    replacing it: the copy says text is recognised automatically at import, and the button is the
+    second chance for a missing language pack or a failed run. The Q3 *selection-menu* half is a
+    separate task (S5.1), not this one — do not claim Q3 closed by this commit.
+  - **Mutations were pairs, both in the guarded file (`App.tsx`), both naming the feature:** removing
+    `<OcrPanel>` → `'ocr' — 'Scan and recognise text' is reachable…` fails; restoring → 13/13.
+    Removing `<ProtectAction>` → `'protect' — 'Protect a PDF'…` fails; restoring → 13/13. The guard
+    names a pre-existing mount too, so it is not specific to the code this iteration added.
+  - **A dialog probe must click its trigger.** `protect`, `certificate`, `compress` are `dialog`
+    surfaces that are *not* on screen merely because the document is; the probe fires the trigger
+    (`Protect…`, `Sign…`, `Compress…`) first. A `panel`/`rail`/`viewer` probe asserts the landmark is
+    already mounted. The `surface` kind is checked against the catalogue in the coverage case, so a
+    card whose declared kind drifts from its probe fails there rather than passing on a stale guess.
+  - **The fake must cover every mount-time read or an unmocked call throws a synchronous IPC error
+    that React reports as an uncaught exception and still lets the suite pass.** Covered here:
+    `get_index_status`, `get_index_trace_path`, `get_signature_badge`, `list_signing_certificates`,
+    `list_trust_anchors`, `list_trust_crls`, plus the document/viewer reads. The jsdom stack traces in
+    the gate output are those uncaught-but-swallowed errors; the assertions are unaffected.
+  - Next startable: **S5.1** ("Recognize text" in the selection menu, Q3) — the contextual half,
+    mutating "offer it on a born-digital page" is the falsifier. S5.2 (anchor to selection) follows.
