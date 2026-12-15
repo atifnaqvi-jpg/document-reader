@@ -161,7 +161,11 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-10): 1230 -> **1231**, +1 in both shapes, measured on this host. The one is
 /// `the_gate_reading_instruction_matches_how_the_gate_reports_failure`, a cross-platform text read
 /// of `gate.sh` and `AGENTS.md`, so it is not `#[ignore]`d and `1358 - 127 = 1231` holds.
-pub const PLAIN_PASSED: usize = 1231;
+///
+/// 2026-12-15 (L-11): 1231 -> **1232**, +1 in both shapes, measured on this host. The one is
+/// `the_k20_paragraph_matches_the_crash_it_describes`, a cross-platform text read of
+/// `textedit_gates.rs` and `AGENTS.md`, so it is not `#[ignore]`d and `1359 - 127 = 1232` holds.
+pub const PLAIN_PASSED: usize = 1232;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -241,7 +245,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-10): 1357 -> **1358**, +1 in both shapes, measured here. The same red-gate
 /// instruction guard as [`PLAIN_PASSED`], so `1358 - 127 = 1231`.
-pub const INCLUDED_PASSED: usize = 1358;
+///
+/// 2026-12-15 (L-11): 1358 -> **1359**, +1 in both shapes, measured here. The same K20-paragraph
+/// guard as [`PLAIN_PASSED`], so `1359 - 127 = 1232`.
+pub const INCLUDED_PASSED: usize = 1359;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -269,7 +276,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (loop-infrastructure): 1227 -> **1229**, the measured plain count.
 /// 2026-12-15 (L-9): 1229 -> **1230**, the measured plain count.
 /// 2026-12-15 (L-10): 1230 -> **1231**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1231;
+/// 2026-12-15 (L-11): 1231 -> **1232**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1232;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -376,7 +384,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1231;
 ///
 /// 2026-12-15 (L-10): 1336 -> **1337**, +1 for the same reason -- the red-gate instruction guard is
 /// a cross-platform text read. `1358 - 3 - 20 + 3 - 1 = 1337`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1337;
+///
+/// 2026-12-15 (L-11): 1337 -> **1338**, +1 for the same reason -- the K20-paragraph guard is a
+/// cross-platform text read. `1359 - 3 - 20 + 3 - 1 = 1338`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1338;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1174,6 +1185,153 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
          that pins the page to two chrome bands, so the correction points at the measurement \
          rather than leaving a silence."
     );
+}
+
+/// The K20 "One hypothesis, checked and dead" paragraph, whitespace-collapsed.
+///
+/// Sliced between its own opening bold marker and the next paragraph, so the guard reads exactly
+/// the claim it names rather than the whole file — a `contains` over `AGENTS.md` would be satisfied
+/// by the same words in the standing rules above, which is how the two vacuous guards this file's
+/// header records passed. Returns `None` when the paragraph is gone, so deletion fails as a lost
+/// measurement rather than an agreement.
+fn k20_hypothesis_paragraph(text: &str) -> Option<String> {
+    let start = text.find("**One hypothesis, checked and dead.**")?;
+    let rest = &text[start..];
+    let end = rest.find("**Still non-blocking")?;
+    Some(collapse_ws(&rest[..end]))
+}
+
+/// The count `AGENTS.md` gives for the tests the Linux job skips and the Windows job runs.
+///
+/// Reads the bounded slot between `` `--include-ignored` running `` and ` tests the Linux job
+/// skips`, strips a leading article, and returns the first whitespace-delimited token — a numeral,
+/// or a `~`-prefixed estimate left *with* its tilde so an estimate is visible as an estimate rather
+/// than silently accepted as a measurement. A number elsewhere in the paragraph cannot satisfy it.
+/// The input must be whitespace-collapsed, because the sentence wraps across lines in the source;
+/// returns `None` when either anchor is gone, so silence fails rather than agreeing.
+fn agents_unrun_count(text: &str) -> Option<String> {
+    let marker = "`--include-ignored` running ";
+    let start = text.find(marker)? + marker.len();
+    let rest = &text[start..];
+    let end = rest.find(" tests the Linux job skips")?;
+    let slot = rest[..end].trim();
+    let slot = slot.strip_prefix("the ").unwrap_or(slot);
+    slot.split_whitespace().next().map(str::to_string)
+}
+
+/// Holds `AGENTS.md`'s K20 "one hypothesis" paragraph to the tree it claims to describe.
+///
+/// That paragraph is how the second-`Pdfium` hypothesis stays *checked* rather than assumed, and
+/// it was already wrong twice. It said the crashing binary's "one render (`…:1260`) goes through
+/// `RenderService::new()`", but `textedit_gates.rs` also calls `PdfProvider::render_page_at`
+/// directly at `:596` — a second render path, and the one that does *not* pass through
+/// `RenderService` at all. The "one render" claim therefore understated the surface an iteration
+/// would have to check before ruling the hypothesis out, in the paragraph whose whole purpose is
+/// to bound that surface.
+///
+/// It also estimated the Windows-only delta at "~90 tests"; the ignored pin has been 127 since
+/// D22 (2026-12-11), so the estimate understated the pool by 37 and, being an estimate, could
+/// drift again without a single test noticing. Same defect class as L-1…L-10: a rule file stating
+/// a fact the source denies. Line addresses are rejected too — they are the part that drifts,
+/// which is why L-8 removed them from the companion list.
+#[test]
+fn the_k20_paragraph_matches_the_crash_it_describes() {
+    let textedit = read("src-tauri/tests/textedit_gates.rs");
+    // Tree first. The precondition is asserted, not just used: a renamed or removed direct call
+    // must fail here loudly rather than letting the prose assertions below pass by default.
+    assert_eq!(
+        textedit.matches("PdfProvider::render_page_at").count(),
+        1,
+        "precondition: `textedit_gates.rs` reaches PDFium directly once through \
+         `PdfProvider::render_page_at`. If that moved, re-read the K20 paragraph against the tree \
+         before editing either -- the paragraph's claim is about this call."
+    );
+    assert!(
+        textedit.contains("RenderService::new()"),
+        "precondition: `textedit_gates.rs` also builds a `RenderService`, the second render path \
+         the paragraph must name"
+    );
+
+    let agents = read("AGENTS.md");
+    let paragraph = k20_hypothesis_paragraph(&agents).expect(
+        "AGENTS.md no longer carries the K20 `**One hypothesis, checked and dead.**` paragraph. It \
+         is how the second-`Pdfium` hypothesis stays checked rather than assumed; deleting it to \
+         quiet this guard leaves the hypothesis unmeasured.",
+    );
+
+    assert!(
+        !paragraph.contains("its one render"),
+        "AGENTS.md's K20 paragraph says `textedit_gates` has `its one render`, but the binary has \
+         two render paths: `PdfProvider::render_page_at` directly, and `RenderService::new()`'s \
+         provider entry points. The sentence understates the surface, in the paragraph whose \
+         job is to bound it."
+    );
+    assert!(
+        paragraph.contains("PdfProvider::render_page_at"),
+        "AGENTS.md's K20 paragraph must name the direct `PdfProvider::render_page_at` call in \
+         `textedit_gates.rs`. It is the render that does *not* go through `RenderService`, so a \
+         paragraph that omits it describes a binary the tree does not have."
+    );
+    assert!(
+        paragraph.contains("RenderService::new()"),
+        "AGENTS.md's K20 paragraph must keep naming the `RenderService::new()` path beside the \
+         direct call; both reach the gate, and the correction is to say *both*, not to swap one \
+         understated claim for another."
+    );
+    // The finding must survive the correction -- deleting the paragraph would otherwise satisfy
+    // the negative assertion above while removing the reason the hypothesis was checked.
+    for anchor in ["textedit_gates", "second `Pdfium`"] {
+        assert!(
+            paragraph.contains(anchor),
+            "AGENTS.md's K20 paragraph no longer carries `{anchor}`. Correcting a wrong number \
+             must not delete the finding; a guard silenced by deletion checks nothing."
+        );
+    }
+
+    // The count is the pinned ignored count, stated exactly. A `~`-prefixed estimate is what
+    // drifted to 90 and stayed there while the pin moved to 127; an equality with the pin cannot
+    // drift silently.
+    let collapsed = collapse_ws(&agents);
+    let stated = agents_unrun_count(&collapsed).unwrap_or_else(|| {
+        panic!(
+            "AGENTS.md's Windows-vs-Linux sentence (`…`--include-ignored` running N tests that the \
+             Linux job never runs`) could not be read. It is the only place the paragraph says how \
+             much of the suite only the Windows job exercises; silence is a lost measurement."
+        )
+    });
+    assert_eq!(
+        stated,
+        PLAIN_IGNORED.to_string(),
+        "AGENTS.md says the Windows job runs `{stated}` tests that the Linux job never runs, but \
+         the pinned ignored count is {PLAIN_IGNORED}. The `~90` it carried was the pin at \
+         `3d22f5d` and stopped being true at D22; an estimate in the rule file drifts with nothing \
+         red. State the pinned count."
+    );
+
+    // Parser coverage, defect samples included. `agents_unrun_count` must surface a `~` verbatim
+    // (so the guard above can reject it as an estimate) and must not read a number from a
+    // neighbouring sentence; `k20_hypothesis_paragraph` must return `None` when the paragraph is
+    // absent rather than an empty agreement.
+    assert_eq!(
+        agents_unrun_count(
+            "x `--include-ignored` running ~90 tests the Linux job skips y"
+        )
+        .as_deref(),
+        Some("~90"),
+        "the count parser must keep the `~`, otherwise a re-introduced estimate reads as a measurement"
+    );
+    assert_eq!(
+        agents_unrun_count("x `--include-ignored` running the 127 tests the Linux job skips")
+            .as_deref(),
+        Some("127"),
+        "the parser must skip a leading article and read the numeral that follows it"
+    );
+    assert_eq!(
+        agents_unrun_count("no such sentence here"),
+        None,
+        "a missing sentence must be `None`, so silence cannot pass as agreement"
+    );
+    assert!(k20_hypothesis_paragraph("no such paragraph").is_none());
 }
 
 /// Collapse all runs of whitespace to one space, so a sentence wrapped across lines in Markdown

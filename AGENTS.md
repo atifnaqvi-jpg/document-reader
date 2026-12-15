@@ -286,8 +286,9 @@ changed" and not "the tree is broken".
 **What remains possible.** Everything that varies between runs of the same bytes: teardown
 ordering between the PDFium handle cache and libtest's threads; a use-after-free whose
 manifestation depends on allocation timing; PDFium's own global initialisation not being
-thread-safe at exit; and the Windows job's `--include-ignored` running ~90 tests that the
-Linux job never runs, so it is the only place with that concurrency. Not narrowed further.
+thread-safe at exit; and the Windows job's `--include-ignored` running 127 tests the Linux job
+skips (the pinned ignored count; Windows additionally runs a handful of `cfg(windows)` rows Linux
+does not collect), so it is the only place with that concurrency. Not narrowed further.
 
 **Do not silently retry.** Two is a pattern, three is a defect with a shape worth instrumenting
 (which test, which thread, at what point). A re-run that passes tells you nothing about which of
@@ -300,16 +301,18 @@ test therefore leaves the previous test's name as the last line.
 
 **One hypothesis, checked and dead.** The obvious candidate was a second `Pdfium` constructed at a
 test call site, bypassing the gate in `provider/pdf.rs` that is the only thing making PDFium calls
-single-threaded. `textedit_gates` does not do that: it never names `Pdfium`, and its one render
-(`tests/textedit_gates.rs:1260`) goes through `RenderService::new()`, whose provider entry points
-all acquire the gate. So the crashing binary is not the one that breaks that rule. **The two
-files that do construct their own `Pdfium`** — `incremental_pdfium.rs` and `redact_pdfium.rs` —
-are worth a separate look, but they are separate binaries, each in its own process, so they
-cannot perturb `textedit_gates`; that theory is about *their* stability, not this crash.
-`protect_save.rs` did too until `c71a270` removed the constructor, and its own guard now forbids
-one, so it is no longer on this list. Not established either way: whether a `Pdfium` outliving
-the gate, or PDFium's own global init at exit, is involved. Recorded as an open question rather
-than a lead.
+single-threaded. `textedit_gates` does not do that: it never constructs a `Pdfium`, and both of its
+render paths go through provider entry points that acquire the gate — the direct
+`PdfProvider::render_page_at` call and `RenderService::new()`. (That is *two* render paths, where an
+earlier version of this paragraph named only the `RenderService` one, with a line address; the
+direct call does not pass through `RenderService` at all.) So the crashing binary is not the one
+that breaks that rule. **The two files that do construct their own `Pdfium`** — `incremental_pdfium.rs` and
+`redact_pdfium.rs` — are worth a separate look, but they are separate binaries, each in its own
+process, so they cannot perturb `textedit_gates`; that theory is about *their* stability, not this
+crash. `protect_save.rs` did too until `c71a270` removed the constructor, and its own guard now
+forbids one, so it is no longer on this list. Not established either way: whether a `Pdfium`
+outliving the gate, or PDFium's own global init at exit, is involved. Recorded as an open question
+rather than a lead.
 
 **Still non-blocking for 1.2.0, on the K20 terms.** The installer for `27138bc` was produced by
 attempt 2 of the same SHA, which is the re-run policy this section already mandates: no P3.2

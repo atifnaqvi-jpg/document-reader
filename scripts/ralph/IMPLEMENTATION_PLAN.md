@@ -2643,6 +2643,41 @@ programme with its own design gate.
   both shapes, measured (1231/127 and 1358/0); the Windows floor derived `1358 - 3 - 20 + 3 - 1 =
   1337`; all six carriers updated in this commit.
 
+- **[x] L-11 (loop infrastructure)** **`AGENTS.md`'s K20 paragraph understated the crashing
+  binary's render surface and quoted a stale estimate as if it were a measurement.** The "One
+  hypothesis, checked and dead" paragraph is how the second-`Pdfium` explanation for the Windows
+  `STATUS_ACCESS_VIOLATION` stays *checked* rather than assumed. It carried two tree-denied
+  claims, both still false at `476ac19`:
+  * "its one render (`tests/textedit_gates.rs:1260`) goes through `RenderService::new()`".
+    `textedit_gates.rs` has **two** render paths: `RenderService::new()` at `:1260` *and* a direct
+    `PdfProvider::render_page_at` at `:596`. The direct one does not pass through
+    `RenderService` at all, so "one render" understated the surface an iteration must inspect
+    before ruling the hypothesis out — in the paragraph whose whole job is to bound that surface.
+    The `:1260` line address was the drifting part, exactly as L-8 found for the companion list.
+  * "running ~90 tests that the Linux job never runs". `~90` was the ignored pin at `3d22f5d`;
+    it is **127** since D22 (2026-12-11). Being an estimate, it could drift 37 tests without a
+    single test noticing — which is what happened.
+  Same L-1…L-10 class: a rule file stating a fact the source denies.
+  **Fixed 2026-12-15 (iteration 75).** The paragraph now names *both* render paths, drops the line
+  address, and states the pinned count (`127`) with a one-line parenthetical distinguishing it from
+  the handful of `cfg(windows)` rows Linux does not collect. Guarded by a new
+  `the_k20_paragraph_matches_the_crash_it_describes` in `tests/test_count_pins.rs`. It asserts the
+  **tree first** (`PdfProvider::render_page_at` appears exactly once, `RenderService::new()` is
+  present), slices the paragraph between its own opening marker and `**Still non-blocking` so a
+  phrase elsewhere in the file cannot satisfy it, then the negative half (`its one render` gone) and
+  the positive halves (both call names present; `textedit_gates` and `second \`Pdfium\`` survive, so
+  deletion cannot silence it). The count is an **equality with `PLAIN_IGNORED`**, not a substring,
+  so an estimate or a stale number is red. Parser helpers `k20_hypothesis_paragraph` and
+  `agents_unrun_count` carry defect-shaped self-tests: `~90` must surface with its tilde, a leading
+  article must be skipped to read the numeral, and a missing sentence must be `None`.
+  **Three mutations, all in `AGENTS.md` (the guarded file) and all restored green after**
+  (runtime-read class): count `127`→`126` → CAUGHT at the count assertion; the "one render" claim
+  restored → CAUGHT at the surface assertion; the direct call renamed to `render_cached` →
+  CAUGHT at the naming assertion. A layout-only re-wrap of the same words **survived**, proving the
+  guard reads facts and not line breaks. `git diff --stat` named `AGENTS.md` in every mutation;
+  `cmp -s` confirmed each restore. Counts moved +1 in both shapes, measured (1232/127 and 1359/0);
+  the Windows floor derived `1359 - 3 - 20 + 3 - 1 = 1338`; all six carriers updated in this commit.
+
 ---
 
 ## Loop notes for this section

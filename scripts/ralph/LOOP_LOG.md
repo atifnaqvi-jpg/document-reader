@@ -4503,3 +4503,49 @@ the library or not -- and then both pins consulted.
   - **Next startable: P3.8.1** (a different programme, needs its own design gate). P3.7.1–7 and
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
     another observed defect against the tree.
+
+## Iteration 75 — L-11 (AGENTS.md's K20 paragraph understates the crashing binary's render surface, and quotes ~90 where the pin is 127) — green
+- Task: hold `AGENTS.md`'s "One hypothesis, checked and dead" K20 paragraph to the tree. Two
+  tree-denied claims: (a) "its one render (`…:1260`) goes through `RenderService::new()`" — the file
+  has two render paths, the second a direct `PdfProvider::render_page_at` at `:596`; (b) "~90 tests"
+  — the ignored pin is 127 and has been since D22 (2026-12-11). Same L-1…L-10 class.
+- Test: `the_k20_paragraph_matches_the_crash_it_describes` (red before: **yes** — failed at the
+  "its one render" assertion with `0 passed; 1 failed`, then again at the count assertion after the
+  first edit, which is how the second defect was confirmed live rather than only by reading).
+  Helpers `k20_hypothesis_paragraph` / `agents_unrun_count` have defect-shaped self-tests.
+- Files: `AGENTS.md`, `src-tauri/tests/test_count_pins.rs` (guard + helpers + four pin docs),
+  `scripts/ralph/gate.sh` (two `PIN_*`), `scripts/ralph/PROMPT.md` (both counts),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `README.md`, `.github/workflows/ci.yml` (Linux floor,
+  Windows floor, both derivation comments), `.github/workflows/release-windows.yml` (floor +
+  comment), `src-tauri/tests/ci_workflow.rs` (copied literal), `scripts/ralph/LOOP_LOG.md`.
+- Gate: cargo test **1232 passed / 127 ignored**, AND --include-ignored **1359 passed / 0 ignored**
+  (measured on this host with `PDFIUM_LIBRARY_PATH` and, for the include-ignored shape only, the OCR
+  engine the gate exports — `OCR_EXE=/usr/bin/tesseract
+  OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`), clippy clean (`-D warnings`), tsc clean,
+  vitest **442 passed**. `cargo fmt --check` clean. Both counts moved by exactly +1 — the one new
+  cross-platform text guard — so `1359 - 127 = 1232` holds.
+- Commit: this commit.
+- Learned:
+  - **The guard caught my own corrected prose.** After rewriting the paragraph I quoted the stale
+    phrase ("its one render …") *inside* the parenthetical that explained what was wrong, and the
+    negative assertion failed on that quotation. The fix was to describe the correction without
+    reproducing the forbidden string. The next iteration should know: an L-row guard with a
+    `!contains(defect)` half forbids the string anywhere in the region, including in a sentence
+    that says the string is wrong. Describe, do not quote.
+  - **"127 tests the Linux job never runs" is not quite what the pin means.** The pin is the count
+    the *Linux* job ignores; Windows additionally runs a handful of `cfg(windows)` rows Linux never
+    collects. The corrected sentence says "127 tests the Linux job skips" and adds a parenthetical
+    about the `cfg(windows)` rows, so it is true as written. Do not re-tighten it into "Windows runs
+    exactly 127 that Linux does not" — that would be a second false claim in the same spot.
+  - **Three mutations, all in the guarded file, all restored green:** count `127`→`126` → CAUGHT
+    (count assertion); "one render" restored → CAUGHT (surface assertion); direct call renamed
+    `render_cached` → CAUGHT (naming assertion). A **layout-only re-wrap survived**, proving the
+    guard reads facts, not line breaks. `git diff --stat` named `AGENTS.md` in every run; `cmp -s`
+    confirmed each restore.
+  - **gate.sh refuses while gate.sh is dirty.** Same order as iteration 74: measure, edit pins,
+    commit, then gate. The six steps were run by hand in the exact gate form, with the gate's OCR
+    environment reproduced for the include-ignored shape.
+  - **Next startable: P3.8.1** (a different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). K20's crash itself is
+    still undiagnosed and unblocked for 1.2.0; this row corrected the *description* of the
+    hypothesis, not the defect.
