@@ -4771,3 +4771,49 @@ the library or not -- and then both pins consulted.
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
     another observed defect against the tree; the loop instruction carriers, both workflows, and
     now the gap-analysis §1 are guarded, so the next one must be found, not assumed.
+
+## Iteration 80 — L-16 (`docs/P3-PLAN.md` said two shipped, tagged phases had no code, and its scope stopped at P3.6) — green
+- Task: Hold the programme document's preamble and phase rows to the programme that shipped and to
+  the phases that were ruled.
+- Test: `the_phase_plan_states_the_programme_that_shipped_and_the_phases_that_were_ruled` plus
+  `the_phase_plan_parsers_read_the_shapes_they_are_given` (`src-tauri/tests/test_count_pins.rs`).
+  Red before: **yes** — first on `remains the first phase`, and after the parser fix on
+  `no code has been written for either phase`. The first string was initially *vacuous*: the
+  preamble's claims sit in `>` blocks, and a bare whitespace collapse leaves `for > either phase`,
+  so that assertion could not match. `p3_plan_preamble` now strips line-leading quote markers
+  before collapsing, and the parser self-test feeds it a blockquote sample.
+- Files: `docs/P3-PLAN.md`, `AGENTS.md`, `src-tauri/tests/test_count_pins.rs`,
+  `scripts/ralph/gate.sh`, `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`,
+  `src-tauri/tests/ci_workflow.rs`, `scripts/ralph/PROMPT.md`, `README.md`,
+  `docs/P3-GAP-ANALYSIS.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, this log.
+- Gate: `cargo fmt --check` clean; `cargo test` **1239 passed / 127 ignored**; `cargo test --
+  --include-ignored` **1366 passed / 0 ignored** (both measured this run, +2 each, not
+  incremented); clippy clean with `-D warnings`; `tsc --noEmit` clean; `vitest run` **442 passed**
+  in 48 files. Windows floor re-derived `1366 - 3 - 20 + 3 - 1 = 1345`.
+- Mutations (runtime-read; each in the file the guard reads; each restored and re-run green; the
+  harness's `git diff --stat` named the guarded file every time, exit 0 CAUGHT):
+  1. re-insert "no code has been written for either phase" into `docs/P3-PLAN.md` — CAUGHT;
+  2. delete the P3.8 row from `docs/P3-PLAN.md` — CAUGHT;
+  3. restore "retires `pages::merge` dead code" to the P3.4 row — CAUGHT;
+  4. narrow `AGENTS.md` to `(P3.1…P3.7)` — CAUGHT.
+  A fifth attempt restoring the HEAD text exactly exits **MEASUREMENT ERROR**: the harness compares
+  against HEAD, so that mutant is indistinguishable from an unmutated tree. A mutation must differ
+  from *both* HEAD and the fix.
+- Commit: `74a97aa`.
+- Learned:
+  - **A blockquote defeats `collapse_ws`.** The repo's own `collapse_ws` helper is used by several
+    doc guards; any guard that quotes a sentence from a `>` block must strip the marker first, or
+    its `contains` is false forever and the guard is a rehearsal. That is now a parser self-test.
+  - **The harness treats "back to HEAD" as unmodified.** When the defect *is* the HEAD text, a
+    mutation that restores it verbatim reports MEASUREMENT ERROR rather than CAUGHT. Mutate to a
+    third value.
+  - **`gate.sh` refuses to run when `gate.sh` is dirty.** So a pin move must be committed (or at
+    least the six commands run directly) before the gate script will run. Run the six commands
+    first, commit, then re-run `gate.sh` from a clean tree.
+  - **`cargo test` without `PDFIUM_LIBRARY_PATH` fails `d22_probe`** on this host, and the plain
+    count without the OCR env is a skipped proof, not a lower total. Always set both, or use
+    `gate.sh`.
+  - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
+    another observed defect: the loop instruction carriers (PROMPT/AGENTS/README), both workflows,
+    the gap analysis §1 and now the phase plan are all guarded, so the next one must be found.

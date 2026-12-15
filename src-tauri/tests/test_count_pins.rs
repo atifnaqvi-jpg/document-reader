@@ -39,6 +39,8 @@
 
 use std::path::PathBuf;
 
+use serde_json::Value;
+
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -181,7 +183,11 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-15): 1235 -> **1237**, +2 in both shapes, measured on this host. Both are
 /// cross-platform doc reads -- `the_gap_analysis_programme_state_matches_the_tree` and its parser
 /// self-test -- so they are not `#[ignore]`d and `1364 - 127 = 1237` holds.
-pub const PLAIN_PASSED: usize = 1237;
+/// 2026-12-15 (L-16): 1237 -> **1239**, +2 in both shapes, measured on this host. The two are
+/// `the_phase_plan_states_the_programme_that_shipped_and_the_phases_that_were_ruled` and its parser
+/// self-test -- cross-platform reads of `docs/P3-PLAN.md`, `AGENTS.md` and the tree, so neither is
+/// `#[ignore]`d and `1366 - 127 = 1239` holds.
+pub const PLAIN_PASSED: usize = 1239;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -275,7 +281,9 @@ pub const PLAIN_IGNORED: usize = 127;
 /// skip-count guard as [`PLAIN_PASSED`], so `1362 - 127 = 1235`.
 /// 2026-12-15 (L-15): 1362 -> **1364**, +2 in both shapes, measured here. The same two doc-read
 /// guards as [`PLAIN_PASSED`], so `1364 - 127 = 1237`.
-pub const INCLUDED_PASSED: usize = 1364;
+/// 2026-12-15 (L-16): 1364 -> **1366**, +2 in both shapes, measured here. The same two phase-plan
+/// guards as [`PLAIN_PASSED`], so `1366 - 127 = 1239`.
+pub const INCLUDED_PASSED: usize = 1366;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -308,7 +316,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-13): 1233 -> **1234**, the measured plain count.
 /// 2026-12-15 (L-14): 1234 -> **1235**, the measured plain count.
 /// 2026-12-15 (L-15): 1235 -> **1237**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1237;
+/// 2026-12-15 (L-16): 1237 -> **1239**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1239;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -432,7 +441,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1237;
 /// 2026-12-15 (L-15): 1341 -> **1343**, +2 for the same reason -- both new guards read
 /// `docs/P3-GAP-ANALYSIS.md` and `AGENTS.md` as text, so they reach this floor exactly as they
 /// reach Linux's. `1364 - 3 - 20 + 3 - 1 = 1343`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1343;
+/// 2026-12-15 (L-16): 1343 -> **1345**, +2 for the same reason -- both new guards read committed
+/// text. `1366 - 3 - 20 + 3 - 1 = 1345`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1345;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -2261,7 +2272,7 @@ fn frontend_test_file_count() -> usize {
 /// * "The phase order after it is P3.3a, P3.4, P3.5, P3.6" — P3.3a shipped at `v1.4.0`, P3.4 at
 ///   `v1.5.0`, P3.5 across `v1.6.0`/`v1.6.1`; the shell is the 1.6.2 development version.
 /// * "**964** plain / **107** ignored, and **1071** with `--include-ignored`" — the pins are
-///   1237/127 and 1364.
+///   1239/127 and 1366.
 /// * "196 vitest tests in 15 files" — 442 tests in 48 files.
 /// * "page **insert** is missing" — `editor::pages::insert_pages` exists and `commands::insert_pages`
 ///   is registered.
@@ -2429,4 +2440,297 @@ fn the_gap_analysis_parsers_read_the_shapes_they_are_given() {
         None,
         "a reworded sentence must be `None` so a moved count fails as unread, not as agreement"
     );
+}
+
+/// Everything in `docs/P3-PLAN.md` before `## 1. Phase rows`, whitespace-collapsed.
+///
+/// The preamble is where the programme says *where it stands*: which phases are still design-only,
+/// which have shipped, and what is next. It is the first thing a reader (or a loop iteration with
+/// no memory) meets in the phase plan. Returns `None` when the phase table is gone, so a deletion
+/// fails as an unread preamble rather than an empty one.
+///
+/// Line-leading blockquote markers are stripped **before** collapsing. The preamble's claims sit
+/// inside `>` blocks, and a bare [`collapse_ws`] leaves them interleaved (`for > either phase`), so
+/// a sentence quoted from the source would never match — a guard that tested the shape of its own
+/// reading rather than the property. Only a line-leading marker is removed, so a `>` in prose
+/// survives.
+fn p3_plan_preamble(text: &str) -> Option<String> {
+    let end = text.find("\n## 1. Phase rows")?;
+    let unquoted: String = text[..end]
+        .lines()
+        .map(|line| line.trim_start().strip_prefix('>').unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(collapse_ws(&unquoted))
+}
+
+/// The phase id of a `docs/P3-PLAN.md` row, read from inside its first `**…**` run.
+///
+/// `| **P3.1 — Annotations breadth** ✅ |` yields `P3.1`; `| **Rename housekeeping** ✅ |` yields
+/// `Rename`, which the caller filters out. Read from the bold run rather than by scanning for
+/// `P3.` so a row whose *prose* mentions another phase cannot be mistaken for that phase's row.
+fn p3_plan_row_id(line: &str) -> Option<String> {
+    let open = line.find("**")? + 2;
+    let close = line[open..].find("**")? + open;
+    line[open..close]
+        .split_whitespace()
+        .next()
+        .map(str::to_string)
+}
+
+/// The phase rows of `docs/P3-PLAN.md` §1, each id paired with its whitespace-collapsed row text.
+fn p3_plan_rows(text: &str) -> Vec<(String, String)> {
+    let Some(start) = text.find("## 1. Phase rows") else {
+        return Vec::new();
+    };
+    let rest = &text[start..];
+    let end = rest.find("\n### ").unwrap_or(rest.len());
+    rest[..end]
+        .lines()
+        .filter_map(|line| {
+            let id = p3_plan_row_id(line)?;
+            id.starts_with("P3.").then(|| (id, collapse_ws(line)))
+        })
+        .collect()
+}
+
+/// The `(first, last)` phase ids in `AGENTS.md`'s `post-1.0.0 programme (P3.x…P3.y)` phrase.
+fn agents_phase_range(text: &str) -> Option<(String, String)> {
+    let anchor = "the post-1.0.0 programme (";
+    let at = text.find(anchor)? + anchor.len();
+    let body = &text[at..];
+    let end = body.find(')')?;
+    let (first, last) = body[..end].split_once('…')?;
+    Some((first.trim().to_string(), last.trim().to_string()))
+}
+
+/// The numeric minor of a phase id (`P3.7` → 7, `P3.6a` → 6), so ids sort by phase order rather
+/// than lexically (`P3.10` must not sort below `P3.9`).
+fn phase_minor(id: &str) -> Option<u32> {
+    let minor = id.strip_prefix("P3.")?;
+    let digits: String = minor.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// `docs/P3-PLAN.md` is the programme document, and its preamble must describe the programme that
+/// exists.
+///
+/// ## The defect this closes
+///
+/// As written on 2026-12-15 the preamble said *"Design docs written 2026-11-03, awaiting
+/// sign-off … Both are **design only — no code has been written for either phase**"* about the
+/// rename housekeeping and P3.1 annotations. Both shipped and are hand-tested and **tagged**:
+/// `v1.0.1` (product name `DocuPro`, `docs/RELEASE-NOTES.md` §1.0.1) and `v1.1.0`
+/// (`editor/annotate.rs`, `editor/xfdf.rs`, `CommentPane.tsx`, §1.1.0). It also said the rename
+/// *"remains the first phase"*. This is the L-1…L-15 class in the plan those rows cite for scope:
+/// a reader told a shipped phase is unwritten will look for work that is done.
+///
+/// Two ruled phases were missing from §1 entirely. **P3.7** (2026-12-14) and **P3.8** (the same
+/// ruling) are specified in `scripts/ralph/IMPLEMENTATION_PLAN.md`, and `AGENTS.md` points at this
+/// file as "the post-1.0.0 programme" while its range stopped at P3.6.
+///
+/// And the shipped P3.4 row still claimed it *"retires `pages::merge` dead code"*. It did not:
+/// `pub fn merge` is in `editor/pages.rs` with no production caller, which is why
+/// `docs/P3-GAP-ANALYSIS.md` §1 records the retirement as outstanding.
+///
+/// ## Why the tree is read first
+///
+/// Each negative assertion below is only true because a phase shipped. Asserting the tree first
+/// reports a genuine regression as a regression, rather than as a doc that drifted into agreement
+/// with a broken build.
+///
+/// Mutation (each in the file the guard reads, each restored green after): re-inserting "no code
+/// has been written for either phase"; deleting the P3.8 row; restoring "retires `pages::merge`
+/// dead code" to the P3.4 row; and narrowing `AGENTS.md`'s range to `P3.1…P3.6`.
+#[test]
+fn the_phase_plan_states_the_programme_that_shipped_and_the_phases_that_were_ruled() {
+    let root = repo_root();
+
+    // Tree first. If any of these is gone the preamble's "shipped" claims would be true again,
+    // and the negative assertions below would be checking a claim nothing contradicts.
+    assert!(
+        root.join("src-tauri/src/editor/annotate.rs").exists()
+            && root.join("src-tauri/src/editor/xfdf.rs").exists(),
+        "precondition: P3.1 annotations shipped as `editor/annotate.rs` and `editor/xfdf.rs`; if \
+         they are gone, re-read the preamble before editing either"
+    );
+    let product: Value = serde_json::from_str(&read("src-tauri/tauri.conf.json"))
+        .expect("tauri.conf.json is not valid JSON");
+    assert_eq!(
+        product.get("productName").and_then(Value::as_str),
+        Some("DocuPro"),
+        "precondition: the R5 rename shipped, so the product is named DocuPro"
+    );
+    let notes = read("docs/RELEASE-NOTES.md");
+    for version in ["## 1.0.1", "## 1.1.0"] {
+        assert!(
+            notes.contains(version),
+            "precondition: `docs/RELEASE-NOTES.md` has a `{version}` section, so the phase that \
+             version belongs to shipped"
+        );
+    }
+
+    let plan = read("docs/P3-PLAN.md");
+    let preamble = p3_plan_preamble(&plan).expect(
+        "docs/P3-PLAN.md no longer carries a `## 1. Phase rows` section. It is the programme's \
+         statement of where it stands; deleting the heading to quiet this guard would leave the \
+         position unstated, not corrected.",
+    );
+
+    for stale in [
+        "no code has been written for either phase",
+        "remains the first phase",
+    ] {
+        assert!(
+            !preamble.contains(stale),
+            "docs/P3-PLAN.md's preamble still says `{stale}`, but the rename housekeeping shipped \
+             at `v1.0.1` and P3.1 at `v1.1.0`, both tagged and hand-tested. Describe the programme \
+             that exists; do not reproduce the superseded sentence."
+        );
+    }
+
+    // The two phases ruled on 2026-12-14 must be in §1, and the preamble must say so. Deleting the
+    // rows would satisfy "no stale sentence" while leaving them unlisted, which is the same defect
+    // one layer down.
+    let rows = p3_plan_rows(&plan);
+    assert!(
+        !rows.is_empty(),
+        "docs/P3-PLAN.md §1 carries no phase rows with an id; the table's shape changed and this \
+         guard is now blind"
+    );
+    for id in ["P3.7", "P3.8"] {
+        assert!(
+            rows.iter().any(|(row_id, _)| row_id == id),
+            "docs/P3-PLAN.md §1 has no `{id}` row, but the phase was ruled on 2026-12-14 and is \
+             specified in `scripts/ralph/IMPLEMENTATION_PLAN.md`. The phase plan is where the \
+             programme's order lives."
+        );
+        assert!(
+            preamble.contains(id),
+            "docs/P3-PLAN.md's preamble does not name `{id}`; a reader of the preamble alone is \
+             told the programme ends at the shell"
+        );
+    }
+
+    // The P3.4 row's retirement claim. `pub fn merge` is still in the tree, so a row that says the
+    // phase retired it describes a change that did not happen.
+    let pages = read("src-tauri/src/editor/pages.rs");
+    let merge_survives = pages.contains("pub fn merge(");
+    let row = rows
+        .iter()
+        .find(|(id, _)| id == "P3.4")
+        .map(|(_, text)| text.clone())
+        .expect("docs/P3-PLAN.md §1 must still carry the P3.4 row");
+    if merge_survives {
+        assert!(
+            !row.contains("retires `pages::merge`"),
+            "docs/P3-PLAN.md's P3.4 row says the phase retired `pages::merge`, but `pub fn merge` \
+             is still in `editor/pages.rs` with no production caller. `docs/P3-GAP-ANALYSIS.md` §1 \
+             records the retirement as outstanding; the two must not disagree."
+        );
+    }
+    assert!(
+        row.contains("insert_pages"),
+        "docs/P3-PLAN.md's P3.4 row must still name `insert_pages`, the half of B1b that did \
+         close. Deleting the field would satisfy the assertion above without describing the phase."
+    );
+
+    // `AGENTS.md` names this file as the post-1.0.0 programme and states its range. The range must
+    // end at the last phase §1 carries, or the rule file tells every iteration the programme is
+    // shorter than it is.
+    let agents = read("AGENTS.md");
+    let (first, last) = agents_phase_range(&agents).expect(
+        "AGENTS.md no longer states a `post-1.0.0 programme (P3.x…P3.y)` range; the rule file's \
+         pointer to this plan changed shape and this check is now blind",
+    );
+    assert_eq!(
+        first, "P3.1",
+        "AGENTS.md's phase range starts at `{first}`; the programme is P3.1 onward"
+    );
+    let highest = rows
+        .iter()
+        .filter_map(|(id, _)| phase_minor(id).map(|minor| (minor, id.clone())))
+        .max()
+        .expect("the phase rows carry at least one parseable id");
+    assert_eq!(
+        last, highest.1,
+        "AGENTS.md says the post-1.0.0 programme ends at `{last}`, but `docs/P3-PLAN.md` §1's last \
+         phase is `{}`. The rule file points at the plan for the order, so the two must end \
+         together.",
+        highest.1
+    );
+}
+
+/// The four parsers above, fed hand-written samples. Each carries the *defect* shape beside the
+/// correct one, so a parser that ignored its input would fail here rather than pass the guard.
+#[test]
+fn the_phase_plan_parsers_read_the_shapes_they_are_given() {
+    let sample = "# P3 — PLAN\n\nStatus: approved.\n\n> **Delivered:** the rename housekeeping.\n> It shipped at `v1.0.1`.\n\n## 1. Phase rows\n\n| Phase | Delivers |\n|---|---|\n| **Rename housekeeping** ✅ | name |\n| **P3.1 — Annotations breadth** ✅ | palette |\n| **P3.6a — UX architecture** | design |\n| **P3.8 — the selectable-text layer** | text layer |\n\n### P3.1 — CLOSED at v1.1.0\n\nbody mentions P3.4 and P3.8 here\n";
+
+    // The blockquote markers must be gone *before* the collapse, or a sentence quoted from the
+    // source reads `for > either phase` and can never match. That exact shape made this guard's
+    // first stale-string assertion vacuous when it was written.
+    assert_eq!(
+        p3_plan_preamble(sample).as_deref(),
+        Some(
+            "# P3 — PLAN Status: approved. **Delivered:** the rename housekeeping. It shipped at \
+             `v1.0.1`."
+        ),
+        "the preamble slicer must strip line-leading `>` markers and stop at `## 1. Phase rows`, \
+         so a quoted claim matches the source sentence and nothing in the table or a later \
+         section can satisfy it"
+    );
+    assert_eq!(
+        p3_plan_preamble("no table heading here"),
+        None,
+        "a removed phase table must be `None`, not an empty preamble"
+    );
+
+    assert_eq!(
+        p3_plan_row_id("| **P3.1 — Annotations breadth** ✅ | palette |"),
+        Some("P3.1".into())
+    );
+    assert_eq!(
+        p3_plan_row_id("| **Rename housekeeping** ✅ | name |"),
+        Some("Rename".into())
+    );
+    assert_eq!(
+        p3_plan_row_id("|---|---|"),
+        None,
+        "a header rule is not a row"
+    );
+
+    let ids: Vec<String> = p3_plan_rows(sample).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(
+        ids,
+        vec!["P3.1".to_string(), "P3.6a".to_string(), "P3.8".to_string()],
+        "only rows whose bold run starts with `P3.` count, and the slicer must stop at `### `, so a \
+         phase named in the closure prose is not read as a row"
+    );
+    assert!(
+        p3_plan_rows("## 1. Phase rows\n\nno rows\n").is_empty(),
+        "a table with no phase rows yields none, so the caller's `is_empty` check can fail loudly"
+    );
+
+    assert_eq!(
+        agents_phase_range("- `docs/P3-PLAN.md` — the post-1.0.0 programme (P3.1…P3.8). Phases"),
+        Some(("P3.1".to_string(), "P3.8".to_string()))
+    );
+    assert_eq!(
+        agents_phase_range("the post-1.0.0 programme is described elsewhere"),
+        None,
+        "a reworded range must be `None`, so it fails as unread rather than as agreement"
+    );
+
+    assert_eq!(phase_minor("P3.7"), Some(7));
+    assert_eq!(
+        phase_minor("P3.6a"),
+        Some(6),
+        "a letter suffix sorts with its number"
+    );
+    assert!(
+        phase_minor("P3.10") > phase_minor("P3.9"),
+        "ids sort by phase order, not lexically"
+    );
+    assert_eq!(phase_minor("Rename"), None);
 }

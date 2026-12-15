@@ -2827,6 +2827,46 @@ programme with its own design gate.
   that binary, reporting 979 rather than 1364 — read the count as a measurement only when
   `OCR_EXE` is set as `scripts/ralph/gate.sh` sets it.
 
+- **[x] L-16 (loop infrastructure)** **`docs/P3-PLAN.md` — the programme document every other
+  carrier cites — said two shipped, tagged phases had "no code has been written".** Its preamble
+  still read *"Design docs written 2026-11-03, awaiting sign-off … Both are **design only — no code
+  has been written for either phase**"* about the rename housekeeping and P3.1 annotations. Both
+  shipped and were hand-tested on their installers before the tag: the rename at **`v1.0.1`**
+  (product name `DocuPro`, `docs/RELEASE-NOTES.md` §1.0.1) and P3.1 at **`v1.1.0`**
+  (`editor/annotate.rs`, `editor/xfdf.rs`, `CommentPane.tsx`, §1.1.0). The same block said the
+  rename *"remains the first phase"*. §1's rows also still stopped at P3.6, though **P3.7** and
+  **P3.8** were ruled on 2026-12-14 and are specified here; and the shipped P3.4 row claimed it
+  *"retires `pages::merge` dead code"* while `pub fn merge` is still in `editor/pages.rs` with no
+  production caller (which is why the gap analysis records the retirement as outstanding).
+  This is the L-1…L-15 class in the file those rows cite for scope and sequencing: a reader told a
+  shipped phase is unwritten looks for work that is done, and a scope that ends at P3.6 denies two
+  ruled phases.
+  **Fixed 2026-12-15 (iteration 80).** The preamble now states the shipped reality and carries a
+  *"Where the programme stands"* block naming P3.7 and P3.8; §1 gains their rows; the P3.4 row says
+  what actually closed (`insert_pages` + `combine_documents`) and that `pages::merge` is still
+  open; and `AGENTS.md`'s pointer reads `(P3.1…P3.8)`. Guarded by
+  `the_phase_plan_states_the_programme_that_shipped_and_the_phases_that_were_ruled` plus
+  `the_phase_plan_parsers_read_the_shapes_they_are_given` in `tests/test_count_pins.rs`. The guard
+  reads the **tree first** (the two annotation modules, `productName`, both release-note sections,
+  `pub fn merge`), so a genuine regression is reported as one; it asserts the P3.7/P3.8 rows and
+  their naming in the preamble; and it holds `AGENTS.md`'s stated range to §1's last row
+  **cross-document**.
+  **Four mutations, each in the file the guard reads, each restored green after** (runtime-read,
+  harness exit 0 **CAUGHT** each; `git diff --stat` named the guarded file every time):
+  (1) re-inserting "no code has been written for either phase" → CAUGHT; (2) deleting the P3.8
+  row → CAUGHT; (3) restoring "retires `pages::merge` dead code" to the P3.4 row → CAUGHT;
+  (4) narrowing `AGENTS.md` to `(P3.1…P3.7)` → CAUGHT. A fifth, restoring the HEAD text exactly,
+  exits **MEASUREMENT ERROR** (the harness compares against HEAD), so the mutant must differ from
+  both HEAD and the fix.
+  **Trap found and fixed in the guard itself:** the preamble's claims sit inside `>` blocks, and a
+  bare whitespace collapse leaves them reading `for > either phase`, so the first version's
+  "no code has been written" assertion could never match — a vacuous guard, the exact failure this
+  repo has recorded twice. `p3_plan_preamble` now strips line-leading quote markers before
+  collapsing, and the parser self-test feeds it a blockquote sample.
+  Counts moved **+2** in both shapes, measured not incremented (1237→1239, 1364→1366); the Windows
+  floor re-derived `1366 - 3 - 20 + 3 - 1 = 1345`. All six carriers plus the `ci_workflow.rs`
+  copied literal, `README.md`, both workflow derivations and `PROMPT.md` moved together.
+
 ---
 
 ## Loop notes for this section
