@@ -4854,7 +4854,7 @@ the library or not -- and then both pins consulted.
   vitest **442 passed in 48 files**. Plain and included both run with
   `OCR_EXE=/usr/bin/tesseract OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`; without them
   `d21_a_decorated_passport_page_is_searchable` fails and cargo stops at that binary.
-- Commit: <sha>
+- Commit: `ad401c3` (gate.sh then run green from the clean tree: plain 1240/127, included 1367/0, fmt, clippy, tsc, vitest all ok)
 - Learned:
   - **The pointer guard was testing two extensions out of six in use.** `.ts:` and `.lock:`
     pointers existed and had both gone stale (`invoke.ts:374` was `getPageTextRuns`, is now
