@@ -21,7 +21,18 @@ previous iterations**; everything you need is in the files named below. Read the
 1.6.2 build. **Work D-1, then D-2, then D-3, in that order, and do not merge them.** D-1 is the trap
 that makes the product unusable — closing the `All tools` tab is a one-way door, because nothing
 ever sets `allToolsOpen` back to `true`. D-2 is that hiding the side panels hides the catalogue's
-only entry point. **D-5 is the row you work now and it needs no ruling.** (The row was drafted as D-4, but iteration
+only entry point. **D-6 is the row you work now (blocking), then D-7; neither needs a ruling.**
+D-6: the Protect dialog has **no background** — `App.css:1372` sets `background: var(--surface)`
+and `--surface` is defined nowhere in `tokens.css`, so the declaration is invalid at
+computed-value time and the dialog is transparent. Fix with a token that exists (`--bg-panel`),
+and add the guard the row specifies: every `var(--name)` in `App.css` must resolve. **Mutation:**
+introducing `var(--ghost)` must fail the guard.
+D-7: the dialog cannot be moved; it is pinned under its button and covers the page header. Add a
+drag handle with a viewport clamp, keyboard movement, and a reset on close — not a general dragging
+framework, and **not a modal conversion**: the dialog deliberately sits in the toolbar strip so the
+user can see which file they are about to protect.
+
+**D-5 is done.** (The row was drafted as D-4, but iteration
 65 claimed that letter for the focus-mode search restore before it was written; D-5 is the next
 free letter and the two are unrelated.) Protect and Sign still render unconditionally in the
 persistent document row (`App.tsx:581`, `:583`), so they appear whether or not the user chose a

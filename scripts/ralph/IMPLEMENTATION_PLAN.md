@@ -2236,6 +2236,61 @@ while landing D-3) is the interaction of the two, and is the same class.
   from the persistent row → case 3 dies. Both directions, because this row can be "fixed" by
   deleting too much.
 
+- [ ] **D-6 (found 2026-12-15 on the 1.6.2 build, blocking) — the Protect dialog has no background.**
+  `src/App.css:1372` sets `background: var(--surface)` on `.protect-dialog`, and **`--surface` is
+  defined nowhere** in the app: `src/theme/tokens.css` defines `--bg`, `--bg-panel`, `--bg-hover`,
+  `--text`, `--text-muted`, `--border`, `--accent`, `--danger` — and no others. Every other token
+  used in `App.css` is one of those or has a fallback (`var(--bg-hover, rgba(...))`,
+  `var(--bg-selected, ...)`); this one has neither.
+
+  A `var()` that resolves to nothing makes the declaration **invalid at computed-value time**, so
+  the element falls back to `background: initial` — **transparent**. The page text paints through
+  the dialog and it is unreadable and unusable, which is exactly what the user reported: *"the
+  popup protection menu is completely translucent and unworkable."*
+
+  **The fix is one token, and the choice must not be invented:** use the token the design already
+  means by a surface — `var(--bg-panel)` — or add `--surface` to `tokens.css` in **both** themes
+  with a stated value. Prefer reusing `--bg-panel`: a new token for one use is how a second
+  undefined token gets written. **Add the dark-theme value too** (the dialog is themed by that file
+  and a light value in dark mode is the same defect one theme over).
+
+  **Guard — and this is the row's real content:** a missing custom property is invisible to every
+  mounted test, because the element exists and has a class. The guard must **read `App.css` for
+  every `var(--name)` and assert `--name` is defined in `tokens.css`** (either as a definition or a
+  fallback in the `var()` call). `app_css_chrome.rs` already reads `App.css`; add the check there.
+  **Mutation:** add a `var(--ghost)` declaration → the guard fails naming `--ghost`. Without that
+  mutation the guard is just the fix restated.
+
+  **Same class as D-2** (a CSS rule that hid a surface) and worth naming as such: **a defect that
+  exists only in the stylesheet passes every mounted assertion.** Two of the three D-2 guards read
+  CSS for exactly this reason. **Search the rest of `App.css` for other unresolved `var()` while
+  there** — a second one is one grep away and the guard will find it.
+
+- [ ] **D-7 (found 2026-12-15, same report) — the Protect dialog cannot be moved.**
+  *"Also there should be a possibility to move it around to position it conveniently."* Today it is
+  `position: absolute; top: calc(100% + 6px); left: 0` inside `.protect-action` — pinned under its
+  button, covering the page header (visible in the screenshot: it overlaps the document title and
+  page number).
+
+  **Do not build a general dragging framework for one dialog.** The smallest honest thing: a drag
+  handle (the dialog's `<legend>` or a header strip) that on pointer-drag sets a translation offset
+  on the dialog, **clamped to the viewport** so it cannot be dragged out of reach, and **reset when
+  the dialog closes** so the next open is in a predictable place. Persisting a position across
+  sessions is not wanted — one dialog's remembered spot is a configuration the user did not ask for.
+
+  **Accessibility, because a drag-only control is one:** the offset must be settable by keyboard too
+  — arrow keys on the handle — so a user who cannot drag can still move it. That is the same
+  argument the rest of this product makes for every pointer-only path.
+
+  **Acceptance (mounted):** open Protect → the dialog is present; drag its handle by (dx, dy) → it
+  moves; drag far past the viewport edge → the position is clamped, dialog still on screen; close
+  and reopen → back at its origin. **Mutations:** drop the clamp → clamp case dies; don't reset on
+  close → reset case dies.
+
+  **Not a modal.** The existing comment (`App.css:1352`) is right: the Protect dialog deliberately
+  sits in the toolbar strip so the user can see which file they are about to protect. Keep that.
+  The fix is a background and a position, not a modal conversion.
+
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
 **Why this is a phase and not a task:** S5.1 asked for "Recognize text" in the *selection menu*,
