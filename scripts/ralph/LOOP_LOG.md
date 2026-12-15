@@ -4833,3 +4833,50 @@ the library or not -- and then both pins consulted.
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
     another observed defect: the loop instruction carriers (PROMPT/AGENTS/README), both workflows,
     the gap analysis §1 and now the phase plan are all guarded, so the next one must be found.
+
+## Iteration 81 — L-17 (the "cite symbols, not line numbers" guard tested only `.rs:`/`.md:`, and both other pointer kinds had drifted) — green
+- Task: L-17 — widen `governed_docs_point_at_symbols_not_line_numbers` to every source
+  extension a line pointer can name, and correct the two governed-doc pointers that had drifted
+  while it stayed green (plus a latent substring defect in the README guard it exposed).
+- Test: `governed_docs_point_at_symbols_not_line_numbers` (red before: yes — named exactly
+  `docs/P3.3a-fill-and-sign-DESIGN.md:526 — \`src/api/invoke.ts:374\`` and
+  `docs/P3.2-protect-redact-signatures-DESIGN.md:83 — \`Cargo.lock:5230\``, nothing else) and
+  `the_line_number_pointer_parser_reads_the_shapes_it_is_given` (new, parser self-test feeding
+  both the pointer shapes and the legitimate prose).
+- Files: `src-tauri/tests/docs_citations.rs`, `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `docs/P3.3a-fill-and-sign-DESIGN.md`,
+  `docs/P3.2-protect-redact-signatures-DESIGN.md`, `docs/P2.7-TEXT-EDITING-PARITY-PLAN.md`,
+  `docs/P3-GAP-ANALYSIS.md`, `README.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`,
+  `scripts/ralph/PROMPT.md`, `scripts/ralph/gate.sh`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`.
+- Gate: cargo test **1240 passed / 127 ignored**, AND --include-ignored **1367 passed /
+  0 ignored** (both measured on this host, +1 each, not incremented), clippy clean, tsc clean,
+  vitest **442 passed in 48 files**. Plain and included both run with
+  `OCR_EXE=/usr/bin/tesseract OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`; without them
+  `d21_a_decorated_passport_page_is_searchable` fails and cargo stops at that binary.
+- Commit: <sha>
+- Learned:
+  - **The pointer guard was testing two extensions out of six in use.** `.ts:` and `.lock:`
+    pointers existed and had both gone stale (`invoke.ts:374` was `getPageTextRuns`, is now
+    `extractPages`, real at 500; `Cargo.lock:5230` was the `windows` package, is now blank, real
+    at 5937). Both were correct when written (`git log -S` → `f52fbce`, `579dc52`), so this was
+    drift, not fabrication. A guard is only as wide as its extension list; widen on *the shapes
+    the documents actually contain*, not on the two that were seen once.
+  - **Do not widen to any `:digits`.** The documents hold `1:1` (a scale), `2026-09-27T00:01:39`
+    (a timestamp) and `P2.7.5`/`0.8.0` (versions). A parser that flagged those fails on correct
+    prose and invites its own exemption list. Match a declared extension set, and prove both
+    halves in `the_line_number_pointer_parser_reads_the_shapes_it_is_given`.
+  - **A count move can expose a substring guard that was green only because the count was
+    short.** `!readme.contains("367 passed")` is a substring test, and `367 passed` sits inside
+    the correct `1367 passed`. It passed for years because the pinned count never had four
+    digits in front of `367`. It failed the moment `INCLUDED_PASSED` became 1367. The assertion
+    now names the whole stale reading (`367 passed, 26 failed`). Whenever a pin move turns a
+    guard red, read whether the *guard* is wrong before editing the number it claims to protect.
+  - **The plan row's `push`-site count was also false** (said four, the tree has seven, `grep -c
+    push(docKey`). Corrected in the same paragraph; the underlying U-3 claim ("page ops are not
+    undoable") is still true — `runDerived` in `PagesPanel.tsx` never pushes — so U-3 stays open
+    as a feature, with its citation now naming `PagesPanel.tsx` rather than the removed
+    `EditorPane.tsx:113`/`void label`.
+  - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). Every instruction
+    carrier named above is now guarded; the next L-row needs another observed defect.

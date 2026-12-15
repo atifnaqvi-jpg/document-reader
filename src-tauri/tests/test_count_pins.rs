@@ -187,7 +187,10 @@ fn read(relative: &str) -> String {
 /// `the_phase_plan_states_the_programme_that_shipped_and_the_phases_that_were_ruled` and its parser
 /// self-test -- cross-platform reads of `docs/P3-PLAN.md`, `AGENTS.md` and the tree, so neither is
 /// `#[ignore]`d and `1366 - 127 = 1239` holds.
-pub const PLAIN_PASSED: usize = 1239;
+/// 2026-12-15 (L-17): 1239 -> **1240**, +1 in both shapes, measured on this host. The one is
+/// `the_line_number_pointer_parser_reads_the_shapes_it_is_given`, a cross-platform read of prose,
+/// so it is not `#[ignore]`d and `1367 - 127 = 1240` holds.
+pub const PLAIN_PASSED: usize = 1240;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -283,7 +286,9 @@ pub const PLAIN_IGNORED: usize = 127;
 /// guards as [`PLAIN_PASSED`], so `1364 - 127 = 1237`.
 /// 2026-12-15 (L-16): 1364 -> **1366**, +2 in both shapes, measured here. The same two phase-plan
 /// guards as [`PLAIN_PASSED`], so `1366 - 127 = 1239`.
-pub const INCLUDED_PASSED: usize = 1366;
+/// 2026-12-15 (L-17): 1366 -> **1367**, +1 in both shapes, measured here. The same pointer-parser
+/// guard as [`PLAIN_PASSED`], so `1367 - 127 = 1240`.
+pub const INCLUDED_PASSED: usize = 1367;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -317,7 +322,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-14): 1234 -> **1235**, the measured plain count.
 /// 2026-12-15 (L-15): 1235 -> **1237**, the measured plain count.
 /// 2026-12-15 (L-16): 1237 -> **1239**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1239;
+/// 2026-12-15 (L-17): 1239 -> **1240**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1240;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -443,7 +449,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1239;
 /// reach Linux's. `1364 - 3 - 20 + 3 - 1 = 1343`.
 /// 2026-12-15 (L-16): 1343 -> **1345**, +2 for the same reason -- both new guards read committed
 /// text. `1366 - 3 - 20 + 3 - 1 = 1345`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1345;
+/// 2026-12-15 (L-17): 1345 -> **1346**, +1 for the same reason -- the new pointer-parser guard
+/// reads committed text. `1367 - 3 - 20 + 3 - 1 = 1346`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1346;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -651,8 +659,12 @@ fn the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file() {
          ignored` in its PDFium note -- it tells a developer what a correct `--include-ignored` run \
          yields, and a stale number there is the drift this file exists to make red."
     );
+    // The negative assertion names the *whole* stale reading, not its first two words: a bare
+    // `367 passed` is a substring of the correct `1367 passed`, so the prefix form failed on the
+    // pinned count it was meant to protect the moment the count reached four digits. Mutation-
+    // verified by restoring `367 passed, 26 failed` to `README.md`.
     assert!(
-        !readme.contains("367 passed"),
+        !readme.contains("367 passed, 26 failed"),
         "README.md still quotes the stale bare-run reading `367 passed, 26 failed`, which was \
          measured at `021124b` and has drifted ~380 tests; state the pinned suite count instead"
     );
@@ -2272,7 +2284,7 @@ fn frontend_test_file_count() -> usize {
 /// * "The phase order after it is P3.3a, P3.4, P3.5, P3.6" — P3.3a shipped at `v1.4.0`, P3.4 at
 ///   `v1.5.0`, P3.5 across `v1.6.0`/`v1.6.1`; the shell is the 1.6.2 development version.
 /// * "**964** plain / **107** ignored, and **1071** with `--include-ignored`" — the pins are
-///   1239/127 and 1366.
+///   1240/127 and 1367.
 /// * "196 vitest tests in 15 files" — 442 tests in 48 files.
 /// * "page **insert** is missing" — `editor::pages::insert_pages` exists and `commands::insert_pages`
 ///   is registered.

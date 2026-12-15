@@ -354,8 +354,11 @@ point at which text editing is declared complete. Never reach it by accident.
       **What this row's "also spans page operations" clause does NOT have, and that is a
       separate defect, not a reason to keep U-1 open:** page operations do not record undo at
       all. `rotatePage` / `deletePages` reach the UI through `runDerived` in
-      `src/components/EditorPane.tsx:113`, which takes a `label` and discards it (`void label`,
-      `:125`) and never calls `push`. So rotate and delete pages are **not undoable today**,
+      `src/components/PagesPanel.tsx`, which runs the operation, stores the returned path and
+      never calls `push`. (The earlier note here cited `EditorPane.tsx:113`, `void label`, `:125`;
+      that signature no longer exists — `runDerived` moved to `PagesPanel.tsx` in `e7275b2` and
+      takes an `operation` thunk, not a discardable `label`. The conclusion is unchanged: it never
+      pushes.) So rotate and delete pages are **not undoable today**,
       despite this row's clause saying they are. Filed as **U-3** in
       `docs/P2.7-TEXT-EDITING-PARITY-PLAN.md` under C-6 rather than here, because it is
       page-operation coverage and not transaction grouping — the grouping mechanism U-1
@@ -2865,6 +2868,36 @@ programme with its own design gate.
   collapsing, and the parser self-test feeds it a blockquote sample.
   Counts moved **+2** in both shapes, measured not incremented (1237→1239, 1364→1366); the Windows
   floor re-derived `1366 - 3 - 20 + 3 - 1 = 1345`. All six carriers plus the `ci_workflow.rs`
+  copied literal, `README.md`, both workflow derivations and `PROMPT.md` moved together.
+
+- **[x] L-17 (loop infrastructure)** **`governed_docs_point_at_symbols_not_line_numbers` tested
+  only `.rs:` and `.md:`, so the two other line-number pointers in governed docs had both drifted
+  while it stayed green.** `docs/P3.3a-fill-and-sign-DESIGN.md` cited
+  `` `src/api/invoke.ts:374` `` as the `getPageTextRuns` invoke; line 374 is now `extractPages`
+  (the export is at 500). `docs/P3.2-protect-redact-signatures-DESIGN.md` cited
+  `` `Cargo.lock:5230+` `` for the `windows` crate; line 5230 is now a blank line (the package is
+  at 5937). Both were correct when written — `git log -S` puts them at `f52fbce` and `579dc52`,
+  and at each commit the cited line held the cited symbol — so this is the drift the guard exists
+  to catch, hidden in the two extensions it did not scan.
+  **Fixed 2026-12-15 (iteration 81).** `line_number_pointer` now matches a declared extension list
+  (`.rs .md .ts .tsx .js .jsx .lock .toml .json .yml .yaml .css .sh .py .csv`) and both documents
+  cite symbols instead (`getPageTextRuns` and the path). Deliberately **not** matched on any
+  `:digits`, because the documents contain `1:1` (a scale), `2026-09-27T00:01:39` (a timestamp) and
+  `P2.7.5`/`0.8.0` (versions); a parser that flagged those would fail on correct prose and invite
+  its own widening. Guarded by `the_line_number_pointer_parser_reads_the_shapes_it_is_given`,
+  which feeds the parser both the pointer shapes *and* the legitimate prose.
+  **Two mutations in the guarded files, each restored green after** (runtime-read, harness exit 0
+  **CAUGHT** each; `git diff --stat` named the document every time): (1) rewriting the P3.3a
+  citation to `` `src/api/invoke.ts:373` `` — a third value, not HEAD's `:374` — → CAUGHT;
+  (2) rewriting the P3.2 citation to `` `Cargo.lock:5229` `` → CAUGHT.
+  **A third defect surfaced while moving the count pins, and was fixed:** the README guard's
+  negative assertion was `!readme.contains("367 passed")`, and `367 passed` is a **substring of
+  the correct `1367 passed`**. It passed only while the pinned count was four digits shorter; at
+  1240/1367 it failed on the very number it protects. The assertion now names the whole stale
+  reading `367 passed, 26 failed`. Mutation-verified by restoring that reading to `README.md`
+  (harness exit 0 **CAUGHT**).
+  Counts moved **+1** in both shapes, measured not incremented (1239→1240, 1366→1367); the Windows
+  floor re-derived `1367 - 3 - 20 + 3 - 1 = 1346`. All six carriers plus the `ci_workflow.rs`
   copied literal, `README.md`, both workflow derivations and `PROMPT.md` moved together.
 
 ---

@@ -444,13 +444,56 @@ fn docs_cite_only_identifiers_that_exist() {
     );
 }
 
+/// The source extensions a line-number pointer may name. A pointer like `file.rs:901` cannot be
+/// checked and goes stale the moment a line is added above it, and the guard used to test only
+/// `.rs:` and `.md:` — so a `.ts:` and a `.lock:` pointer both drifted while it stayed green:
+/// `src/api/invoke.ts:374` was `getPageTextRuns` and is now `extractPages` (the real one is at
+/// 500), and `Cargo.lock:5230` was the `windows` package and is now a blank line (it is at 5937).
+const LINE_POINTER_EXTENSIONS: [&str; 15] = [
+    ".rs:", ".md:", ".ts:", ".tsx:", ".js:", ".jsx:", ".lock:", ".toml:", ".json:", ".yml:",
+    ".yaml:", ".css:", ".sh:", ".py:", ".csv:",
+];
+
+/// The first `<file><ext>:<digits>` pointer on `line`, cut from the start of the file name to the
+/// last digit so a report names the whole pointer rather than the bare suffix.
+///
+/// Matched on the extension list rather than on any `:digits`, because a document legitimately
+/// contains `1:1` (a scale), `2026-09-27T00:01:39` (a timestamp) and `P2.7.5`/`0.8.0` (versions):
+/// a guard that flagged those would fail on correct prose and invite its own widening.
+fn line_number_pointer(line: &str) -> Option<&str> {
+    for suffix in LINE_POINTER_EXTENSIONS {
+        let mut from = 0;
+        while let Some(found) = line[from..].find(suffix) {
+            let at = from + found;
+            let after = at + suffix.len();
+            if line[after..].starts_with(|c: char| c.is_ascii_digit()) {
+                let start = line[..at]
+                    .rfind(|c: char| {
+                        !(c.is_alphanumeric() || c == '_' || c == '/' || c == '.' || c == '-')
+                    })
+                    .map(|i| i + 1)
+                    .unwrap_or(0);
+                let digits = line[after..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .count();
+                return Some(&line[start..after + digits]);
+            }
+            from = after;
+        }
+    }
+    None
+}
+
 /// A `file.rs:901` pointer is a citation that cannot be checked and is wrong after the next
 /// edit that adds or removes a line above it. Both such pointers in these documents had already
 /// drifted (one landed on `.first()`, the other on a struct field), which is exactly what makes
 /// them worse than no pointer at all: they look verifiable.
 ///
-/// The same is true of `.md:95`: a markdown line number is stale by construction for the same
-/// reason and was the only way a pointer survived this guard, which tested `.rs:` alone.
+/// The same is true of `.md:95`, and of every other extension that can carry one. This guard once
+/// tested `.rs:` and `.md:` alone, and that narrowness is how a `.ts:` and a `.lock:` pointer both
+/// went stale unnoticed — the same defect the guard exists to prevent, hiding in the one place it
+/// did not look.
 #[test]
 fn governed_docs_point_at_symbols_not_line_numbers() {
     let root = repo_root();
@@ -458,16 +501,8 @@ fn governed_docs_point_at_symbols_not_line_numbers() {
     for doc in GOVERNED_DOCS {
         let text = read(&root.join(doc));
         for (index, line) in text.lines().enumerate() {
-            for suffix in [".rs:", ".md:"] {
-                let mut from = 0;
-                while let Some(found) = line[from..].find(suffix) {
-                    let at = from + found + suffix.len();
-                    if line[at..].starts_with(|c: char| c.is_ascii_digit()) {
-                        offenders.push(format!("{doc}:{} — {}", index + 1, line.trim()));
-                        break;
-                    }
-                    from = at;
-                }
+            if let Some(pointer) = line_number_pointer(line) {
+                offenders.push(format!("{doc}:{} — `{pointer}`", index + 1));
             }
         }
     }
@@ -476,6 +511,42 @@ fn governed_docs_point_at_symbols_not_line_numbers() {
         "cite a symbol instead of a line number; a line number is stale by construction:\n  {}",
         offenders.join("\n  ")
     );
+}
+
+/// The pointer parser, fed both shapes deliberately: the pointers the guard must catch and the
+/// prose it must leave alone. Without the second half a parser that flagged every `:digits` would
+/// pass on a clean tree while failing correct documents, and the temptation would be to exempt the
+/// false positives rather than fix the parser.
+#[test]
+fn the_line_number_pointer_parser_reads_the_shapes_it_is_given() {
+    // Caught — the two that drifted, plus the shapes already covered.
+    assert_eq!(
+        line_number_pointer("is already an invoke (`src/api/invoke.ts:374`) returning"),
+        Some("src/api/invoke.ts:374"),
+        "a `.ts:` pointer must be caught; this one went stale while the guard tested `.rs:`/`.md:`"
+    );
+    assert_eq!(
+        line_number_pointer("at the versions listed in `Cargo.lock:5230+`."),
+        Some("Cargo.lock:5230"),
+        "a `.lock:` pointer must be caught; this one went stale while the guard tested `.rs:`/`.md:`"
+    );
+    assert_eq!(
+        line_number_pointer("calls `revert` (`textedit.rs:2515`) before mutating"),
+        Some("textedit.rs:2515")
+    );
+    assert_eq!(
+        line_number_pointer("see `README.md:211`"),
+        Some("README.md:211")
+    );
+
+    // Left alone — legitimate prose the guard must not flag.
+    assert_eq!(line_number_pointer("drawn at 1:1 scale"), None);
+    assert_eq!(
+        line_number_pointer("the timestamp 2026-09-27T00:01:39"),
+        None
+    );
+    assert_eq!(line_number_pointer("phase P2.7.5 shipped at 0.8.0"), None);
+    assert_eq!(line_number_pointer("e.g. `x` and `y`"), None);
 }
 
 /// A backticked `docs/….md` is a promise that the file is at that path. Two of these documents
