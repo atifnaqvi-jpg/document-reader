@@ -2678,6 +2678,43 @@ programme with its own design gate.
   `cmp -s` confirmed each restore. Counts moved +1 in both shapes, measured (1232/127 and 1359/0);
   the Windows floor derived `1359 - 3 - 20 + 3 - 1 = 1338`; all six carriers updated in this commit.
 
+- **[x] L-12 (loop infrastructure)** **`AGENTS.md`'s K20 third-reproduction paragraph counted the
+  test binaries that "finished" beside the one that died — a count the run could not produce.**
+  The paragraph read: only *this* binary died "while the other 18 test binaries in the same
+  process-tree run finished". Both halves are denied by the tree at the commit it names
+  (`27138bc`):
+  * **The count is from the wrong row.** `27138bc` carries **49** test executables directly under
+    `src-tauri/tests/` (`tests/support/` is a module directory, not a target), so the "others"
+    number is 48. Eighteen is the test-file count at `3942c8c` — the **first** reproduction's
+    commit, a different row of the same table. The number was carried across rows unmeasured.
+  * **"Finished" is unsupportable in principle.** Neither `ci.yml` nor `release-windows.yml`
+    passes `--no-fail-fast`, and `cargo test` "will exit after the first executable fails" without
+    it. A binary that aborts *fails its executable*, so cargo stops and the targets it had not
+    reached never ran. Whatever the log shows, most of them were never started.
+  This is worse than a stale count: the sentence was offered as **evidence the fault is
+  per-binary**, so a reader narrows a live investigation to one file on a reading the run cannot
+  support. Same L-1…L-11 class — an instruction carrier stating a fact the source denies.
+  **Fixed 2026-12-15 (iteration 76).** The paragraph now says what the log actually supports (this
+  binary died, cargo then stopped), names the flag that would be needed before any such count
+  could be quoted, and states the measured 49 executables — no count of survivors. Guarded by a
+  new `the_k20_paragraph_does_not_count_binaries_the_run_never_reached` in
+  `tests/test_count_pins.rs`. It reads the **whole K20 section** (`k20_section`), not the hypothesis
+  paragraph: the first draft sliced only the latter and passed **vacuously**, because the claim
+  lived in the *previous* paragraph and the parser returned `None` without reading it. The guard
+  asserts its own preconditions (both workflows invoke `cargo test`; the section still carries the
+  third-reproduction paragraph), then reads the workflow text with `cargo_test_passes_no_fail_fast`
+  so adding the flag fails here and asks for the paragraph to be re-read. Parser helpers carry
+  defect-shaped self-tests in both directions: the real sentence → `Some(18)`; the corrected prose
+  and a bare "49 test binaries" → `None`; `eighteen` spelled out → `Some(18)`; a plain `cargo test`,
+  a YAML comment mentioning the flag, and a continuation-line flag each classified correctly.
+  **Two mutations, both in files the guard reads, both restored green after** (runtime-read class):
+  the count sentence restored in `AGENTS.md` → CAUGHT at the count assertion; `--no-fail-fast`
+  added to `ci.yml`'s `cargo test` → CAUGHT at the premise assertion. `git diff --stat` named the
+  mutated file in both, and the restore was confirmed by `git diff --stat` (empty) plus a green
+  re-run. Counts moved +1 in both shapes, measured (1233/127 and 1360/0); the Windows floor derived
+  `1360 - 3 - 20 + 3 - 1 = 1339`; all six carriers plus the `ci_workflow.rs` copied literal, the
+  README, the `ci.yml`/`release-windows.yml` derivations and `PROMPT.md` updated in this commit.
+
 ---
 
 ## Loop notes for this section

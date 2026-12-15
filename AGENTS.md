@@ -271,11 +271,19 @@ reproductions:
 *binary* — `textedit_gates`, not the whole `--include-ignored` sweep — and the first to place the
 abort **mid-run**: 17 tests reported `ok`, then the process died before the next one printed, with
 no panic and no teardown message. That is narrower than "somewhere in the suite" and it refines the
-earlier characterisation of this as a *teardown* fault: this one was not in teardown. It also
-removes one hypothesis from the earlier list — a per-binary or per-file property is now plausible,
-because only *this* binary died while the other 18 test binaries in the same process-tree run
-finished. It does not tell us the next test's name, only its position: libtest does not flush
-results for a test that never returns.
+earlier characterisation of this as a *teardown* fault: this one was not in teardown. It does not
+tell us the next test's name, only its position: libtest does not flush results for a test that
+never returns.
+
+**What it does not establish — and what an earlier version of this paragraph asserted wrongly —
+is how much of the rest of the run completed.** It said the failing binary died while the rest of
+the suite, counted, finished beside it. Neither half holds. The commit that row names carries 49
+test executables, each its own binary, not a couple of dozen; and neither workflow passes
+`--no-fail-fast`, so `cargo test` "will exit after the first executable fails" and every target
+cargo had not yet reached never ran at all. What the log supports is exactly two facts: this
+binary died, and cargo then stopped. A per-binary property is therefore a hypothesis worth
+instrumenting, not a finding, and no count of surviving binaries may be quoted from a run that
+could not reach them. Getting the count requires `--no-fail-fast` first.
 
 **What the two reproductions rule out.** Anything code-dependent. `94d2d34` touches two
 markdown files and no source; no Rust in it compiled differently. The first reproduction

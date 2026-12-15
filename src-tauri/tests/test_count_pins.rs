@@ -165,7 +165,11 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-11): 1231 -> **1232**, +1 in both shapes, measured on this host. The one is
 /// `the_k20_paragraph_matches_the_crash_it_describes`, a cross-platform text read of
 /// `textedit_gates.rs` and `AGENTS.md`, so it is not `#[ignore]`d and `1359 - 127 = 1232` holds.
-pub const PLAIN_PASSED: usize = 1232;
+///
+/// 2026-12-15 (L-12): 1232 -> **1233**, +1 in both shapes, measured on this host. The one is
+/// `the_k20_paragraph_does_not_count_binaries_the_run_never_reached`, a cross-platform text read of
+/// both CI workflows and `AGENTS.md`, so it is not `#[ignore]`d and `1360 - 127 = 1233` holds.
+pub const PLAIN_PASSED: usize = 1233;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -248,7 +252,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-11): 1358 -> **1359**, +1 in both shapes, measured here. The same K20-paragraph
 /// guard as [`PLAIN_PASSED`], so `1359 - 127 = 1232`.
-pub const INCLUDED_PASSED: usize = 1359;
+///
+/// 2026-12-15 (L-12): 1359 -> **1360**, +1 in both shapes, measured here. The same binaries-count
+/// guard as [`PLAIN_PASSED`], so `1360 - 127 = 1233`.
+pub const INCLUDED_PASSED: usize = 1360;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -277,7 +284,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-9): 1229 -> **1230**, the measured plain count.
 /// 2026-12-15 (L-10): 1230 -> **1231**, the measured plain count.
 /// 2026-12-15 (L-11): 1231 -> **1232**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1232;
+/// 2026-12-15 (L-12): 1232 -> **1233**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1233;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -387,7 +395,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1232;
 ///
 /// 2026-12-15 (L-11): 1337 -> **1338**, +1 for the same reason -- the K20-paragraph guard is a
 /// cross-platform text read. `1359 - 3 - 20 + 3 - 1 = 1338`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1338;
+///
+/// 2026-12-15 (L-12): 1338 -> **1339**, +1 for the same reason -- the binaries-count guard reads
+/// both workflows and `AGENTS.md` as text, so it is cross-platform. `1360 - 3 - 20 + 3 - 1 = 1339`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1339;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1201,6 +1212,19 @@ fn k20_hypothesis_paragraph(text: &str) -> Option<String> {
     Some(collapse_ws(&rest[..end]))
 }
 
+/// The whole `## Known open defect` section of `AGENTS.md`, whitespace-collapsed.
+///
+/// Wider than [`k20_hypothesis_paragraph`] on purpose. The claim this section must not make
+/// ("the other 18 test binaries … finished") sat in a *different* paragraph from the hypothesis,
+/// so a guard scoped to that paragraph read `None` and passed without reading the sentence at all.
+/// Slicing the section means a re-added count is caught wherever in the section it lands.
+fn k20_section(text: &str) -> Option<String> {
+    let start = text.find("## Known open defect: the Windows suite crashes intermittently")?;
+    let rest = &text[start..];
+    let end = rest.find("## Recorded intermittent:")?;
+    Some(collapse_ws(&rest[..end]))
+}
+
 /// The count `AGENTS.md` gives for the tests the Linux job skips and the Windows job runs.
 ///
 /// Reads the bounded slot between `` `--include-ignored` running `` and ` tests the Linux job
@@ -1217,6 +1241,84 @@ fn agents_unrun_count(text: &str) -> Option<String> {
     let slot = rest[..end].trim();
     let slot = slot.strip_prefix("the ").unwrap_or(slot);
     slot.split_whitespace().next().map(str::to_string)
+}
+
+/// The number of *other* test binaries a paragraph claims ran to completion, if it claims one.
+///
+/// The defect shape is `the other 18 test binaries in the same process-tree run finished`. It is
+/// unsupportable at the commit the K20 row names: `cargo test` exits after the first test
+/// executable fails unless `--no-fail-fast` is passed, and neither workflow passes it, so the
+/// binaries cargo had not yet reached never ran at all. A run that names one binary that died
+/// therefore cannot count the rest.
+///
+/// Reads a numeral (or an English number word) in the four tokens before `binaries`, and requires
+/// `finished` or `passed` within the following sixteen words, so a bare mention of test binaries
+/// is not mistaken for the claim. Returns `None` when the paragraph makes no such claim — which is
+/// what the corrected prose does, in either direction. The input must be whitespace-collapsed.
+fn other_binaries_finished_claim(text: &str) -> Option<usize> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let strip = |word: &str| -> String {
+        word.trim_matches(|c: char| !c.is_ascii_alphanumeric())
+            .to_string()
+    };
+    for (index, word) in words.iter().enumerate() {
+        if strip(word) != "binaries" {
+            continue;
+        }
+        let count = words[index.saturating_sub(4)..index]
+            .iter()
+            .find_map(|candidate| {
+                let token = strip(candidate);
+                token
+                    .parse::<usize>()
+                    .ok()
+                    .or_else(|| english_count(&token))
+            });
+        let Some(count) = count else { continue };
+        let finished = words[index..]
+            .iter()
+            .take(16)
+            .any(|candidate| matches!(strip(candidate).as_str(), "finished" | "passed"));
+        if finished {
+            return Some(count);
+        }
+    }
+    None
+}
+
+/// Whether a workflow passes `--no-fail-fast` to `cargo test`.
+///
+/// YAML comment lines are dropped first. `ci.yml` mentions the flag inside a measurement comment,
+/// and a bare `contains` over the file would read that mention as an invocation — the "shape of
+/// its own reading" trap this file's header records. Continuation lines (a trailing `\`) are
+/// joined so a flag on the next line is still seen. Inline trailing comments are deliberately not
+/// stripped: a false negative here would let the K20 premise change unnoticed, and the trade is
+/// documented rather than silent.
+fn cargo_test_passes_no_fail_fast(text: &str) -> bool {
+    let mut commands: Vec<String> = Vec::new();
+    let mut pending = String::new();
+    for line in text.lines() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        let trimmed = line.trim_end();
+        let continued = trimmed.ends_with('\\');
+        let part = trimmed.strip_suffix('\\').unwrap_or(trimmed);
+        if !pending.is_empty() {
+            pending.push(' ');
+        }
+        pending.push_str(part);
+        if continued {
+            continue;
+        }
+        commands.push(std::mem::take(&mut pending));
+    }
+    if !pending.is_empty() {
+        commands.push(pending);
+    }
+    commands
+        .iter()
+        .any(|command| command.contains("cargo test") && command.contains("--no-fail-fast"))
 }
 
 /// Holds `AGENTS.md`'s K20 "one hypothesis" paragraph to the tree it claims to describe.
@@ -1332,6 +1434,156 @@ fn the_k20_paragraph_matches_the_crash_it_describes() {
         "a missing sentence must be `None`, so silence cannot pass as agreement"
     );
     assert!(k20_hypothesis_paragraph("no such paragraph").is_none());
+}
+
+/// **The K20 paragraph cannot count the binaries that "finished" beside the one that died.**
+///
+/// Measured 2026-12-15 against the commit the third reproduction names (`27138bc`). The paragraph
+/// said only *this* binary died "while the other 18 test binaries in the same process-tree run
+/// finished". Both halves are denied by the tree:
+///
+/// * The commit carries **49** test executables directly under `src-tauri/tests/` (plus
+///   `tests/support/`, which is a module directory and not a target), so the other count is 48.
+///   Eighteen is the number of *test files* at `3942c8c` — the **first** reproduction's commit, not
+///   this one. The number belonged to a different row of the same table.
+/// * Neither `ci.yml` nor `release-windows.yml` passes `--no-fail-fast`, and `cargo test` "will exit
+///   after the first executable fails" without it. A binary that aborts fails its executable, so
+///   cargo stops: the targets it had not reached never ran. Whatever the log shows, the paragraph
+///   cannot say the rest *finished*, because most of them were never started.
+///
+/// This is the L-1…L-12 class again — an instruction carrier stating a fact the tree denies — and
+/// it is worse than a stale count, because the sentence is offered as evidence that the fault is
+/// *per-binary*. A reader who accepts it narrows the search to one file on a reading of the log
+/// that the run cannot support.
+///
+/// The premise is read from the workflows rather than asserted, so adding `--no-fail-fast` (which
+/// would make a "the others finished" claim supportable) fails here and asks for the paragraph to
+/// be re-read, instead of leaving a guard that outlived the reason for its wording.
+#[test]
+fn the_k20_paragraph_does_not_count_binaries_the_run_never_reached() {
+    // Tree first: the mechanism the paragraph's correction must name. If a workflow starts
+    // passing `--no-fail-fast`, a count of surviving binaries becomes readable from the log and
+    // this paragraph is allowed to say so again.
+    for workflow in [
+        ".github/workflows/ci.yml",
+        ".github/workflows/release-windows.yml",
+    ] {
+        let text = read(workflow);
+        // Precondition on the parser, not on the tree: the file must actually invoke `cargo test`,
+        // otherwise "it does not pass --no-fail-fast" would be true of a file that tests nothing.
+        assert!(
+            text.lines()
+                .any(|line| line.trim_start().starts_with("run:"))
+                && collapse_ws(&text).contains("cargo test"),
+            "precondition: {workflow} must invoke `cargo test`; a workflow that runs no tests \
+             cannot be evidence either way"
+        );
+        assert!(
+            !cargo_test_passes_no_fail_fast(&text),
+            "{workflow} now passes `--no-fail-fast` to `cargo test`. That changes the premise of \
+             AGENTS.md's K20 paragraph: with the flag, cargo reaches every test executable after \
+             one fails, so a count of binaries that survived beside the crashed one becomes \
+             readable from the log. Re-read the paragraph against the run before relaxing this."
+        );
+    }
+
+    let agents = read("AGENTS.md");
+    let section = k20_section(&agents).expect(
+        "AGENTS.md no longer carries the `## Known open defect: the Windows suite crashes \
+         intermittently` section. It is where the crash reproductions and the second-`Pdfium` \
+         hypothesis are recorded; deleting it to quiet this guard leaves both unmeasured.",
+    );
+    // The preconditions are asserted, not used: if the sentence moved out of this section the
+    // negative assertion below would pass by not reading it, which is how the first draft of this
+    // guard failed. Anchors on both paragraphs the claim touched.
+    assert!(
+        section.contains("What the third reproduction adds"),
+        "precondition: the K20 section must still carry the third-reproduction paragraph; this \
+         guard reads the whole section, and a re-sliced section that no longer contains it would \
+         make the negative assertion vacuous"
+    );
+
+    assert_eq!(
+        other_binaries_finished_claim(&section),
+        None,
+        "the K20 section claims a number of *other* test binaries finished beside the one that \
+         died. It cannot: neither workflow passes `--no-fail-fast`, so `cargo test` exits after \
+         the first failing executable and the targets it had not reached never ran. The sentence \
+         is also offered as evidence the fault is per-binary, so a reader narrows the search on a \
+         reading the log does not support. State the mechanism instead of a count."
+    );
+
+    // The correction must keep the mechanism, otherwise deleting the sentence would satisfy the
+    // negative assertion above while removing the reason it was wrong. `49 test executables` is the
+    // measured count at `27138bc` (top-level files under `src-tauri/tests/`; `support/` is a module
+    // directory, not a target), and the flag is what makes any "the rest finished" claim
+    // unsupportable. Both are asserted so neither can be quietly dropped.
+    for anchor in ["49 test executables", "--no-fail-fast"] {
+        assert!(
+            section.contains(anchor),
+            "AGENTS.md's K20 section no longer carries `{anchor}`. The correction is to say why the \
+             others cannot be counted — the commit carries 49 test executables, and cargo stops at \
+             the first failing executable unless `--no-fail-fast` is passed, which these workflows \
+             do not pass — not to delete the sentence and leave the reasoning unstated."
+        );
+    }
+
+    // Parser coverage, defect samples included. The defect shape must be *found* (so the guard
+    // above can reject it), the corrected prose must read as *no claim*, and a bare mention of
+    // binaries must not be mistaken for the claim.
+    assert_eq!(
+        other_binaries_finished_claim(
+            "only this binary died while the other 18 test binaries in the same \
+             process-tree run finished"
+        ),
+        Some(18),
+        "the sample is the sentence this guard exists to reject; a parser that misses it makes the \
+         assertion above vacuous"
+    );
+    assert_eq!(
+        other_binaries_finished_claim(
+            "only this binary died; because `cargo test` stops after the first failing executable, \
+             the test binaries after it never ran"
+        ),
+        None,
+        "the corrected prose makes no count claim, so the parser must return `None` for it"
+    );
+    assert_eq!(
+        other_binaries_finished_claim("there are 49 test binaries in this commit"),
+        None,
+        "a bare mention of binaries is not a claim that a number of them finished"
+    );
+    assert_eq!(
+        other_binaries_finished_claim("the other eighteen test binaries finished"),
+        Some(18),
+        "a word numeral must read the same as a digit one; the sentence states eighteen either way, \
+         and a parser that only reads digits would let the same claim back in spelled out"
+    );
+
+    // Workflow-parser coverage in both directions, with the shapes these files actually carry.
+    assert!(
+        !cargo_test_passes_no_fail_fast("        run: cargo test\n"),
+        "a plain `cargo test` does not pass the flag"
+    );
+    assert!(
+        cargo_test_passes_no_fail_fast(
+            "        run: cargo test -- --include-ignored --no-fail-fast\n"
+        ),
+        "an inline invocation with the flag must be seen"
+    );
+    assert!(
+        cargo_test_passes_no_fail_fast(
+            "        run: |\n          cargo test \\\n            --no-fail-fast\n"
+        ),
+        "a flag on a continuation line must be seen, or a real change reads as unchanged"
+    );
+    assert!(
+        !cargo_test_passes_no_fail_fast(
+            "          # Measured with `cargo test --no-fail-fast` on Linux\n          run: cargo test\n"
+        ),
+        "a YAML comment mentioning the flag is not an invocation; this is the shape `ci.yml` \
+         carries, and reading it as a call would make the premise check vacuous"
+    );
 }
 
 /// Collapse all runs of whitespace to one space, so a sentence wrapped across lines in Markdown

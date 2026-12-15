@@ -4549,3 +4549,55 @@ the library or not -- and then both pins consulted.
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). K20's crash itself is
     still undiagnosed and unblocked for 1.2.0; this row corrected the *description* of the
     hypothesis, not the defect.
+
+## Iteration 76 — L-12 (AGENTS.md counts test binaries that "finished" beside the crash — a count the run cannot produce) — green
+
+- Task: L-12 — correct `AGENTS.md`'s K20 third-reproduction paragraph, which claimed only the
+  crashed binary died "while the other 18 test binaries in the same process-tree run finished",
+  and guard the correction.
+- Test: `the_k20_paragraph_does_not_count_binaries_the_run_never_reached` in
+  `tests/test_count_pins.rs` (red before: **yes** — first draft failed *vacuously* at a precondition
+  because it sliced only the `**One hypothesis…**` paragraph and the claim lives in the previous
+  one; after widening to `k20_section` it failed on the real claim, `left: Some(18)`).
+- Files: `AGENTS.md`, `src-tauri/tests/test_count_pins.rs`, `src-tauri/tests/ci_workflow.rs`,
+  `scripts/ralph/gate.sh`, `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`,
+  `README.md`, `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`,
+  `scripts/ralph/LOOP_LOG.md`.
+- Gate: `cargo fmt --check` clean; `cargo test` **1233 passed / 127 ignored**;
+  `cargo test -- --include-ignored` **1360 passed / 0 ignored** (both measured on this host with
+  `PDFIUM_LIBRARY_PATH`, and the gate's `OCR_EXE`/`OCR_TESSDATA` reproduced for the include-ignored
+  shape — without them the OCR rows fail at 1005 passed, which is the documented env trap, not a
+  product failure); `cargo clippy --all-targets -- -D warnings` clean; `npx tsc --noEmit` clean;
+  `npx vitest run` **442 passed (48 files)**.
+- Commit: this commit.
+- Learned:
+  - **The count is from the wrong row.** `27138bc` carries **49** test executables directly under
+    `src-tauri/tests/` (`tests/support/` is a module dir, not a target), so "others" is 48. The `18`
+    is the test-file count at `3942c8c`, the *first* reproduction's commit. A number in one row of
+    the K20 table was reused to describe a different row with a different tree — and nothing read
+    it.
+  - **"Finished" was unsupportable in principle, not merely mismeasured.** Neither workflow passes
+    `--no-fail-fast`, so `cargo test` exits after the first failing executable; a binary that
+    aborts fails its executable and cargo stops, leaving the targets it had not reached unstarted.
+    No run in this repo's history could have produced a count of surviving binaries. Verifying
+    this is one `cargo help test` read plus a grep of both workflows for the flag — do it before
+    trusting any "the rest of the suite finished" sentence.
+  - **Slice wide enough, and assert the slice.** A negative (`does not contain`) claim scoped to
+    the wrong region passes without reading anything — the same vacuity the file header records
+    twice (`ci_workflow.rs`'s `branches` split, the `MagicMock` test). The fix is `k20_section`
+    (whole section) *plus* an asserted precondition that the section still carries the paragraph
+    the claim lived in. Without that precondition a later re-slice would re-create the hole.
+  - **Two mutations, both in files the guard reads, both restored green:** the count sentence
+    restored in `AGENTS.md` → CAUGHT at the count assertion; `--no-fail-fast` added to `ci.yml`'s
+    `cargo test` → CAUGHT at the premise assertion. `git diff --stat` named the mutated file in
+    both; restore confirmed by an empty `git diff --stat` plus a green re-run.
+  - **Counts moved +1 in both shapes, measured, not incremented:** 1232→1233 and 1359→1360; the
+    Windows floor derived `1360 - 3 - 20 + 3 - 1 = 1339`. Seven files state or derive these
+    numbers (six pin carriers plus `PROMPT.md`, `README.md`, and the two workflow derivation
+    comments); all were moved in this commit and the suite's own text guard confirms agreement.
+  - **Next startable: P3.8.1** (a different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). K20's crash itself is
+    still undiagnosed; this row corrected a *description* of the hypothesis, not the defect. The
+    next K20 instrumentation step the corrected paragraph now points at — `--test-threads=1
+    --no-capture`, or `--no-fail-fast` to make a survivor count readable at all — is measurement,
+    not a code change, and needs a Windows host this loop does not have.
