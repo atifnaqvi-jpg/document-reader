@@ -4800,7 +4800,23 @@ the library or not -- and then both pins consulted.
   against HEAD, so that mutant is indistinguishable from an unmutated tree. A mutation must differ
   from *both* HEAD and the fix.
 - Commit: `67c931a` (code + guards; this log line updated in the follow-up log commit)
+- **One `gate.sh` run went red with no failing step, then green on unchanged tree code.** First
+  invocation (clean tree, HEAD `d1d8db5`) printed `[ralph] gate red` and **no `[ralph] FAILED:`
+  line**, which is the recorded-intermittent shape. Its output was captured only through `tail`,
+  so the failing step cannot be named from that run — an avoidable loss: redirect the whole gate to
+  a file next time, never `| tail`. The second invocation, on identical tree bytes and no source
+  change between them, ran all six steps and printed `gate: plain ok — 1239 passed, 127 ignored`,
+  `gate: --include-ignored ok — 1366 passed, 0 ignored`, fmt, clippy, tsc, vitest green, and
+  `[ralph] gate green`. The six commands were also run individually and all passed: fmt clean;
+  plain 1239/127; included 1366/0; clippy clean; `tsc --noEmit` exit 0; `vitest run` exit 0 with
+  `Test Files 48 passed`, `Tests 442 passed`. The jsdom `Error: Uncaught [Circular]` lines in the
+  vitest output are printed by an ErrorBoundary test that raises on purpose and do not set a
+  non-zero exit. Recorded, not diagnosed, under the 2026-11-15 ruling; no claim in this iteration
+  rests on the single red run.
 - Learned:
+  - **Capture `gate.sh` to a file, never through `tail`.** A red with no named step cannot be
+    diagnosed after the fact, and the whole point of capturing is the step's own output above the
+    verdict.
   - **A blockquote defeats `collapse_ws`.** The repo's own `collapse_ws` helper is used by several
     doc guards; any guard that quotes a sentence from a `>` block must strip the marker first, or
     its `contains` is false forever and the guard is a rehearsal. That is now a parser self-test.
