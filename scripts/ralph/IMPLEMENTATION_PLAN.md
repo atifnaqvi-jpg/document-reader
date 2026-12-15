@@ -2048,10 +2048,34 @@ mine from S1.1/S4.1.
   unchanged.
 
 - [x] **D-2 — `All tools` is only reachable when side panels are shown.**
-  The tab strip is inside the chrome that `Menu.tsx:196` hides with `chromeHidden`. So hiding side
-  panels removes the library, the search column **and the catalogue's only entry point**, with no
-  other route to the tools. Hiding the side panels is a *reading* choice; it must not take the
-  tool catalogue away.
+  **Corrected 2026-12-15 (iteration 66).** This row's original framing (kept below as the reason,
+  per D-3's convention) opened with a premise the tree denies, in the present tense and guarded by
+  nothing: *"the tab strip is inside the chrome that `chromeHidden` hides"*. It never was.
+  `<TabStrip>` renders as a **sibling** of `<main className="workspace">` (`App.tsx:439` vs `:456`),
+  so a `.workspace.chrome-hidden …` selector cannot reach it; no `.chrome-hidden` rule names
+  `.tab-strip` at all (`App.css:331-339` hides only `.sidebar`, `.search-sidebar`, `.metadata`);
+  and `Menu.tsx` hides nothing at all: the cited `:196` is the `role="menuitem"` button's opening tag,
+  whose `onClick` calls `onToggleChrome()` (`:201`) and whose label mentions `chromeHidden`
+  (`:204`) — a handler and a label, not a rule. The row's own sibling guard says the opposite in as
+  many words: *"the tab strip is the other route and also survives"*
+  (`src/App.focus-tools.test.tsx:112`). Measured at the commit that added the row (`4b9260c`), the
+  tab strip was already outside `.workspace` (line 408, before `<main>` at 425), so the sentence
+  was false when written and stayed false. **What was actually true, and what the fix addressed:**
+  the *panel* both the tab and the Menu open was styled away by
+  `.workspace.chrome-hidden .tools-panel { display: none }` (S1.2) — the "present in the DOM,
+  absent to the user" class, not a missing entry point. That diagnosis appears correctly in the
+  "Landed iteration 63" paragraph below and is unchanged; only the premise above it was wrong.
+  This is the L-1…L-5 / iteration-46 defect class one carrier further — committed text asserting a
+  fact the source denies, read by no guard — and it matters because a later iteration trusting it
+  would go hunting for a `.chrome-hidden .tab-strip` rule that does not and should not exist.
+  Docs-only: `git grep` over `src/`, `src-tauri/src/` and `src-tauri/tests/` finds no reader of this
+  file, so the suite cannot move.
+
+  *Original framing (was the reason; superseded by the correction above in its first two
+  sentences):* the tab strip was said to be inside the chrome `Menu.tsx` hides with `chromeHidden`,
+  so hiding side panels was said to remove the library, the search column **and the catalogue's
+  only entry point**. Hiding the side panels is a *reading* choice; it must not take the tool
+  catalogue away — that part stands, and is what the fix protects.
   **D-1 (iteration 61) supplies the likely mechanism:** the new `All tools` item lives in the Menu,
   which `chrome-hidden` does not hide, and it calls `openToolsPanel` — restoring the tab and opening
   the panel.
@@ -2162,6 +2186,43 @@ D-1 and D-2 need no ruling — both restore behaviour the design already promise
 while landing D-3) is the interaction of the two, and is the same class.
 
 ---
+
+- [ ] **D-4 (found 2026-12-15 on the 1.6.2 build) — Protect and Sign are still always on screen.**
+  `App.tsx:581` renders `<ProtectAction>` and `:583` renders `<SignAction>` **unconditionally** in
+  the persistent document row, so both appear for every open document whether or not the user has
+  chosen anything. The user's report is exact: *"protect and sign buttons at the bottom … should
+  only appear once selected in All Tools."*
+
+  **This is P3.7's own defect, one row over.** P3.7 moved eight settings surfaces into the panel
+  host, and the two file-level actions were left in the always-on row with a comment arguing for
+  it — *"Placed beside Sign for the same reason Sign sits beside the badge: the file-level actions
+  are found together."* That is the same reasoning the design's finding rejects: a surface that is
+  always there is a surface the user must ignore.
+
+  **It is also a duplicate, not the only route.** `toolCatalogue.ts:87` already declares
+  `id: "protect"`, `label: "Protect a PDF"`, `surface: "dialog"`, and the reachability guard opens
+  it. So the bottom button is a second way to the same dialog — the catalogue is the destination,
+  the button is clutter.
+
+  **Fix:** remove both from the persistent row. `ProtectAction` and `SignAction` mount only inside
+  their tool's panel (`protect`, and `fillsign` for signing), so the action is summoned like every
+  other. **Do not delete the dialogs** — they are the destinations the catalogue cards already
+  assert.
+
+  **What must survive, and is the risk in this row:** `SignatureBadgeChip` stays where it is. It is
+  a *report*, not an action, and **D-SG7 requires the badge to be rendered, not merely computed** —
+  a signature the user cannot see is a check they cannot benefit from. Move the buttons, keep the
+  badge. Removing the badge as well would satisfy the complaint and lose the feature.
+
+  **Acceptance (mounted), three parts:**
+  1. With a document open and **no tool chosen**, neither "Protect…" nor "Sign…" is in the
+     persistent row.
+  2. Choosing the `protect` card shows Protect's surface; choosing `fillsign` shows Sign's.
+  3. The signature badge is **still present** with no tool chosen.
+
+  **Mutations:** (a) re-mount `ProtectAction` unconditionally → case 1 dies; (b) remove the badge
+  from the persistent row → case 3 dies. Both directions, because this row can be "fixed" by
+  deleting too much.
 
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
