@@ -28,7 +28,7 @@ D-1 (closing the `All tools` tab was a one-way door, because nothing set `allToo
 works in focus mode), D-5 (Protect and Sign are summoned from their cards, not always on screen),
 D-6 (the Protect dialog had no background: `var(--surface)` resolved to nothing) and D-7 (it could
 not be moved; its legend is now a drag-and-keyboard handle with a viewport clamp and a reset on
-close). **D-8 is the one startable row in this phase. Work it; do not redo any of the others.**
+close). **D-8 is the row you work now in this phase. Do not redo any of the others.**
 D-8 (found on the 1.6.2 build, on top of D-7): the `<legend>` title spills out of the dialog's top
 border, because a legend is positioned against the fieldset's border box and the fieldset does not
 clip it — replace it with a real header element inside the padding, and assert the title's top is
