@@ -2187,7 +2187,9 @@ while landing D-3) is the interaction of the two, and is the same class.
 
 ---
 
-- [ ] **D-4 (found 2026-12-15 on the 1.6.2 build) — Protect and Sign are still always on screen.**
+- [ ] **D-5 (found 2026-12-15 on the 1.6.2 build) — Protect and Sign are still always on screen.**
+  **Renumbered from D-4:** iteration 65 claimed D-4 for the focus-mode search restore before this
+  row was written, so this is the next free letter. The two are unrelated.
   `App.tsx:581` renders `<ProtectAction>` and `:583` renders `<SignAction>` **unconditionally** in
   the persistent document row, so both appear for every open document whether or not the user has
   chosen anything. The user's report is exact: *"protect and sign buttons at the bottom … should

@@ -21,13 +21,15 @@ previous iterations**; everything you need is in the files named below. Read the
 1.6.2 build. **Work D-1, then D-2, then D-3, in that order, and do not merge them.** D-1 is the trap
 that makes the product unusable — closing the `All tools` tab is a one-way door, because nothing
 ever sets `allToolsOpen` back to `true`. D-2 is that hiding the side panels hides the catalogue's
-only entry point. **D-4 is the row you work now and it needs no ruling:** Protect and Sign still render
-unconditionally in the persistent document row (`App.tsx:581`, `:583`), so they appear whether or
-not the user chose a tool. Move both into their tool panels — `protect` and `fillsign` already have
-catalogue cards declaring where their surfaces live — but **keep `SignatureBadgeChip` where it is**:
-D-SG7 requires the badge to be rendered, and this row can be "fixed" by deleting too much. Two
-mutations: re-mounting `ProtectAction` unconditionally must fail the no-tool case, and removing the
-badge must fail the badge case.
+only entry point. **D-5 is the row you work now and it needs no ruling.** (The row was drafted as D-4, but iteration
+65 claimed that letter for the focus-mode search restore before it was written; D-5 is the next
+free letter and the two are unrelated.) Protect and Sign still render unconditionally in the
+persistent document row (`App.tsx:581`, `:583`), so they appear whether or not the user chose a
+tool. Move both into their tool panels — `protect` and `fillsign` already have catalogue cards
+declaring where their surfaces live — but **keep `SignatureBadgeChip` where it is**: D-SG7 requires
+the badge to be rendered, and this row can be "fixed" by deleting too much. Two mutations:
+re-mounting `ProtectAction` unconditionally must fail the no-tool case, and removing the badge must
+fail the badge case.
 
 **D-3 is ruled (option (b)) and is done.** Keep the search column; change the catalogue's
 `Find text` card from a false `surface: "viewer"` into an honest launcher that opens the column, and
