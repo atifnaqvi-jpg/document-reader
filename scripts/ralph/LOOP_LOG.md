@@ -4799,7 +4799,7 @@ the library or not -- and then both pins consulted.
   A fifth attempt restoring the HEAD text exactly exits **MEASUREMENT ERROR**: the harness compares
   against HEAD, so that mutant is indistinguishable from an unmutated tree. A mutation must differ
   from *both* HEAD and the fix.
-- Commit: `74a97aa`.
+- Commit: `67c931a` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - **A blockquote defeats `collapse_ws`.** The repo's own `collapse_ws` helper is used by several
     doc guards; any guard that quotes a sentence from a `>` block must strip the marker first, or
