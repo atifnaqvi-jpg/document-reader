@@ -302,12 +302,14 @@ test therefore leaves the previous test's name as the last line.
 test call site, bypassing the gate in `provider/pdf.rs` that is the only thing making PDFium calls
 single-threaded. `textedit_gates` does not do that: it never names `Pdfium`, and its one render
 (`tests/textedit_gates.rs:1260`) goes through `RenderService::new()`, whose provider entry points
-all acquire the gate. So the crashing binary is not the one that breaks that rule. **The three
-files that do construct their own `Pdfium`** — `incremental_pdfium.rs:87`, `protect_save.rs:109,123`
-and `redact_pdfium.rs:96,160` — are worth a separate look, but they are separate binaries, each in
-its own process, so they cannot perturb `textedit_gates`; that theory is about *their* stability,
-not this crash. Not established either way: whether a `Pdfium` outliving the gate, or PDFium's own
-global init at exit, is involved. Recorded as an open question rather than a lead.
+all acquire the gate. So the crashing binary is not the one that breaks that rule. **The two
+files that do construct their own `Pdfium`** — `incremental_pdfium.rs` and `redact_pdfium.rs` —
+are worth a separate look, but they are separate binaries, each in its own process, so they
+cannot perturb `textedit_gates`; that theory is about *their* stability, not this crash.
+`protect_save.rs` did too until `c71a270` removed the constructor, and its own guard now forbids
+one, so it is no longer on this list. Not established either way: whether a `Pdfium` outliving
+the gate, or PDFium's own global init at exit, is involved. Recorded as an open question rather
+than a lead.
 
 **Still non-blocking for 1.2.0, on the K20 terms.** The installer for `27138bc` was produced by
 attempt 2 of the same SHA, which is the re-run policy this section already mandates: no P3.2

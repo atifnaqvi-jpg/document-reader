@@ -2541,6 +2541,34 @@ programme with its own design gate.
   CAUGHT — the tree-first direction. Both cargo pins (1229/127, 1356/0) and the six count carriers
   unchanged; vitest 442 unchanged.
 
+- **[x] L-8 (loop infrastructure)** **`AGENTS.md` named a file as constructing its own `Pdfium`
+  that had been fixed not to, and cited line addresses that no longer existed.** The K20 paragraph
+  said *"The **three** files that do construct their own `Pdfium` — `incremental_pdfium.rs:87`,
+  `protect_save.rs:109,123` and `redact_pdfium.rs:96,160` —"*. `c71a270` (2026-11-14) removed
+  `protect_save.rs`'s constructor to fix the very hang that paragraph is about; the file's own doc
+  comment now reads *"This used to build its own `Pdfium::new(...)` here"*, and
+  `no_test_holds_the_apps_pdfium_and_builds_another` in the same file **forbids** re-adding one.
+  So the rule told every iteration that a file constructs a `Pdfium` that the file's own guard
+  would reject. The line addresses had drifted too: `incremental_pdfium.rs:87` and
+  `redact_pdfium.rs:96,160` are still correct, but `protect_save.rs:109,123` now points at prose
+  about the removed helper. This is the L-1…L-7 class again: an instruction carrier stating a fact
+  nothing read. Nothing was wrong with the *code*; the rule file was wrong about it.
+  **Fixed 2026-12-15 (iteration 72).** `AGENTS.md` now says **two** files, names them without line
+  addresses, and records *why* `protect_save.rs` left the list. Guarded by extending the
+  **existing** `no_test_holds_the_apps_pdfium_and_builds_another` body — body-only, so no count
+  moved — to hold the rule file's file-name set to the set the function already computed by
+  scanning `tests/*.rs` for `Pdfium::new(`. It also rejects a line address in the list, since that
+  is the part that drifted, and carries a defect-shaped parser self-test plus a "sentence removed"
+  case so silence fails rather than agrees.
+  **Four mutations, each restored green after.** Three in `AGENTS.md` (runtime-read harness, exit 0
+  **CAUGHT** each): (1) restoring the three-file set, (2) restoring a `:87` line address, (3)
+  deleting the constructor-list sentence. One in the *tree* (a third test file given a constructor
+  token), which the guard must see because the claim is about the tree — CAUGHT. A mutant that only
+  added a *second* constructor inside an already-listed file **SURVIVED**, correctly: the guarded
+  property is the set of files, not the number of constructors, so that mutant measured something
+  else. `cmp -l` and `git diff --stat` named the guarded file each time. Both cargo pins unchanged;
+  vitest unchanged.
+
 ---
 
 ## Loop notes for this section

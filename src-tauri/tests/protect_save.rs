@@ -491,12 +491,22 @@ fn the_app_opens_the_protected_file_it_wrote_once_it_has_the_password() {
 /// This is a source check because the failure has no runtime signature. A deadlock prints no
 /// failure line, so `0 failed` and `N passed` never arrive; a timeout is the only symptom, and a
 /// timeout cannot say which test or which lock. This names it at build time instead.
+///
+/// It also holds `AGENTS.md`'s list of such files to the set it computes here. That paragraph
+/// named three files, including `protect_save.rs`, until `c71a270` removed this file's constructor
+/// -- after which the rule attributed to it the exact call this guard forbids. Nothing read the
+/// rule, so it stayed in the present tense. A line address in the list is rejected too: the
+/// addresses drifted from the lines they cited, which is why the rule names files only.
 #[test]
 fn no_test_holds_the_apps_pdfium_and_builds_another() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     // Split so this guard's own source does not match itself.
     let needle = concat!("Pdfium::", "new(");
     let mut offenders: Vec<String> = Vec::new();
+    // Files that construct a `Pdfium` and touch nothing app-wide: they are the ones `AGENTS.md`
+    // is allowed to name. Collected here so the rule file can be held to the tree rather than
+    // to the prose it was written with.
+    let mut self_constructing: Vec<String> = Vec::new();
 
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .expect("the tests directory is readable")
@@ -526,12 +536,16 @@ fn no_test_holds_the_apps_pdfium_and_builds_another() {
             }
         }
 
-        if uses_app && !constructs.is_empty() {
-            offenders.push(format!(
-                "{}:\n    {}",
-                path.file_name().unwrap_or_default().to_string_lossy(),
-                constructs.join("\n    ")
-            ));
+        if !constructs.is_empty() {
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            self_constructing.push(name.clone());
+            if uses_app {
+                offenders.push(format!("{}:\n    {}", name, constructs.join("\n    ")));
+            }
         }
     }
 
@@ -544,4 +558,92 @@ fn no_test_holds_the_apps_pdfium_and_builds_another() {
          it in `session::shared()` the way the UI does:\n{}",
         offenders.join("\n")
     );
+
+    // `AGENTS.md` tells every iteration which files construct their own `Pdfium`, as part of the
+    // paragraph ruling out the second-instance hypothesis for the K20 crash. It named **three**
+    // -- including `protect_save.rs:109,123` -- and then `c71a270` removed that constructor here,
+    // after which this file's own doc comment says "This *used to* build its own". Nothing read
+    // the rule file, so the claim stayed in the present tense and would send an iteration to
+    // inspect a constructor the tree no longer has, in a file whose guard now forbids it.
+    //
+    // The claim is held to the tree, by **file name only**: the numbers it also carried
+    // (`:87`, `:109,123`) had already drifted from the lines they cited, which is why the rule
+    // may name files and not addresses.
+    let agents = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("src-tauri must have a parent directory")
+            .join("AGENTS.md"),
+    )
+    .expect("AGENTS.md is readable");
+    let claimed = agents_pdfium_constructing_files(&agents).unwrap_or_else(|| {
+        panic!(
+            "AGENTS.md must still say which test files construct their own `Pdfium`; that \
+             paragraph is how the K20 hypothesis stays checked rather than assumed, so its \
+             absence is a lost measurement, not a simplification"
+        )
+    });
+
+    // A line address (`protect_save.rs:109,123`) is exactly the part of this claim that drifted:
+    // it named lines in a helper the fix had already removed. The rule may name files.
+    let addressed: Vec<&String> = claimed.iter().filter(|token| token.contains(':')).collect();
+    assert!(
+        addressed.is_empty(),
+        "AGENTS.md's `Pdfium`-constructor list names line addresses {addressed:?}. The lines \
+         drifted from the code they cited; the rule must name files, not addresses."
+    );
+
+    let mut actual = self_constructing.clone();
+    actual.sort();
+    let mut claimed = claimed;
+    claimed.sort();
+    assert_eq!(
+        claimed, actual,
+        "AGENTS.md names the files that construct their own `Pdfium` as {claimed:?}, but the tree \
+         has {actual:?}. A stale name here sends an iteration to look for a constructor that was \
+         removed -- `protect_save.rs` is the one that happened to, and it now *forbids* the very \
+         call the rule attributed to it."
+    );
+
+    // Coverage for the parser, fed crafted samples -- the AGENTS.md rule that a guard reading a
+    // file needs its own defect-shaped case. A file name in the surrounding prose must not count;
+    // the sentence's absence must be `None`, not an empty agreement; a line address must survive
+    // to the caller so it can be reported rather than silently read as a different file.
+    let defect = "The three files that do construct their own `Pdfium`** — `alpha.rs:12`, \
+                  `beta.rs` — are worth a look, unlike `gamma.rs`, which is prose.";
+    assert_eq!(
+        agents_pdfium_constructing_files(defect),
+        Some(vec!["alpha.rs:12".to_string(), "beta.rs".to_string()]),
+        "the parser must read the list between the marker and `— are worth`, keep a line address \
+         so the caller can reject it, and ignore `gamma.rs` in the surrounding prose"
+    );
+    assert_eq!(
+        agents_pdfium_constructing_files("no such sentence here"),
+        None,
+        "a missing sentence must be `None`, so silence cannot pass as agreement"
+    );
+}
+
+/// The tokens `AGENTS.md` uses to name the test files that construct their own `Pdfium`.
+///
+/// Reads between "files that do construct their own `Pdfium`** —" and "are worth", so a name
+/// in surrounding prose cannot satisfy it. Returns `None` when that sentence is gone, which the
+/// caller treats as a lost measurement rather than agreement. Line addresses are returned as
+/// written; rejecting them is the caller's job, so that defect is reported and not mis-parsed.
+fn agents_pdfium_constructing_files(text: &str) -> Option<Vec<String>> {
+    let marker = "files that do construct their own `Pdfium`** —";
+    let start = text.find(marker)? + marker.len();
+    let rest = &text[start..];
+    // Anchor on "are worth" alone rather than " — are worth": the sentence is prose and its
+    // line wrapping is not a fact this guard should depend on.
+    let end = rest.find("are worth")?;
+    let mut names: Vec<String> = Vec::new();
+    let mut cursor = &rest[..end];
+    while let Some(open) = cursor.find('`') {
+        let after = &cursor[open + 1..];
+        let close = after.find('`')?;
+        names.push(after[..close].to_string());
+        cursor = &after[close + 1..];
+    }
+    Some(names)
 }

@@ -4358,3 +4358,52 @@ the library or not -- and then both pins consulted.
     P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The L-row
     guards were the only work this loop could pick up unaided, and L-7 was the last stale
     instruction claim found by reading; another needs another observed defect.
+
+## Iteration 72 — L-8 (AGENTS.md names a file that no longer constructs a `Pdfium`) — green
+- Task: hold `AGENTS.md`'s K20 paragraph to the tree. It said **three** test files "do construct
+  their own `Pdfium`" — `incremental_pdfium.rs:87`, `protect_save.rs:109,123`,
+  `redact_pdfium.rs:96,160`. `c71a270` removed `protect_save.rs`'s constructor to fix the hang that
+  paragraph is about; the file now says "This *used to* build its own" and its own guard
+  (`no_test_holds_the_apps_pdfium_and_builds_another`) **forbids** one. So the rule attributed to a
+  file the exact call that file rejects, and cited line addresses that now point at prose.
+- Test: `no_test_holds_the_apps_pdfium_and_builds_another`, extended **body-only** (no new test,
+  so no count moved) — **red before: yes**, first on the line-address check
+  (`AGENTS.md's ... list names line addresses ["incremental_pdfium.rs:87", "protect_save.rs:109,123",
+  "redact_pdfium.rs:96,160"]`), and the file-set assertion behind it would have failed on
+  `protect_save.rs` too. The tree-first half of the test (it scans `tests/*.rs` for `Pdfium::new(`)
+  passed throughout, so the red named the prose, not a grep mismatch.
+- Files: `AGENTS.md`, `src-tauri/tests/protect_save.rs`, `scripts/ralph/IMPLEMENTATION_PLAN.md`,
+  this log.
+- Gate: cargo test **1229 passed / 127 ignored**, AND `--include-ignored` **1356 passed / 0
+  ignored** (both exact pins, unchanged), fmt clean, clippy clean (`-D warnings`), tsc clean,
+  vitest **442 passed** (48 files).
+- Commit: this commit.
+- Learned:
+  - **An instruction carrier can name a file the tree has already fixed.** L-1…L-7 fixed stale
+    counts, a stale task pointer, a stale `S`-count and a stale *defect*; none read a claim about
+    *which files do a thing*. `AGENTS.md` is the first file a human and an agent read, and this
+    claim was three weeks stale, self-contradicting its own neighbour guard.
+  - **Hold the claim to the artefact the other half of the test already computes.** The guard was
+    already scanning `tests/*.rs` for `Pdfium::new(` to find offenders; the rule file's list is the
+    same measurement stated in prose. Comparing the two is one line and needs no new fixture.
+  - **Name files, not line addresses.** The addresses were the drifted part: `:109,123` now points
+    at prose about the removed helper. The guard rejects a colon in a list token, so the next edit
+    that re-adds an address is red without a separate rule.
+  - **A mutant that measures a different property can legitimately SURVIVE.** Adding a *second*
+    constructor inside an already-listed file survived — correctly: the guarded property is the
+    *set of files*, not how many constructors each holds. Replacing that with a mutant that gives a
+    **third** file a constructor token was CAUGHT, and that is the one that proves the guard reads
+    the tree. Distinguish "coverage finding" from "wrong mutant"; neither is a measurement error.
+  - **Parser self-tests, as the L-6/L-7 lesson requires.** Fed a defect sample (`alpha.rs:12`,
+    `beta.rs`, prose `gamma.rs`) it must return the two list tokens and ignore the prose; and a
+    missing sentence must return `None` so deleting the paragraph fails rather than agreeing. The
+    first parser anchored on `" — are worth"` and broke when the prose re-wrapped — a real bug the
+    guard's own run exposed; anchoring on `"are worth"` fixed it.
+  - **Four mutations, all in the guarded files, all restored green:**
+    `AGENTS.md` three-file set → CAUGHT; `AGENTS.md` `:87` address → CAUGHT; deleting the
+    constructor-list sentence → CAUGHT; a third test file given a constructor token → CAUGHT.
+    `cmp -l` and `git diff --stat` named the guarded file each time.
+  - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's eight rows are all `[x]`;
+    P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). L-8 was
+    found by reading the K20 paragraph against the tree; another L-row needs another observed
+    defect, and none is currently visible.
