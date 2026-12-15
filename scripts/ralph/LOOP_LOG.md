@@ -4732,7 +4732,7 @@ the library or not -- and then both pins consulted.
   --include-ignored` **1364 passed / 0 ignored**; clippy `-D warnings` clean; tsc clean; vitest
   **442 passed in 48 files** (both cargo shapes and both counts, measured on this host with
   `PDFIUM_LIBRARY_PATH` and the gate's `OCR_EXE`/`OCR_TESSDATA` exports).
-- Commit: <sha>
+- Commit: this commit.
 - Learned:
   - **The defect was five claims, not one.** §1 read as though the tree were at 1.2.1: "P3.3 forms
     is the next phase — no code is written for it" (`editor/forms.rs` is 2,460 lines, three
