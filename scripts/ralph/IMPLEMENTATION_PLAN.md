@@ -2485,6 +2485,30 @@ programme with its own design gate.
   equality that still holds because the corrected value sits beside the stale sentence is not
   enough). `diff` confirmed each mutation landed and `git diff --stat` named `AGENTS.md` both times.
 
+- **[x] L-6 (loop infrastructure)** **`PROMPT.md` — the file `run-iteration.sh` injects verbatim as
+  every iteration's instruction — named a closed row as "the row you work now" and stated an
+  `S`-task completion count three short of the plan's.** As written on 2026-12-15 it said
+  *"`P3.7d` is the phase you work now … **D-6 is the row you work now (blocking), then D-7**"*,
+  while `IMPLEMENTATION_PLAN.md` marks D-6 and D-7 `[x]`; it also said *"thirteen `[x]`"* for the
+  `S`-tasks, where the plan holds fifteen. The count pins guard read this file's **gate numbers**
+  and nothing else, so its task pointers could rot for as long as the numbers happened to agree.
+  This is the L-1…L-5 class one carrier further, and sharper than a stale count: a stale count
+  tells a correct run it is a count change, but a stale *task pointer* tells an iteration to redo
+  closed work — and the file it is obeying is the one it cannot choose to distrust.
+  **Fixed 2026-12-15 (this iteration).** The phase-status block now states the plan's reality (15
+  `[x]`, all eight D-rows named as done, no startable row) and names the three work kinds that
+  remain (human hand test, out-of-scope programmes, and defect guards) so the prompt does not have
+  to imply a startable row that does not exist. Guarded by
+  `the_prompt_does_not_order_work_the_plan_has_closed` in `tests/test_count_pins.rs`, with a
+  parser self-test (`the_plan_and_prompt_parsers_read_the_shapes_they_are_given`) that feeds all
+  three plan marker shapes and the defect-shaped prompt sentences.
+  Three properties, each mutation-verified in the guarded file with the pair restored green
+  (`MUTATE_RUNTIME_READ`, harness exit 0 **CAUGHT** each): (1) a named row must be `[ ]` — restoring
+  *"D-6 is the row you work now"* killed it; (2) the `S`-count must match — `fifteen` → `thirteen`
+  killed it; (3) deleting the sentence is only honest when the phase has no `[ ]` row — adding an
+  open `D-8` row with the sentence absent killed it. `cmp -l` confirmed each mutant landed and
+  `git diff --stat` named `PROMPT.md` (or the plan) each time.
+
 ---
 
 ## Loop notes for this section

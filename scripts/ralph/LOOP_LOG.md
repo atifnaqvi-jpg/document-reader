@@ -4270,3 +4270,47 @@ the library or not -- and then both pins consulted.
     drag case pins that), so this is a position fix, not a modal conversion.
   - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's rows are now all `[x]`; P3.7.1–7
     and P2.7.6 remain `[~]` awaiting the installer hand-test (Q9, human).
+
+## Iteration 70 — L-6 — green
+- Task: `PROMPT.md`, injected verbatim as every iteration's instruction, named D-6 as "the row
+  you work now" (it is `[x]`) and stated thirteen completed `S`-tasks (the plan holds fifteen).
+  Corrected the prompt and guarded the claim against the plan.
+- Test: `the_prompt_does_not_order_work_the_plan_has_closed` (red before: **yes**, naming `D-6`
+  `[x]` against the prompt's "the row you work now") plus its parser self-test
+  `the_plan_and_prompt_parsers_read_the_shapes_they_are_given`. The self-test was written second
+  but earned its place immediately: it caught four separate weaknesses in the parsers before the
+  main guard could go green (identifier-less bullets read as rows, a `D-`-only id matcher, a
+  paragraph boundary that split `**complete**` from its count, and a numeral path that missed
+  `(15 \`[x]\`)`), each of which would have made the main guard pass on the wrong reading.
+- Files: `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`,
+  `scripts/ralph/LOOP_LOG.md`, `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `scripts/ralph/gate.sh`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `README.md`.
+- Gate: cargo test **1229 passed / 127 ignored**, AND --include-ignored **1356 passed / 0
+  ignored**, clippy clean, tsc clean, vitest **442 passed** (48 files). Both cargo shapes and both
+  counts; the plain run alone would have skipped the 127 PDFium-backed tests.
+- Commit: this commit.
+- Learned:
+  - **The `--include-ignored` shape needs `OCR_EXE` set, or `ocr_gates` fails.** A bare
+    `cargo test -- --include-ignored` stops at `d21_a_decorated_passport_page_is_searchable` and
+    reports `1004 passed, 1 failed` — not a regression, the OCR fixture skipping itself because
+    tesseract was not named. `gate.sh` exports it from `command -v tesseract`; replicate that
+    (`OCR_EXE=$(command -v tesseract)`) when running the shape by hand, and do not read the early
+    stop as a count change.
+  - **The parser self-test is what made the guard trustworthy, not the guard itself.** Every one
+    of the four defects it caught was in *my own reading* of the plan and prompt, and each would
+    have let the main assertion pass while checking nothing — the "shape of its own reading"
+    vacuity from the AGENTS.md rules. A guard that parses a file needs a second test that feeds it
+    the defect shape, written before the guard is declared green.
+  - **Three independent mutants, each in the file the guard reads, each restored green.**
+    (1) task pointer → `D-6 is the row you work now`; (2) `S`-count → `thirteen`; (3) deletion
+    silencing → an open `D-8` row added to the plan while the prompt names none. `cmp -l` and
+    `git diff --stat` confirmed each landed in `PROMPT.md` or the plan, not in the test.
+  - **A deletion guard needs its own case.** Removing the "row you work now" sentence entirely
+    would have made properties (1) and (2) pass vacuously — the prompt would simply say nothing.
+    Property (3) makes silence conditional on the phase genuinely having no `[ ]` row, so the
+    sentence cannot be dropped to quiet the guard.
+  - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's eight rows are all `[x]`;
+    P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The L-row
+    guards (L-1…L-6) are the only work this loop can pick up unaided, and L-6 was the last stale
+    instruction carrier found by reading; a new one needs a new defect to be observed.

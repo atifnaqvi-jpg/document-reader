@@ -15,40 +15,34 @@ previous iterations**; everything you need is in the files named below. Read the
 5. The design doc for the phase you are touching (e.g. `docs/P2.7.1-mcid-DESIGN.md`).
 
 **Several programmes live in the plan.** `H0`/`P2.7.*` are the text-editing parity programme.
-`P3.6` is the UX shell, whose `S`-tasks are **complete** (thirteen `[x]`, two `[>]` moved to P3.8).
-`P3.7` is **complete**: seven rows, all `[x]` — every tool owns its panel.
-**`P3.7d` is the phase you work now**: the three shell defects the user found on the installed
-1.6.2 build. **Work D-1, then D-2, then D-3, in that order, and do not merge them.** D-1 is the trap
-that makes the product unusable — closing the `All tools` tab is a one-way door, because nothing
-ever sets `allToolsOpen` back to `true`. D-2 is that hiding the side panels hides the catalogue's
-only entry point. **D-6 is the row you work now (blocking), then D-7; neither needs a ruling.**
-D-6: the Protect dialog has **no background** — `App.css:1372` sets `background: var(--surface)`
-and `--surface` is defined nowhere in `tokens.css`, so the declaration is invalid at
-computed-value time and the dialog is transparent. Fix with a token that exists (`--bg-panel`),
-and add the guard the row specifies: every `var(--name)` in `App.css` must resolve. **Mutation:**
-introducing `var(--ghost)` must fail the guard.
-D-7: the dialog cannot be moved; it is pinned under its button and covers the page header. Add a
-drag handle with a viewport clamp, keyboard movement, and a reset on close — not a general dragging
-framework, and **not a modal conversion**: the dialog deliberately sits in the toolbar strip so the
-user can see which file they are about to protect.
+`P3.6` is the UX shell, whose `S`-tasks are **complete** (fifteen `[x]`, two `[>` moved to P3.8).
+`P3.7` is **complete**: seven rows, all `[x]` — every tool owns its panel. The phase itself is
+`[~]`, not `[x]`: ruling Q9 closes a phase only on a hand-confirmed installer, and no build of
+this work has been confirmed yet.
 
-**D-5 is done.** (The row was drafted as D-4, but iteration
-65 claimed that letter for the focus-mode search restore before it was written; D-5 is the next
-free letter and the two are unrelated.) Protect and Sign still render unconditionally in the
-persistent document row (`App.tsx:581`, `:583`), so they appear whether or not the user chose a
-tool. Move both into their tool panels — `protect` and `fillsign` already have catalogue cards
-declaring where their surfaces live — but **keep `SignatureBadgeChip` where it is**: D-SG7 requires
-the badge to be rendered, and this row can be "fixed" by deleting too much. Two mutations:
-re-mounting `ProtectAction` unconditionally must fail the no-tool case, and removing the badge must
-fail the badge case.
+**`P3.7d` — the shell defects the 1.6.2 hand test found — is finished.** All eight rows are `[x]`:
+D-1 (closing the `All tools` tab was a one-way door, because nothing set `allToolsOpen` back to
+`true`), D-1b (the displacement guard could not see an `App`-level mount above the pane), D-2
+(focus mode styled the catalogue panel away, so the entry point led to nothing visible), D-3 (the
+`Find text` card is now an honest launcher for the search column it declares), D-4 (that card
+works in focus mode), D-5 (Protect and Sign are summoned from their cards, not always on screen),
+D-6 (the Protect dialog had no background: `var(--surface)` resolved to nothing) and D-7 (it could
+not be moved; its legend is now a drag-and-keyboard handle with a viewport clamp and a reset on
+close). **There is no startable row in this phase. Do not redo any of them.**
 
-**D-3 is ruled (option (b)) and is done.** Keep the search column; change the catalogue's
-`Find text` card from a false `surface: "viewer"` into an honest launcher that opens the column, and
-change its declared surface in the same commit so S4.2's reachability case asserts the column the
-card actually opens. A declaration and a destination that disagree is the P3.4 defect. The P2.7 rows
-that remain are `[~]` awaiting a user hand test, not work you can do. `P3.8` and `C-9` are scheduled
-but out of this loop's scope. If you cannot tell which programme a task belongs to, stop and ask
-rather than guessing.
+Three kinds of work remain, and **none is a P3.7d row**:
+
+- **A human hand test, which you cannot do.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
+  awaiting your installer confirmation (Q9). Confirming an installer is the user's step, not a
+  task to pick up.
+- **A different programme, out of this loop's scope.** `P3.8` (the selectable-text layer) reverses
+  rulings Q2/Q6 and needs its own design gate; `C-9`/`U-3` (rotate and delete never enter the undo
+  stack) is ruled a separate design. Both are scheduled; neither belongs to this loop.
+- **A guard, when you find a defect.** If a committed claim the loop acts on is false, fixing it
+  *is* the work — that is what D-1b through D-7 each were, and what the L-row guards are. Verify
+  the claim against the tree before you change anything.
+
+If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
 
 **P3.7 exists because P3.6 was declared complete while its last structural defect stood.**
 `EditorPane` still renders eight always-mounted fieldsets — 1,342 lines across four components —
@@ -85,8 +79,8 @@ cryptographic signature weight."* Do not copy their sentence.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1227 passed, 127 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1354 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1229 passed, 127 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1356 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

@@ -147,7 +147,12 @@ fn read(relative: &str) -> String {
 /// `the_var_parser_reports_a_missing_token_and_accepts_a_fallback` and
 /// `the_protect_dialog_paints_an_opaque_background`. All read `App.css` and `tokens.css` as text,
 /// so none is `#[ignore]`d and `1354 - 127 = 1227` holds.
-pub const PLAIN_PASSED: usize = 1227;
+///
+/// 2026-12-15 (loop-infrastructure): 1227 -> **1229**, +2 in both shapes, measured on this host.
+/// The two are `the_prompt_does_not_order_work_the_plan_has_closed` and its parser self-test
+/// `the_plan_and_prompt_parsers_read_the_shapes_they_are_given` -- both read `IMPLEMENTATION_PLAN.md`
+/// and `PROMPT.md` as text, so neither is `#[ignore]`d and `1356 - 127 = 1229` holds.
+pub const PLAIN_PASSED: usize = 1229;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -218,7 +223,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (P3.7d D-6): 1351 -> **1354**, +3 in both shapes, measured here. The same three
 /// `App.css`/`tokens.css` text guards as [`PLAIN_PASSED`], so `1354 - 127 = 1227`.
-pub const INCLUDED_PASSED: usize = 1354;
+///
+/// 2026-12-15 (loop-infrastructure): 1354 -> **1356**, +2 in both shapes, measured here. The same
+/// two plan/prompt text guards as [`PLAIN_PASSED`], so `1356 - 127 = 1229`.
+pub const INCLUDED_PASSED: usize = 1356;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -243,7 +251,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-13 (P3.6 S4.1): 1222 -> **1223**, the measured plain count.
 /// 2026-12-14 (P3.7d D-2): 1223 -> **1224**, the measured plain count.
 /// 2026-12-15 (P3.7d D-6): 1224 -> **1227**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1227;
+/// 2026-12-15 (loop-infrastructure): 1227 -> **1229**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1229;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -341,7 +350,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1227;
 ///
 /// 2026-12-15 (P3.7d D-6): 1330 -> **1333**, +3 for the same reason -- the three new guards are
 /// cross-platform `App.css`/`tokens.css` text reads. `1354 - 3 - 20 + 3 - 1 = 1333`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1333;
+///
+/// 2026-12-15 (loop-infrastructure): 1333 -> **1335**, +2 for the same reason -- the two new guards
+/// are cross-platform plan/prompt text reads. `1356 - 3 - 20 + 3 - 1 = 1335`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1335;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -812,5 +824,327 @@ fn the_linux_floor_is_reachable_and_not_vacuous() {
         CI_LINUX_PASSED_FLOOR, PLAIN_PASSED,
         "the Linux floor must equal the measured count: above it, CI fails on a correct tree; \
          below it, the floor cannot fail and stops noticing tests that are no longer collected"
+    );
+}
+
+/// Every task row in the plan, by identifier, with its status character (`x`, ` `, `~`, `!`, `>`).
+///
+/// Three marker shapes coexist in the file and all three are real, so the parser accepts all of
+/// them rather than normalising the document to suit itself:
+///
+/// ```text
+/// - [x] **D-1 (blocking) — …**        status before the bold
+/// - **[x] P3.7.1** …                 status inside the bold
+/// - [~] **P2.7.6 Embedding …**       a phase row, status before the bold
+/// ```
+///
+/// The identifier stops at the first character that cannot be part of it, which is what turns
+/// `D-1 (blocking)` into `D-1` and `P3.7.1` into `P3.7.1`.
+fn plan_row_statuses(plan: &str) -> std::collections::BTreeMap<String, char> {
+    let mut rows = std::collections::BTreeMap::new();
+    for line in plan.lines() {
+        // Indentation varies: the P2.7.3 sub-items are nested under their phase row as
+        // `  - [x] **Item 1, composition.**` and are real rows with real statuses.
+        let trimmed = line.trim_start();
+        let Some(rest) = trimmed.strip_prefix("- ") else {
+            continue;
+        };
+        let rest = rest.strip_prefix("**").unwrap_or(rest);
+        let mut chars = rest.chars();
+        if chars.next() != Some('[') {
+            continue;
+        }
+        let Some(status @ ('x' | ' ' | '~' | '!' | '>')) = chars.next() else {
+            continue;
+        };
+        if chars.next() != Some(']') {
+            continue;
+        }
+        // Two further shapes: `- [x] **D-1 …**` closes its bold before the id, and
+        // `- **[x] P3.7.1** …` opens it before the marker. Strip either decoration before
+        // reading the id.
+        let tail = chars.as_str().trim_start_matches(['*', ' ']);
+        let identifier: String = tail
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.')
+            .collect();
+        // A row's identifier always carries a digit (`H0.1`, `P3.7.1`, `D-1b`, `S4.2c`). The
+        // exceptions in the file are prose sub-items -- `- [x] **Item 1, composition.**`,
+        // `- [x] **Update …**` -- whose first token is a word, so requiring a digit excludes them
+        // without inventing a second shape rule. They are never addressed by identifier anyway.
+        if identifier.chars().any(|c| c.is_ascii_digit()) {
+            rows.insert(identifier, status);
+        }
+    }
+    rows
+}
+
+/// The row the prompt tells an iteration to work, from `<id> is the row you work now`.
+///
+/// `None` means the prompt makes no such claim — which is only honest when the phase has nothing
+/// left, and the test below checks that second half. Returns `None` rather than panicking when
+/// the sentence is absent so the caller can tell "no claim" from "a claim it could not read".
+///
+/// The id is the last token before the marker that carries a digit, which is the shape every row
+/// identifier has (`D-6`, `P3.8.1`, `S4.2c`). Matching a `D-` prefix only would go blind the first
+/// time this prompt scopes a different phase, which is a guard silently checking nothing.
+fn prompt_current_row(prompt: &str) -> Option<String> {
+    let marker = "is the row you work now";
+    let at = prompt.find(marker)?;
+    let before = &prompt[..at];
+    let last = before
+        .split(|c: char| c.is_whitespace() || c == '*' || c == '`' || c == '(' || c == ',')
+        .map(|token| {
+            token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '.')
+        })
+        .filter(|token| {
+            token.starts_with(|c: char| c.is_ascii_alphabetic())
+                && token.chars().any(|c| c.is_ascii_digit())
+        })
+        .next_back()?;
+    Some(last.to_string())
+}
+
+/// The completion count the prompt states for a row family, from `` <n> `[x]` ``.
+///
+/// Accepts a numeral or an English word, because the file states it as `thirteen` today and a
+/// later edit may state `15`. Returning `None` for an unreadable claim is deliberate: the test
+/// asserts the claim was found, so a reworded prompt fails loudly instead of the guard silently
+/// checking nothing (the "shape of its own reading" vacuity).
+///
+/// `family` scopes the search to the sentence that names it, as `` `S`-tasks ``. That is the exact
+/// phrase the claim uses, so a marker describing a *different* family cannot satisfy this one --
+/// otherwise a correct count elsewhere in the file would mask a wrong count here.
+fn stated_completion_count(prompt: &str, family: &str) -> Option<usize> {
+    let scoped = format!("`{family}`-tasks");
+    for (at, _) in prompt.match_indices("`[x]`") {
+        // Scope to the line, which is the unit that names a family. A paragraph boundary is wrong
+        // here because `(**complete** (thirteen `[x]`))` puts a `**` *between* the family name and
+        // its count, which would cut the name off and make the claim unreadable.
+        let start = prompt[..at].rfind('\n').map_or(0, |i| i + 1);
+        let sentence = &prompt[start..at];
+        if !sentence.contains(&scoped) {
+            continue;
+        }
+        // The count is the last token before the marker: `… (15 `[x]`)` or `… (thirteen `[x]`)`.
+        // A trailing-space trim is not enough -- `(15 ` puts a space between the number and the
+        // marker -- so the token is trimmed of punctuation and read as a numeral *or* a word.
+        let token = sentence
+            .split_whitespace()
+            .next_back()
+            .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
+            .unwrap_or_default();
+        if let Some(n) = token.parse::<usize>().ok().or_else(|| english_count(token)) {
+            return Some(n);
+        }
+    }
+    None
+}
+
+/// English number words the prompt may use for a count under thirty.
+fn english_count(word: &str) -> Option<usize> {
+    let table = [
+        ("zero", 0),
+        ("one", 1),
+        ("two", 2),
+        ("three", 3),
+        ("four", 4),
+        ("five", 5),
+        ("six", 6),
+        ("seven", 7),
+        ("eight", 8),
+        ("nine", 9),
+        ("ten", 10),
+        ("eleven", 11),
+        ("twelve", 12),
+        ("thirteen", 13),
+        ("fourteen", 14),
+        ("fifteen", 15),
+        ("sixteen", 16),
+        ("seventeen", 17),
+        ("eighteen", 18),
+        ("nineteen", 19),
+        ("twenty", 20),
+    ];
+    table
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(word))
+        .map(|(_, value)| *value)
+}
+
+/// **`PROMPT.md` is injected verbatim as every iteration's instruction, so a status it states
+/// must be the status the plan holds.**
+///
+/// The defect this closes, measured 2026-12-15: `scripts/ralph/run-iteration.sh` reads this file
+/// and posts it as the conversation's `initial_message`, and it said *"`P3.7d` is the phase you
+/// work now … **D-6 is the row you work now (blocking), then D-7**"* — while the plan marks both
+/// `[x]`. It also said the `S`-tasks were complete with *"thirteen `[x]`"*, and the plan holds
+/// fifteen. The counts guard beside this one checked the prompt's **gate numbers** and nothing
+/// else, so its task pointers could rot for as long as the counts happened to be right.
+///
+/// That is the L-1…L-5 defect class with a sharper consequence than a stale count: a stale count
+/// tells a correct run it is a count change; a stale *task pointer* tells an iteration to redo
+/// closed work, and the file it is obeying is the one it cannot choose to distrust.
+///
+/// Three properties, and the third is what stops the guard being silenced by deletion:
+///
+/// 1. If the prompt names a row as `the row you work now`, the plan must hold it as `[ ]`.
+/// 2. If it names none, the phase must genuinely have no `[ ]` row left — so removing the
+///    sentence is only honest once the work is done.
+/// 3. The `S`-task completion count it states must equal the plan's count.
+///
+/// Mutation (in `PROMPT.md`, the file this reads): restoring *"D-6 is the row you work now"* must
+/// fail property 1, because `D-6` is `[x]`.
+#[test]
+fn the_prompt_does_not_order_work_the_plan_has_closed() {
+    let plan = read("scripts/ralph/IMPLEMENTATION_PLAN.md");
+    let prompt = read("scripts/ralph/PROMPT.md");
+    let rows = plan_row_statuses(&plan);
+
+    // The parser found the whole document, not a corner of it: a scan that matched one of the
+    // three marker shapes would still look plausible on a spot check. These four rows are one per
+    // shape and span the file's top-to-bottom range, so a truncated read loses at least one.
+    for (id, expected) in [
+        ("H0.1", 'x'),
+        ("P3.7.1", 'x'),
+        ("D-7", 'x'),
+        ("P3.8.1", ' '),
+    ] {
+        assert_eq!(
+            rows.get(id),
+            Some(&expected),
+            "the plan-row parser did not find `{id}` as `[{expected}]`; it is reading one marker \
+             shape out of the three the file uses, so any status it reports below is untrustworthy"
+        );
+    }
+
+    match prompt_current_row(&prompt) {
+        Some(current) => {
+            let status = *rows.get(&current).unwrap_or_else(|| {
+                panic!(
+                    "`scripts/ralph/PROMPT.md` names `{current}` as the row an iteration works, \
+                     but the plan has no such row. A prompt pointing at a row that does not exist \
+                     sends every iteration hunting for it."
+                )
+            });
+            assert_eq!(
+                status, ' ',
+                "`scripts/ralph/PROMPT.md` says `{current}` is `the row you work now`, but \
+                 `IMPLEMENTATION_PLAN.md` marks it `[{status}]`. Only `[ ]` is startable: `[x]` \
+                 is done, `[~]` awaits a human installer hand-test, and `[!]` needs a ruling. An \
+                 iteration obeying this file would redo work the plan has closed."
+            );
+        }
+        None => {
+            // No claim is only honest when the phase is genuinely out of work. The P3.7d section
+            // is the one this prompt scopes; if a row there is still open, the prompt must name it.
+            let section = plan
+                .split("## P3.7d —")
+                .nth(1)
+                .and_then(|rest| rest.split("## P3.8 —").next())
+                .expect("the plan must still carry its P3.7d section");
+            let open: Vec<String> = section
+                .lines()
+                .filter_map(|line| {
+                    let rest = line.trim_start().strip_prefix("- ")?;
+                    let rest = rest.strip_prefix("**").unwrap_or(rest);
+                    let id: String = rest
+                        .strip_prefix("[ ]")?
+                        .trim_start_matches(['*', ' '])
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.')
+                        .collect();
+                    (!id.is_empty()).then_some(id)
+                })
+                .collect();
+            assert!(
+                open.is_empty(),
+                "`scripts/ralph/PROMPT.md` names no row as `the row you work now`, but the P3.7d \
+                 section still has open row(s) {open:?}. Dropping the sentence is only honest \
+                 once nothing is left to start — otherwise the guard is silenced by deletion \
+                 rather than satisfied."
+            );
+        }
+    }
+
+    let plan_s_complete = rows
+        .iter()
+        .filter(|(id, status)| id.starts_with('S') && **status == 'x')
+        .count();
+    let stated = stated_completion_count(&prompt, "S").expect(
+        "`scripts/ralph/PROMPT.md` must state the completed `S`-row count as `<n>` immediately \
+         before `` `[x]` `` (a numeral or an English word). It could not be read, so this guard \
+         would otherwise be checking nothing.",
+    );
+    assert_eq!(
+        stated, plan_s_complete,
+        "`scripts/ralph/PROMPT.md` states {stated} completed `S`-rows; the plan holds \
+         {plan_s_complete}. The prompt is every iteration's instruction, so a count it cannot \
+         check is a fact an iteration will believe."
+    );
+}
+
+/// The three parsers above, fed hand-written samples so a broken one fails here rather than
+/// returning a plausible answer.
+///
+/// Each sample carries the *defect* shape beside the correct one: a row the parser must find and a
+/// lookalike it must not, a prompt sentence naming a closed row and one naming an open row, and a
+/// count stated as a word and as a numeral. Without the pairs, a parser that ignored its input
+/// entirely would still pass every assertion in the test above by returning the real file's
+/// contents.
+#[test]
+fn the_plan_and_prompt_parsers_read_the_shapes_they_are_given() {
+    // All three marker shapes, plus lookalikes that are not rows: a `- [x]` inside fenced code
+    // (the doc guard's own examples) and a `- [x]` with no identifier.
+    let sample = "# T\n\
+                  - [x] **D-1 (blocking) — closed.**\n\
+                  - **[x] P3.7.1** inside the bold.\n\
+                  - [~] **P2.7.6 Embedding** awaiting a human.\n\
+                  - [ ] **P3.8.1** open.\n\
+                  - [ ] no identifier here\n\
+                  prose with [x] in it\n";
+    let rows = plan_row_statuses(sample);
+    assert_eq!(rows.get("D-1"), Some(&'x'));
+    assert_eq!(rows.get("P3.7.1"), Some(&'x'));
+    assert_eq!(rows.get("P2.7.6"), Some(&'~'));
+    assert_eq!(rows.get("P3.8.1"), Some(&' '));
+    assert_eq!(
+        rows.len(),
+        4,
+        "prose and identifier-less bullets are not rows"
+    );
+
+    // A prompt naming a closed row must be readable as that row -- and a prompt naming an open one
+    // must read as that one, so the test above can tell the two apart.
+    assert_eq!(
+        prompt_current_row("**D-6 is the row you work now (blocking), then D-7.**"),
+        Some("D-6".to_string())
+    );
+    assert_eq!(
+        prompt_current_row("`P3.8.1` is the row you work now."),
+        Some("P3.8.1".to_string())
+    );
+    assert_eq!(prompt_current_row("nothing is startable"), None);
+
+    // The count reads a word and a numeral, and only from a sentence naming its own family.
+    assert_eq!(
+        stated_completion_count("the `S`-tasks are **complete** (thirteen `[x]`).", "S"),
+        Some(13)
+    );
+    assert_eq!(
+        stated_completion_count("the `S`-tasks are complete (15 `[x]`).", "S"),
+        Some(15)
+    );
+    assert_eq!(
+        stated_completion_count(
+            "`D`-rows are done (7 `[x]`), and the `S`-tasks are complete (15 `[x]`).",
+            "S"
+        ),
+        Some(15),
+        "a count that describes another family must not satisfy this one"
+    );
+    assert_eq!(
+        stated_completion_count("no count is stated here", "S"),
+        None
     );
 }
