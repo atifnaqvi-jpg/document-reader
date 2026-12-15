@@ -406,8 +406,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1234 ]; then
-            echo "::error::only $passed tests ran; 1234 is the measured baseline. A test stopped being collected."
+          if [ "$passed" -lt 1235 ]; then
+            echo "::error::only $passed tests ran; 1235 is the measured baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -550,10 +550,14 @@ jobs:
       #
       # Both halves of the check are load-bearing.
       #
-      # `--include-ignored` is what makes this a real run: PDFium-gated tests carry
-      # `#[ignore = "requires a real PDFium library..."]`, so a plain `cargo test` would
-      # skip all 79 of them and the only evidence they ran would be that they did not
-      # complain. This job exists precisely to fetch the library, so it asks for them.
+      # `--include-ignored` is what makes this a real run: the PDFium-gated tests carry
+      # `#[ignore = "requires a real PDFium library..."]`, and one further marked test waits on
+      # an extracted installer, so a plain `cargo test` would skip all 126 marked tests and the
+      # only evidence they ran would be that they did not complain. This job exists precisely to
+      # fetch the library, so it asks for them. 126 is the ignored pin (127) less the one marked
+      # test a Windows binary does not carry at all -- `row1_the_embedded_subset_renders_through_poppler`,
+      # which is `#[cfg(unix)]` as well as `#[ignore]`d. Both numbers are held to the tree by
+      # `tests/test_count_pins.rs`'s `the_windows_steps_state_the_skip_count_the_tree_carries`.
       #
       # `--no-run`-free parsing is not enough on its own: this assertion previously grepped
       # for "skipping: PDFium" in plain `cargo test` output, where libtest *captures* the
@@ -659,19 +663,20 @@ jobs:
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
           # The figure above (1249) is P3.5's and the derivation block describes that tree; it has
           # not been re-totalled since. The current floor is the measured Linux INCLUDED_PASSED
-          # (1361) less the Linux-only tests: `1361 - 3 - 20 + 3 - 1 = 1340` (the `- 1` is the
+          # (1362) less the Linux-only tests: `1362 - 3 - 20 + 3 - 1 = 1341` (the `- 1` is the
           # one Windows-only test the two new `App.css` guards displace, so the delta still nets
           # out). P3.7d D-2 moved it 1329 -> 1330 with one new cross-platform text guard; D-6 moved it
           # 1330 -> 1333 with three more, all `App.css`/`tokens.css` text reads, 1333 -> 1335 with
           # two plan/prompt text guards in the loop's own instruction files, 1335 -> 1336 with
           # L-9's label-quotation guard, 1336 -> 1337 with L-10's red-gate instruction guard,
           # 1337 -> 1338 with L-11's K20-paragraph guard, 1338 -> 1339 with L-12's guard that
-          # forbids a binaries-survived count the run cannot support, and 1339 -> 1340 with L-13's
-          # guard that holds the Linux-step comment to the ignored pin.
+          # forbids a binaries-survived count the run cannot support, 1339 -> 1340 with L-13's
+          # guard that holds the Linux-step comment to the ignored pin, and 1340 -> 1341 with L-14's
+          # guard that holds both Windows-step skip counts to the tree.
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1340) {
+          if ($passed -lt 1341) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

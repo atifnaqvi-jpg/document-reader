@@ -173,7 +173,12 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-13): 1233 -> **1234**, +1 in both shapes, measured on this host. The one is
 /// `the_linux_step_comment_states_the_pin_not_a_drifted_count`, a cross-platform text read of
 /// `ci.yml`, so it is not `#[ignore]`d and `1361 - 127 = 1234` holds.
-pub const PLAIN_PASSED: usize = 1234;
+///
+/// 2026-12-15 (L-14): 1234 -> **1235**, +1 in both shapes, measured on this host. The one is
+/// `the_windows_steps_state_the_skip_count_the_tree_carries`, a cross-platform text read of both
+/// workflows plus the tree's own `#[ignore]` marks, so it is not `#[ignore]`d and
+/// `1362 - 127 = 1235` holds.
+pub const PLAIN_PASSED: usize = 1235;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -262,7 +267,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-13): 1360 -> **1361**, +1 in both shapes, measured here. The same Linux-step
 /// comment guard as [`PLAIN_PASSED`], so `1361 - 127 = 1234`.
-pub const INCLUDED_PASSED: usize = 1361;
+///
+/// 2026-12-15 (L-14): 1361 -> **1362**, +1 in both shapes, measured here. The same Windows-step
+/// skip-count guard as [`PLAIN_PASSED`], so `1362 - 127 = 1235`.
+pub const INCLUDED_PASSED: usize = 1362;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -293,7 +301,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-11): 1231 -> **1232**, the measured plain count.
 /// 2026-12-15 (L-12): 1232 -> **1233**, the measured plain count.
 /// 2026-12-15 (L-13): 1233 -> **1234**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1234;
+/// 2026-12-15 (L-14): 1234 -> **1235**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1235;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -409,7 +418,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1234;
 ///
 /// 2026-12-15 (L-13): 1339 -> **1340**, +1 for the same reason -- the Linux-step comment guard is a
 /// cross-platform text read of `ci.yml`. `1361 - 3 - 20 + 3 - 1 = 1340`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1340;
+///
+/// 2026-12-15 (L-14): 1340 -> **1341**, +1 for the same reason -- the Windows-step skip-count guard
+/// reads both workflows and the tree as text, so it is cross-platform.
+/// `1362 - 3 - 20 + 3 - 1 = 1341`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1341;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -847,6 +860,210 @@ fn the_linux_step_comment_states_the_pin_not_a_drifted_count() {
         linux_pdfium_gated_count("the tests never execute on Linux"),
         None,
         "a sentence without a count returns `None`, so deleting the count fails the guard"
+    );
+}
+
+/// The run of `#` lines directly above the step whose header contains `anchor`, whitespace-collapsed.
+///
+/// Returns `None` when the step is gone, so a deleted step fails as a lost measurement rather than
+/// agreeing by reading nothing. The partial line before the header is discarded first: slicing at
+/// a marker ends mid-line at the indentation, and a walk-back from there collects nothing -- the
+/// trap both the `release-windows.yml` and `ci.yml` comment guards record.
+fn step_comment(source: &str, anchor: &str) -> Option<String> {
+    let at = source.find(anchor)?;
+    let before = &source[..at];
+    let before = before.rfind('\n').map_or("", |newline| &before[..newline]);
+    let comment: Vec<&str> = before
+        .lines()
+        .rev()
+        .skip_while(|line| {
+            let t = line.trim();
+            t.is_empty() || t.starts_with("- name:") || t.starts_with("name:")
+        })
+        .take_while(|line| line.trim_start().starts_with('#'))
+        .collect();
+    if comment.is_empty() {
+        return None;
+    }
+    Some(collapse_ws(
+        &comment.into_iter().rev().collect::<Vec<_>>().join("\n"),
+    ))
+}
+
+/// The number a comment says a plain `cargo test` would *skip*, read as the first numeral within
+/// four tokens of the verb `skip`.
+///
+/// The token must be exactly `skip`: a substring search also matches `silently-skipped` earlier in
+/// the same block, and then the "first numeral after it" is whatever numeral happens to come next
+/// rather than the one the sentence states. Bounding the read to the four tokens that follow the
+/// verb keeps it attached to the claim it is checking.
+///
+/// Returns `None` when the sentence is gone or states no numeral, so deleting the count fails the
+/// guard instead of passing without reading.
+fn skipped_test_count(comment: &str) -> Option<usize> {
+    let tokens: Vec<&str> = comment.split_whitespace().collect();
+    tokens.iter().enumerate().find_map(|(i, word)| {
+        if word.trim_matches(|c: char| !c.is_ascii_alphanumeric()) != "skip" {
+            return None;
+        }
+        tokens[i + 1..].iter().take(4).find_map(|candidate| {
+            let token = candidate.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+            token.parse::<usize>().ok()
+        })
+    })
+}
+
+/// The `#[ignore]`d tests, split by whether the shipping target compiles them: `(on_windows,
+/// compiled_out)`.
+///
+/// A test is absent from a Windows binary when a `cfg(unix)` or `cfg(not(windows))` gate sits on it,
+/// above or below the `#[ignore]`. The gate can precede the mark (`embed_acceptance.rs` writes
+/// `#[cfg(unix)]` then `#[ignore]`), so both directions are read.
+fn ignored_tests_by_platform() -> (usize, usize) {
+    let root = repo_root().join("src-tauri");
+    let mut sources = Vec::new();
+    let tests = root.join("tests");
+    for entry in std::fs::read_dir(&tests).expect("read src-tauri/tests") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().is_some_and(|e| e == "rs") {
+            sources.push(path);
+        }
+    }
+    let mut stack = vec![root.join("src")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("read a src directory") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                sources.push(path);
+            }
+        }
+    }
+
+    let (mut on_windows, mut compiled_out) = (0, 0);
+    for path in sources {
+        let text = std::fs::read_to_string(&path).expect("read a source file");
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if !line.trim_start().starts_with("#[ignore") {
+                continue;
+            }
+            let mut attrs: Vec<&str> = Vec::new();
+            for prior in lines[..i].iter().rev() {
+                let t = prior.trim();
+                if t.starts_with("#[") {
+                    attrs.push(t);
+                } else if t.starts_with("///") || t.starts_with("//") {
+                    continue;
+                } else {
+                    break;
+                }
+            }
+            for later in lines[i + 1..].iter() {
+                let t = later.trim();
+                if t.starts_with("#[") {
+                    attrs.push(t);
+                } else if t.starts_with("//") {
+                    continue;
+                } else {
+                    break;
+                }
+            }
+            let gated = attrs.iter().any(|a| {
+                a.contains("cfg(unix)")
+                    || a.contains("cfg(not(windows))")
+                    || a.contains("cfg(target_os")
+            });
+            if gated {
+                compiled_out += 1;
+            } else {
+                on_windows += 1;
+            }
+        }
+    }
+    (on_windows, compiled_out)
+}
+
+/// Both Windows-side steps explain `--include-ignored` with a count of the tests a plain run would
+/// skip -- and both counts are stale. `ci.yml` said *"skip all 79 of them"* (the pin at `50f5682`,
+/// 2026-10-29) and `release-windows.yml` said *"skip 71 tests"* (the pin at `e0fa40e`). The ignored
+/// pin has been **127** since D22, and L-13 corrected only the *Linux*-side comment in the same
+/// file.
+///
+/// The number a reader would act on is not `PLAIN_IGNORED` but the tests a Windows binary actually
+/// carries: the `cfg(unix)` poppler render is `#[ignore]`d *and* absent there. So the expectation
+/// is derived from the tree, not restated -- every `#[ignore]`, less the ones a platform gate
+/// compiles out -- and tied back to the pin so a future `#[ignore]` cannot leave these comments
+/// behind silently.
+#[test]
+fn the_windows_steps_state_the_skip_count_the_tree_carries() {
+    let (on_windows, compiled_out) = ignored_tests_by_platform();
+    assert_eq!(
+        on_windows + compiled_out,
+        PLAIN_IGNORED,
+        "the tree now carries {} `#[ignore]`d tests but the pin is {PLAIN_IGNORED}; a test was \
+         added or removed without the pin moving, so this guard would be reading the wrong tree",
+        on_windows + compiled_out
+    );
+    assert_eq!(
+        compiled_out, 1,
+        "only the `cfg(unix)` poppler render is both `#[ignore]`d and absent on Windows. If that \
+         changed, the two comments below (and AGENTS.md's parenthetical) need re-reading."
+    );
+
+    let ci = ci_workflow();
+    let ci_comment = step_comment(&ci, "- name: Assert the PDFium tests actually ran").expect(
+        "the ci.yml Windows job no longer carries the comment explaining `--include-ignored`. It \
+         is where the skipped-test count and the captured-stdout lesson live; deleting it to quiet \
+         this guard leaves the rationale unstated.",
+    );
+    assert_eq!(
+        skipped_test_count(&ci_comment),
+        Some(on_windows),
+        "ci.yml's Windows step states a count of tests a plain `cargo test` would skip that the \
+         tree denies: a Windows binary carries {on_windows} `#[ignore]`d tests (the pin is \
+         {PLAIN_IGNORED}, less the `cfg(unix)` poppler render). An earlier version said 79 over a \
+         pin that had already reached 127."
+    );
+
+    let release = read(".github/workflows/release-windows.yml");
+    let release_comment = step_comment(&release, "- name: Assert the PDFium tests actually ran")
+        .expect(
+            "release-windows.yml no longer carries the comment explaining `--include-ignored`. \
+             The release path is the one whose green suite ships an installer; it must say what a \
+             plain run would skip.",
+        );
+    assert_eq!(
+        skipped_test_count(&release_comment),
+        Some(on_windows),
+        "release-windows.yml's step states a count of tests a plain `cargo test` would skip that \
+         the tree denies: a Windows binary carries {on_windows} `#[ignore]`d tests. It said 71, \
+         the pin at `e0fa40e`, two pin moves before D22."
+    );
+
+    // Parser coverage, defect shapes included. Both observed sentences must be *found*, so the
+    // assertions above can reject them; the corrected prose must read the derived count; and a
+    // sentence with no count must return `None`, so deleting the number fails loudly.
+    assert_eq!(
+        skipped_test_count("so a plain `cargo test` would skip all 79 of them and the only"),
+        Some(79),
+        "the parser must read the defect's 79, or the guard above cannot reject it"
+    );
+    assert_eq!(
+        skipped_test_count("step would skip 71 tests and the only evidence they ran"),
+        Some(71),
+        "the parser must read the release workflow's defect too"
+    );
+    assert_eq!(
+        skipped_test_count(&format!("a plain run would skip all {on_windows} of them")),
+        Some(on_windows),
+        "the corrected prose must read its number, or a vacuous pass is possible"
+    );
+    assert_eq!(
+        skipped_test_count("a plain run would skip every ignored test"),
+        None,
+        "a sentence without a numeral returns `None`, so deleting the count fails the guard"
     );
 }
 

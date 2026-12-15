@@ -4658,3 +4658,58 @@ the library or not -- and then both pins consulted.
     design. A further L-row needs another observed defect against the tree — the four instruction
     carriers (`PROMPT.md`, `AGENTS.md`, root `README.md`, `scripts/ralph/README.md`) and now the
     `ci.yml` comment are guarded; the next defect must be found, not assumed.
+
+## Iteration 78 — L-14 (both Windows-side steps state a skip count the tree denies: 79 and 71 against a pin of 127) — green
+
+- Task: L-14 — correct the two *Windows*-side `--include-ignored` comments (`ci.yml` said "skip all
+  79 of them", `release-windows.yml` said "skip 71 tests") and guard them against the tree.
+- Test: `the_windows_steps_state_the_skip_count_the_tree_carries` in `tests/test_count_pins.rs`
+  (red before: **yes** — `left: Some(79)`, `right: Some(126)`. The 126 came from
+  `ignored_tests_by_platform`, which walks the tree rather than restating a number).
+- Files: `.github/workflows/ci.yml` (Windows-step comment + Linux floor 1234→1235 + error string +
+  Windows floor 1340→1341 + derivation), `.github/workflows/release-windows.yml` (comment + floor +
+  derivation), `src-tauri/tests/ci_workflow.rs` (copied literal + message),
+  `src-tauri/tests/test_count_pins.rs` (guard + three helpers + four pin constants + docs),
+  `scripts/ralph/gate.sh` (two `PIN_*`), `scripts/ralph/PROMPT.md`, `README.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `scripts/ralph/LOOP_LOG.md`.
+- Gate: `cargo fmt --check` clean; `cargo test` **1235 passed / 127 ignored**;
+  `cargo test -- --include-ignored` **1362 passed / 0 ignored** (both measured on this host with
+  `PDFIUM_LIBRARY_PATH`; the include-ignored shape with the gate's `OCR_EXE=/usr/bin/tesseract` and
+  `OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`); `cargo clippy --all-targets -- -D warnings`
+  clean; `npx tsc --noEmit` clean; `npx vitest run` **442 passed (48 files)**.
+- Commit: this commit.
+- Learned:
+  - **L-13 fixed one carrier of a claim that lived in three.** The Linux step and both Windows
+    steps explain the same flag; L-13 read only the Linux one. Both survivors were stale by five
+    and by two pin moves. When a correction lands in a workflow comment, grep the *claim shape*
+    (`skip`, `--include-ignored`, the count) across both workflows before closing — the same
+    "count the carriers, not the files you know" lesson as the test-count pins themselves.
+  - **A Windows binary's ignored count is not the pin.** `PLAIN_IGNORED` is 127, but
+    `row1_the_embedded_subset_renders_through_poppler` is `#[cfg(unix)]` *and* `#[ignore]`d, so a
+    Windows target does not carry it at all. The number a reader of the Windows step needs is
+    **126**. Writing 127 there would have been a second false claim in the same sentence, and it
+    would have looked like a fix. Derive the number from the target, not from the nearest pin.
+  - **The gate attribute can sit on either side of `#[ignore]`.** `embed_acceptance.rs` writes
+    `#[cfg(unix)]` then `#[ignore]`; every other file writes `#[ignore]` then `#[test]`. A parser
+    that only looks one way classified the poppler test as Windows-collected and produced 127
+    instead of 126. The helper reads both directions for that reason, and a `compiled_out == 1`
+    assertion names the single test the difference is made of.
+  - **A substring search for `skip` matches `silently-skipped`.** The first version of
+    `skipped_test_count` used `comment.find("skip")`, and in a block that opens "A silently-skipped
+    test suite…" the match lands on the hyphenated word, so the read becomes "whatever numeral
+    comes next" rather than "the number the sentence states". Anchoring to the standalone token and
+    bounding the scan to the four tokens after it keeps the read attached to the claim.
+  - **Re-run a mutation after rewording the guarded text.** The `ci.yml` sentence was rewritten
+    once for accuracy (125 of the 126 are PDFium-gated; the 126th waits on an extracted installer),
+    which moved the guarded string. The earlier CAUGHT no longer applied to the bytes on disk. Both
+    mutations were re-run against the final text and caught again; a mutation result is a pair, and
+    it is a pair for *this* text.
+  - **Counts moved +1 in both shapes, measured not incremented:** 1234→1235 and 1361→1362; the
+    Windows floor derived `1362 - 3 - 20 + 3 - 1 = 1341`. All six carriers plus the `ci_workflow.rs`
+    copied literal, the README, both workflow derivations and `PROMPT.md` moved; the suite's own
+    `the_workflow_text_guard_agrees_with_the_source` confirms agreement.
+  - **Next startable: P3.8.1** (a different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). C-9/U-3 is a separate
+    design. A further L-row needs another observed defect against the tree — the loop instruction
+    carriers and both workflows' flag rationales are now guarded, so the next defect must be
+    found, not assumed.

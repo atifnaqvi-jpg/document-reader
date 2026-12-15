@@ -2749,6 +2749,46 @@ programme with its own design gate.
   in both shapes, measured (1234/127 and 1361/0); the Windows floor derived
   `1361 - 3 - 20 + 3 - 1 = 1340`.
 
+- **[x] L-14 (loop infrastructure)** **Both *Windows*-side steps explained `--include-ignored`
+  with a skip count the tree denies — 79 and 71 against a pin of 127.** L-13 corrected the Linux
+  step's comment in `ci.yml`; it did not read the other two steps that make the same kind of
+  claim, and both were stale:
+  * **`ci.yml`**: "so a plain `cargo test` would skip all **79** of them". The 79 was the ignored
+    pin at `50f5682` (2026-10-29, the P2.7.7 walk). Five pin moves later it is **127**. The
+    sentence sits in the Windows job — the one whose whole reason to exist is that it *does* run
+    those tests — and above an assertion that nothing is left ignored.
+  * **`release-windows.yml`**: "without it this step would skip **71** tests". The 71 was the pin
+    at `e0fa40e` (the 0.8.1 release commit), two pin moves before D22. This is the release path:
+    the file that builds and publishes the installer.
+  Neither number had a reader. Same L-1…L-13 class — an instruction-shaped comment stating a count
+  the tree denies.
+  **The right number is not the pin.** A Windows binary does not carry
+  `row1_the_embedded_subset_renders_through_poppler` at all: it is `#[cfg(unix)]` *as well as*
+  `#[ignore]`d, so it is absent from the target rather than skipped on it. The honest count is
+  therefore **126** — the pin less that one. Stating 127 would have replaced one false number with
+  another, in the same sentence.
+  **Fixed 2026-12-15 (iteration 78).** Both comments now state **126** and name the `cfg(unix)`
+  test that makes it one less than the pin. Guarded by a new
+  `the_windows_steps_state_the_skip_count_the_tree_carries` in `tests/test_count_pins.rs`. It reads
+  the **tree first**: `ignored_tests_by_platform` walks every `.rs` under `src-tauri/tests` and
+  `src-tauri/src`, counts each `#[ignore]`, and classifies it by whether a `cfg(unix)`,
+  `cfg(not(windows))` or `cfg(target_os…)` attribute sits beside it — in **either** direction,
+  because `embed_acceptance.rs` writes the gate *above* the mark and the other files write it
+  below. That total is held equal to `PLAIN_IGNORED` (so a future `#[ignore]` cannot leave these
+  comments behind) and the compiled-out count is held at **1** with a message naming the poppler
+  render. `step_comment` slices the `#` block above each `- name:` header, discarding the partial
+  line first (the mid-line trap this file records twice), and `skipped_test_count` reads the first
+  numeral within four tokens of the bare token `skip` — not a substring search, which would match
+  the earlier `silently-skipped` in the same block and then read whatever numeral came next.
+  Parser coverage in both directions: both observed sentences → `Some(79)` and `Some(71)`; the
+  corrected prose → `Some(126)`; a count-less sentence → `None`.
+  **Two mutations, each in a guarded file, each restored green after** (runtime-read class):
+  `126`→`79` in `ci.yml` → CAUGHT; `126`→`71` in `release-windows.yml` → CAUGHT. Both were re-run
+  after the `ci.yml` sentence was reworded (the guarded string moved), and caught again. `cmp -l`
+  confirmed each mutation changed bytes and `git diff --stat` named the mutated file; each restore
+  was confirmed by `cmp -s` plus a green re-run. Counts moved +1 in both shapes, measured
+  (1235/127 and 1362/0); the Windows floor derived `1362 - 3 - 20 + 3 - 1 = 1341`.
+
 ---
 
 ## Loop notes for this section
