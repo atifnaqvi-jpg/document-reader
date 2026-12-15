@@ -2325,6 +2325,53 @@ while landing D-3) is the interaction of the two, and is the same class.
   green. vitest 438 → **442**; no Rust test changed, so both cargo pins and the six count carriers
   are unchanged.
 
+- [ ] **D-8 (found 2026-12-15 on the 1.6.2 build, on top of D-7) — the legend spills out of the
+  dialog, and the drag handle can be dragged off-screen with it.**
+
+  Two separate faults, both reported from one screenshot.
+
+  **(a) "The Protect with password title is spilling out of the top border."** The dialog is a
+  `<fieldset>` whose `<legend>` is the handle. A `<legend>` is **not** laid out inside its
+  fieldset's border box the way a normal child is: the UA positions it against the fieldset's
+  top border, and **the fieldset does not clip it** (default `overflow: visible`). The D-7
+  transform (`translate(...)`) moves the fieldset, and the legend moves with it, but the box
+  it is drawn against is the border box — so the caption sits *on* and then *above* the border
+  line rather than inside a header area. Fix by making the header a **real element inside the
+  padding**, not a legend: replace the `<legend>` with a header `<div className="protect-dialog__
+  header">` holding the title text, or give the dialog `padding-top` that accounts for the legend
+  and a `position: relative` header. **Do not** merely add `overflow: hidden` to the fieldset:
+  that would clip the legend's descenders and is the same class of guess that produced this.
+  The acceptance is positional and must be asserted, not eyeballed: the title's `getBoundingClientRect().top`
+  is **inside** the dialog's rect (not above its top edge).
+
+  **(b) "It should also be draggable by everywhere on the dialog except for the text boxes, tick
+  boxes and buttons — once the title is dragged beyond the viewport edge it cannot be dragged back
+  as the title gets hidden."** The handle is the legend, a single ~20 px strip at the top. Once
+  the clamp lets the legend sit at the viewport edge, the only grab point is under the cursor's
+  neighbour and effectively lost; and the user's real point is simpler: **the whole dialog should
+  be a drag target except its controls.**
+
+  Make `onPointerDown` a handler on the **dialog itself**, which ignores a press whose
+  `event.target` is an `input`, `textarea`, `select`, `button`, `label`, `a`, or anything inside
+  them (`closest("input, textarea, select, button, label, a, [role='button']")`). Keep the header
+  as a handle too for the keyboard path (`tabIndex`, `onKeyDown`) — that part is correct and must
+  stay. Keep the viewport clamp, and **keep the reset-on-close**.
+
+  **One thing that must change with (b):** the clamp currently allows the box to reach the
+  viewport edge exactly. With the whole dialog as the handle that is fine (anywhere on it is
+  grabbable), but the *title* is no longer the only affordance, so the clamp's meaning is now
+  "the box is on screen", not "the handle is reachable". State that in the row's note rather than
+  leaving the old assumption in the code.
+
+  **Acceptance (mounted), four cases:**
+  1. pressing on the title and dragging moves the dialog;
+  2. pressing on a text input does **not** move it (the target check is load-bearing — a
+     handler on the dialog without the exclusion makes every field untypeable);
+  3. pressing on a checkbox label does not move it;
+  4. the title's top is inside the dialog's top (the spill assertion).
+  **Mutations:** drop the `closest(...)` exclusion → case 2 dies (a press in the password field
+  starts a drag instead of focusing it); drop the header/legend fix → case 4 dies.
+
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
 **Why this is a phase and not a task:** S5.1 asked for "Recognize text" in the *selection menu*,
