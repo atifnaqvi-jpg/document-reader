@@ -157,7 +157,11 @@ fn read(relative: &str) -> String {
 /// `the_loop_instruction_carriers_quote_the_approved_signature_label`, a cross-platform text read
 /// of `export.rs`, `PROMPT.md`, the P3.6a design doc and the plan, so it is not `#[ignore]`d and
 /// `1357 - 127 = 1230` holds.
-pub const PLAIN_PASSED: usize = 1230;
+///
+/// 2026-12-15 (L-10): 1230 -> **1231**, +1 in both shapes, measured on this host. The one is
+/// `the_gate_reading_instruction_matches_how_the_gate_reports_failure`, a cross-platform text read
+/// of `gate.sh` and `AGENTS.md`, so it is not `#[ignore]`d and `1358 - 127 = 1231` holds.
+pub const PLAIN_PASSED: usize = 1231;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -234,7 +238,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-9): 1356 -> **1357**, +1 in both shapes, measured here. The same label-quotation
 /// guard as [`PLAIN_PASSED`], so `1357 - 127 = 1230`.
-pub const INCLUDED_PASSED: usize = 1357;
+///
+/// 2026-12-15 (L-10): 1357 -> **1358**, +1 in both shapes, measured here. The same red-gate
+/// instruction guard as [`PLAIN_PASSED`], so `1358 - 127 = 1231`.
+pub const INCLUDED_PASSED: usize = 1358;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -261,7 +268,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (P3.7d D-6): 1224 -> **1227**, the measured plain count.
 /// 2026-12-15 (loop-infrastructure): 1227 -> **1229**, the measured plain count.
 /// 2026-12-15 (L-9): 1229 -> **1230**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1230;
+/// 2026-12-15 (L-10): 1230 -> **1231**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1231;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -365,7 +373,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1230;
 ///
 /// 2026-12-15 (L-9): 1335 -> **1336**, +1 for the same reason -- the label-quotation guard is a
 /// cross-platform text read. `1357 - 3 - 20 + 3 - 1 = 1336`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1336;
+///
+/// 2026-12-15 (L-10): 1336 -> **1337**, +1 for the same reason -- the red-gate instruction guard is
+/// a cross-platform text read. `1358 - 3 - 20 + 3 - 1 = 1337`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1337;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

@@ -4448,3 +4448,58 @@ the library or not -- and then both pins consulted.
   - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's eight rows are all `[x]`;
     P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further
     L-row needs another observed defect; none is currently visible after this sweep.
+
+## Iteration 74 — L-10 (AGENTS.md's red-gate instruction describes a gate the tree does not have) — green
+- Task: Correct the `AGENTS.md` paragraph that tells every iteration how to read a red gate. It said
+  every step "exits non-zero on failure" (gate.sh has no `set -e`; it records `|| status=1`) and
+  named "five named steps" (the gate announces six). Both were false when written (`ff6d8cd`). The
+  false reading licenses retrying past a real fmt/clippy/tsc/vitest red as the recorded
+  intermittent — the behaviour the 2026-11-15 ruling forbids.
+- Test: `the_gate_reading_instruction_matches_how_the_gate_reports_failure` (red before: yes — it
+  failed first on "names the wrong number of steps" (`five` vs the parsed `6`), then, after the
+  prose was corrected, on a wording-specific assertion I had over-tightened, which I rewrote to
+  assert the three mechanical facts (`set -e`, `|| status=1`, `assert_shape`) instead of one
+  sentence. Parser self-test `the_parity_check_reports_what_it_is_given` extended with a recording
+  script shape, an exiting (`set -e`) shape, and a paragraph sample that proves the parser stops at
+  the blank line rather than swallowing the table row that also says `no failing step`.)
+- Files: `AGENTS.md`, `src-tauri/tests/gate_parity.rs`, `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `README.md`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `scripts/ralph/LOOP_LOG.md`
+- Gate: cargo test **1231 passed / 127 ignored**, AND --include-ignored **1358 passed / 0 ignored**
+  (measured on this host with `PDFIUM_LIBRARY_PATH` and, for the include-ignored shape only, the OCR
+  engine the gate itself exports — `OCR_EXE=/usr/bin/tesseract
+  OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`), clippy clean (`-D warnings`), tsc clean,
+  vitest **442 passed**. `cargo fmt --check` clean (fmt applied to the new test first). The six
+  steps were run by hand in this exact form because `gate.sh` refuses while its own pins are dirty;
+  see the OCR note under Learned.
+- Commit: this commit.
+- Learned:
+  - **gate.sh refuses to run while gate.sh itself is dirty** (`scripts/ralph/gate.sh has uncommitted
+    changes — the pins would not be the committed ones`). So the order is: measure, edit the pins,
+    commit, *then* `gate.sh` sees a clean pinned script. I measured the six steps directly this run
+    because the pin edits are in the same commit; the next iteration must not read "gate not run"
+    as "gate red".
+  - **The include-ignored shape is not PDFium-only on this host — and `gate.sh` knows it.** The OCR
+    rows (`d21_a_decorated_passport_page_is_searchable` and friends) need `OCR_EXE`/`OCR_TESSDATA`
+    pointing at a native engine; without them one row fails and the shape reads 1005 passed
+    instead of 1358. **The gate sets both itself** (`gate.sh:40-44`: it finds `tesseract` on `PATH`
+    and derives `OCR_TESSDATA` when unset), so a bare `scripts/ralph/gate.sh` does the right thing.
+    I measured the two shapes *by hand* this run — because the pins were dirty and gate.sh refuses
+    to run then — and my bare `cargo test` therefore saw the unconfigured OCR path. The lesson is
+    about my measurement, not about the gate: when running a gate step by hand instead of through
+    `gate.sh`, reproduce its environment or the count is wrong. (I first recorded this as "the gate
+    does not set it", which would have been an L-class false claim in the log itself; checked
+    `gate.sh` and corrected it here.)
+  - **A test that is red for the right reason can still be wrong on a second read.** My first
+    paragraph assertion demanded the literal word `records`; the corrected prose says "is
+    *recorded*", which is the same claim. A guard that fails on morphology rather than on the
+    property is the "shape of its own reading" trap in miniature — assert the mechanism
+    (`set -e` absent, `|| status=1` present, `assert_shape` named), not one verb.
+  - **Two mutations, both in guarded files, both restored green:** restore the defect in
+    `AGENTS.md` (`6`→`five`, "does not by itself mean"→"means") → CAUGHT; strip `|| status=1` from
+    four checks in `gate.sh` (six → two recorded) → CAUGHT. `git diff --stat` named the guarded
+    file both times; `cmp -s` confirmed each restore; `.mutation-log/2026-12-15.log` holds both.
+  - **Next startable: P3.8.1** (a different programme, needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
+    another observed defect against the tree.

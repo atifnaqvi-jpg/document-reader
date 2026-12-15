@@ -267,6 +267,51 @@ fn documented_block(text: &str, heading: &str) -> Vec<String> {
         .collect()
 }
 
+/// How `gate.sh` reports a failure, read from the script itself.
+///
+/// The two shapes are the whole point of the `AGENTS.md` claim guarded below. A check whose
+/// status is *recorded* (`… || status=1`) lets the script continue, and because `fail` is only
+/// called from `assert_shape`, it produces **no** `[ralph] FAILED:` line. An *announcing* site is
+/// a `fail "` call, which is what prints the slot a reader looks for. Comment lines are dropped:
+/// the exemption block and the pin history mention the checks without running them.
+#[derive(Debug)]
+struct GateFailureShape {
+    recorded: usize,
+    announcing: usize,
+}
+
+fn gate_failure_shape(text: &str) -> GateFailureShape {
+    let mut shape = GateFailureShape {
+        recorded: 0,
+        announcing: 0,
+    };
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.ends_with("|| status=1") {
+            shape.recorded += 1;
+        }
+        if line.contains("fail \"") {
+            shape.announcing += 1;
+        }
+    }
+    shape
+}
+
+/// The paragraph of `AGENTS.md` that tells an iteration how to read a red gate, whitespace
+/// collapsed so a re-wrap is not read as a wording change.
+fn gate_reading_paragraph(agents: &str) -> String {
+    let start = agents
+        .find("**Why the \"no failing step\" shape matters")
+        .expect("AGENTS.md must keep the paragraph explaining the recorded gate intermittent");
+    let para = agents[start..]
+        .split("\n\n")
+        .next()
+        .expect("a paragraph split always yields a first piece");
+    normalize(para)
+}
+
 /// Everything wrong with the declared correspondence. Kept separate from the files it reads so
 /// that a crafted sample can show it reporting each defect, rather than a broken parser
 /// returning `[]` and being indistinguishable from a clean tree.
@@ -680,4 +725,184 @@ npx tsc --noEmit   # typecheck only
         .filter(|problem| problem.contains("outlived"))
         .collect();
     assert_eq!(outlived.len(), 1, "{outlived:#?}");
+
+    // The red-gate instruction guard's two parsers. Fed the shape `gate.sh` had when the paragraph
+    // was written -- no `set -e`, every check recorded, `fail` only inside `assert_shape` -- they
+    // must see the recording and the one announcing site. Fed a script that stops at the first
+    // failure (`set -e` and a bare call per check), they must see neither, because that script
+    // *would* make "every step exits non-zero" true and the guard has to be able to tell.
+    let recording = "\
+set -uo pipefail
+assert_shape() {
+  if [ \"$rc\" -ne 0 ]; then
+    fail \"$shape: cargo test exited $rc\"
+  fi
+}
+( cd src-tauri && cargo fmt --check ) || status=1
+npx tsc --noEmit || status=1
+# log \"gate: cargo test\" in a comment is not a step
+";
+    let shape = gate_failure_shape(recording);
+    assert_eq!(
+        shape.recorded, 2,
+        "the parser must count the two recorded checks and not the commented one: {shape:?}"
+    );
+    assert_eq!(
+        shape.announcing, 1,
+        "the parser must find the one `fail \"` call and ignore the commented `log`: {shape:?}"
+    );
+
+    let exiting = "\
+set -euo pipefail
+( cd src-tauri && cargo fmt --check )
+npx tsc --noEmit
+";
+    let shape = gate_failure_shape(exiting);
+    assert_eq!(
+        (shape.recorded, shape.announcing),
+        (0, 0),
+        "a script that stops at the first failure records no status and announces nothing here; \
+         the guard above must see that, not read a clean sample as the defect"
+    );
+
+    // The paragraph parser reads the explanation, not the surrounding section: the table above it
+    // says `no failing step` too, and a whole-file `contains` would pass against a paragraph that
+    // had been replaced by the table's wording.
+    let sample_agents = "\
+| Shape | `gate.sh` printed `gate red` with **no failing step in its log** |
+
+**Why the \"no failing step\" shape matters and is not merely odd.** Every step in `gate.sh`
+exits non-zero on failure, so a red with an empty failure slot means the fail came from something
+outside the five named steps. The `tail -3` trap is a hypothesis about the reading and does
+not explain the red itself.
+
+## Gates
+";
+    let paragraph = gate_reading_paragraph(sample_agents);
+    assert!(
+        paragraph.starts_with("**Why the") && paragraph.contains("the five named steps"),
+        "the paragraph parser must return the explanation paragraph, starting at its heading and \
+         stopping before the next one -- not the table row that quotes `no failing step`: \
+         {paragraph:?}"
+    );
+    assert!(
+        !paragraph.contains("| Shape |"),
+        "the paragraph parser must stop at the blank line; swallowing the table would make the \
+         negative assertions in the guard pass against the table's copy of the phrase"
+    );
+}
+
+/// `AGENTS.md` tells every iteration how to read a red gate, and it was wrong about the artifact
+/// it describes.
+///
+/// The paragraph said *"Every step in `gate.sh` prints its name and exits non-zero on failure, so
+/// a red with an empty failure slot means the fail came from something outside the five named
+/// steps"*. Both halves are false against the tree, and both were false when the paragraph was
+/// written (`ff6d8cd`):
+///
+/// * `gate.sh` has **no `set -e`** (`set -uo pipefail` only). Every one of its six checks is
+///   recorded as `… || status=1`, so a failing check does not stop the script and does not exit;
+///   it is remembered and reported at the end. There are six, not five.
+/// * `fail` — the only thing that prints `[ralph] FAILED:` — is called from **one** place, the
+///   body of `assert_shape`. So a `cargo fmt --check`, `clippy`, `tsc` or `vitest` failure produces
+///   exactly the "red with an empty failure slot" the paragraph declares cannot come from a named
+///   step.
+///
+/// That matters because the paragraph's conclusion is *"It is not a flake to retry past, and it is
+/// not a bug to fix"* for that shape. An iteration that believed it would file a real fmt or
+/// vitest failure as the recorded intermittent and re-run until green — the exact behaviour the
+/// ruling forbids, licensed by a false description of the tool.
+///
+/// The guard reads both files. The **tree is asserted first**, so a change to `gate.sh`'s failure
+/// reporting is reported as a change to the gate rather than as "the prose disagrees with a
+/// grep". The prose is then required to state what the script now does, and the negative half is
+/// paired with a positive one so deleting the paragraph cannot silence it.
+#[test]
+fn the_gate_reading_instruction_matches_how_the_gate_reports_failure() {
+    let gate_text = read("scripts/ralph/gate.sh");
+    let shape = gate_failure_shape(&gate_text);
+
+    // The tree first. Both halves are load-bearing: `recorded == 0` would mean every check exits,
+    // which would make the prose's claim true; `announcing > 0` with recording is the mixed shape
+    // the prose has to distinguish.
+    assert!(
+        shape.recorded >= 4,
+        "gate.sh records only {} check status(es) as `|| status=1`; it did six at `ff6d8cd`. If the \
+         script now stops at the first failure (`set -e`) the instruction that explains a red \
+         gate has to change too -- correct the script's reader, not this assertion",
+        shape.recorded
+    );
+    assert!(
+        shape.announcing >= 1,
+        "gate.sh has no `fail \"` call at all, so nothing prints `[ralph] FAILED:`. The recorded \
+         intermittent's whole shape is a red with no such line; if the script stops announcing \
+         failures, the paragraph that explains the line is describing nothing"
+    );
+
+    let agents = read("AGENTS.md");
+    let paragraph = gate_reading_paragraph(&agents);
+
+    // It counted the named steps. A reader counts the `gate: …` lines in a gate log: the two
+    // `cargo test` shapes, fmt, clippy, tsc and vitest -- six. The `($shape)` log line prints once
+    // per shape, so it is counted twice here rather than once; anything else would count the line
+    // of code and not the step a failing run shows. Counted from the script, not typed, so adding
+    // a check to the gate forces the prose to follow.
+    let named_steps: usize = gate_text
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("log \"gate:") && !line.contains("$shape ok"))
+        .map(|line| usize::from(line.contains("($shape)")) + 1)
+        .sum();
+    assert!(
+        named_steps >= 5,
+        "parsed only {named_steps} named gate step(s) out of gate.sh; the guard would otherwise \
+         be comparing the prose against a count it cannot see"
+    );
+    assert!(
+        paragraph.contains(&format!("the {named_steps} named steps")),
+        "AGENTS.md's red-gate paragraph names the wrong number of steps. gate.sh currently \
+         announces {named_steps} `gate:` steps (the two `cargo test` shapes, fmt, clippy, tsc and \
+         vitest). The paragraph said \"five\" while the script ran six -- it was written before \
+         `144f65c` added `cargo fmt --check` -- so an iteration counting named steps in the log to \
+         decide whether a red was complete would miscount. Paragraph was:\n{paragraph}"
+    );
+
+    // It claimed every step exits non-zero. The script records status instead; that is *why* a
+    // recorded check can leave the failure slot empty, and the paragraph now has to say so. The
+    // three properties are named rather than one sentence, because the wording may be re-cut as
+    // long as the reading it teaches is right: no `set -e`, a `|| status=1` recording, and the
+    // single `assert_shape` call site that does print the slot.
+    for required in ["set -e", "|| status=1", "assert_shape"] {
+        assert!(
+            paragraph.contains(required),
+            "AGENTS.md's red-gate paragraph no longer states `{required}`. It must explain that \
+             gate.sh has no `set -e`, records each check as `|| status=1`, and prints `[ralph] \
+             FAILED:` from `assert_shape` alone -- without all three, \"a red with an empty failure \
+             slot\" reads as \"outside the gate\" when it is the ordinary reading for four of the \
+             six checks. Paragraph was:\n{paragraph}"
+        );
+    }
+
+    // Negative half: the false claims must be gone, not merely accompanied by a correction. This
+    // is the "a value still satisfied by the defect" trap -- a paragraph that keeps the old
+    // sentence beside the new one would satisfy every assertion above while still teaching it.
+    for stale in ["exits non-zero on failure", "the five named steps"] {
+        assert!(
+            !paragraph.contains(stale),
+            "AGENTS.md's red-gate paragraph still carries `{stale}`, which the tree denies: gate.sh \
+             has no `set -e` and six named steps, not five. Correcting the paragraph while leaving \
+             this sentence in it leaves the defect readable. Paragraph was:\n{paragraph}"
+        );
+    }
+
+    // Positive half: the reason the paragraph exists must survive. Deleting it to quiet the guard
+    // would silence it rather than satisfy it, and the recorded intermittent would lose the place
+    // that explains why its shape is not merely odd.
+    assert!(
+        paragraph.contains("no failing step") && paragraph.contains("does not explain the red"),
+        "AGENTS.md's red-gate paragraph has lost the finding it exists to record -- that a red with \
+         no failing step has been observed, and that the `tail -3` reading is a hypothesis about \
+         the reading rather than an explanation of the red. Deleting the paragraph silences this \
+         guard instead of satisfying it. Paragraph was:\n{paragraph}"
+    );
 }

@@ -339,13 +339,18 @@ carries the same terms:
 * a re-run that goes green is **not** a diagnosis and does not close this row;
 * it becomes a unit only if a reproduction recipe appears. Until then, no time is spent on it.
 
-**Why the "no failing step" shape matters and is not merely odd.** Every step in `gate.sh`
-prints its name and exits non-zero on failure, so a red with an empty failure slot means the
-fail came from something outside the five named steps -- an unset variable, a pipeline status,
-or the script's own bookkeeping. The one recorded way to produce that reading *without* a real
-red is `gate.sh | tail -3; echo $?`, which reports `tail`'s status, not the gate's; that trap is
-documented in `scripts/ralph/` notes and was already blamed once. That is a hypothesis about the
-*reading*, not about the run, and it does not explain the red itself.
+**Why the "no failing step" shape matters and is not merely odd.** The gate has no `set -e`: each
+of its six checks is *recorded* as `… || status=1`, the script runs to the end, and `status` is
+returned. So the failure line a reader greps for — `[ralph] FAILED:` — is printed by **one**
+place only, `assert_shape`, which covers the two `cargo test` shapes. A `cargo fmt --check`,
+`clippy`, `tsc` or `vitest` failure therefore leaves the failure slot **empty** and still returns
+red: an empty slot does not by itself mean the fail came from outside the 6 named steps. When the
+slot *is* empty, read the step's own output above it — the `gate:` line names it — before deciding
+it came from an unset variable, a pipeline status or the script's own bookkeeping. The one
+recorded way to produce a red-looking reading *without* a real red is `gate.sh | tail -3; echo $?`,
+which reports `tail`'s status, not the gate's; that trap is documented in `scripts/ralph/` notes
+and was already blamed once. That is a hypothesis about the *reading*, not about the run, and it
+does not explain the red itself.
 
 ## Gates
 

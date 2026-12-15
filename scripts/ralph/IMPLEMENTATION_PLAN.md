@@ -2597,6 +2597,52 @@ programme with its own design gate.
   proves, and measures, nothing. Counts moved +1 in both shapes, measured (1230/127 and 1357/0), and
   the Windows floor derived `1357 - 3 - 20 + 3 - 1 = 1336`; all six carriers updated in this commit.
 
+- **[x] L-10 (loop infrastructure)** **`AGENTS.md`'s instruction for reading a red gate was wrong
+  about the gate.** The paragraph under "Recorded intermittent: the local gate goes red with no
+  failing step" told every iteration *"Every step in `gate.sh` prints its name and exits non-zero
+  on failure, so a red with an empty failure slot means the fail came from something outside the
+  five named steps"*. Both halves are false, and both were false when the paragraph was written
+  (`ff6d8cd`, 2026-11-22):
+  * `gate.sh` sets `set -uo pipefail` — **no `set -e`**. Every check is *recorded* as `… ||
+    status=1`, the script runs to the end, and returns the accumulated `status`. A failing check
+    does not exit; it is remembered.
+  * `fail` — which prints the `[ralph] FAILED:` slot a reader greps for — is called from **one**
+    place, inside `assert_shape`, covering only the two `cargo test` shapes. So a `cargo fmt
+    --check`, `clippy`, `tsc` or `vitest` failure produces exactly the "red with an empty failure
+    slot" the paragraph declared could only come from *outside* the named steps.
+  * It also said "five named steps"; the gate announces **six** (`144f65c`, 2026-11-01, added
+    `cargo fmt --check`, and the paragraph was written afterwards without being re-counted).
+
+  The consequence is not editorial: the same paragraph concludes *"It is not a flake to retry
+  past, and it is not a bug to fix"* for that shape. An iteration that believed it would file a
+  real fmt/clippy/tsc/vitest failure as the recorded intermittent and re-run until green — the
+  behaviour the 2026-11-15 ruling forbids, licensed by a false description of the tool it was
+  reading. Same L-1…L-9 class: a committed claim the loop acts on, false against the tree.
+  **Fixed 2026-12-15 (iteration 74).** The paragraph now states the recording (`|| status=1`, no
+  `set -e`), names `assert_shape` as the sole `[ralph] FAILED:` site, and says an empty slot does
+  **not** by itself mean the fail came from outside the six named steps — read the `gate:` line
+  above it first. The recorded intermittent itself is untouched (ruling 2026-11-15: recorded, not
+  chased); only its explanation is corrected.
+  Guarded by a new `the_gate_reading_instruction_matches_how_the_gate_reports_failure` in
+  `tests/gate_parity.rs`. It asserts the **tree first** (`recorded >= 4`, `announcing >= 1`, both
+  parsed from `gate.sh`), then that the prose names the step count counted from the script (the
+  two `cargo test` shapes, fmt, clippy, tsc, vitest = six), then the three mechanical facts
+  (`set -e`, `|| status=1`, `assert_shape`), then a **negative** half (the strings `exits non-zero
+  on failure` and `the five named steps` must be gone — a correction left beside the defect would
+  otherwise satisfy every positive assertion) and a **positive** half (the "no failing step" /
+  "does not explain the red" finding must survive, so deleting the paragraph cannot silence it).
+  Parsers `gate_failure_shape` and `gate_reading_paragraph` carry a defect-shaped self-test in
+  `the_parity_check_reports_what_it_is_given`: a recording script (2 recorded, 1 announcing, a
+  commented `log` ignored) and an exiting script (`set -e`, 0 and 0), plus a paragraph sample that
+  proves the parser stops at the blank line rather than swallowing the table row that also says
+  `no failing step`.
+  **Two mutations, each in a guarded file, each restored green after** (runtime-read harness):
+  the defect restored in `AGENTS.md` (`6`→`five`, "does not by itself mean"→"means") → CAUGHT; the
+  recording removed from four checks in `gate.sh` (six `|| status=1` → two) → CAUGHT. `git diff
+  --stat` named the guarded file in both, and `cmp -s` confirmed each restore. Counts moved +1 in
+  both shapes, measured (1231/127 and 1358/0); the Windows floor derived `1358 - 3 - 20 + 3 - 1 =
+  1337`; all six carriers updated in this commit.
+
 ---
 
 ## Loop notes for this section
