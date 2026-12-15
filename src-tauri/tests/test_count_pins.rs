@@ -993,8 +993,18 @@ fn english_count(word: &str) -> Option<usize> {
 ///    sentence is only honest once the work is done.
 /// 3. The `S`-task completion count it states must equal the plan's count.
 ///
+/// A fourth property was added in iteration 71, for a claim of a different kind: the prompt and
+/// the P3.6a design doc both said, in the present tense, that `EditorPane` "still renders eight
+/// always-mounted fieldsets" and that the page "begins ~470 px down at 200% zoom". P3.7 moved all
+/// eight surfaces into the panel host; the component renders no `<fieldset>`, and
+/// `src/App.page-displacement.test.tsx` pins the page to two chrome bands. A stale count tells a
+/// correct run it is a count change; a stale *defect* tells an iteration that closed work is
+/// outstanding and names the wrong pane to protect. The fourth property asserts the tree first
+/// (so a real reappearance is reported as a defect, not as a grep mismatch), then the two files'
+/// absence of the claim, then that the finding it explains still survives.
+///
 /// Mutation (in `PROMPT.md`, the file this reads): restoring *"D-6 is the row you work now"* must
-/// fail property 1, because `D-6` is `[x]`.
+/// fail property 1, because `D-6` is `[x]`; restoring the fieldset claim must fail property 4.
 #[test]
 fn the_prompt_does_not_order_work_the_plan_has_closed() {
     let plan = read("scripts/ralph/IMPLEMENTATION_PLAN.md");
@@ -1081,6 +1091,65 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
         "`scripts/ralph/PROMPT.md` states {stated} completed `S`-rows; the plan holds \
          {plan_s_complete}. The prompt is every iteration's instruction, so a count it cannot \
          check is a fact an iteration will believe."
+    );
+
+    // The prompt also states a fact about the **tree**, in the present tense, and that fact is
+    // false: that `EditorPane` "still renders eight always-mounted fieldsets — 1,342 lines across
+    // four components — above the viewer", so the page "begins ~470 px down at 200% zoom".
+    // P3.7 moved all eight settings surfaces into the panel host. `EditorPane.tsx` renders no
+    // `<fieldset>` at all, and `src/App.page-displacement.test.tsx` pins the page to two chrome
+    // bands. This is not a stale count, which tells a correct run it is a count change; it is a
+    // stale *defect*, which tells an iteration that closed work is outstanding and names the
+    // wrong pane to protect. Same class as L-1…L-6, one claim further.
+    //
+    // The tree is asserted first so the guard reports a real reappearance of the defect as a
+    // defect, not as "the prompt disagrees with a grep". The negative assertions are paired with
+    // a positive one, because deleting the paragraph would otherwise satisfy them while removing
+    // the reason P3.7 existed — the deletion-silencing vacuity L-6 had to close.
+    let editor_pane = read("src/components/EditorPane.tsx");
+    assert!(
+        !editor_pane.contains("<fieldset"),
+        "`src/components/EditorPane.tsx` renders a `<fieldset>` again. P3.7 moved every settings \
+         surface into the panel host and `src/App.page-displacement.test.tsx` pins the page to two \
+         chrome bands; a fieldset back in the pane is that row's defect returning. Fix the pane \
+         first, then correct the prompt to match -- never correct the prompt to match the pane."
+    );
+    let design = read("docs/P3.6a-UX-ARCHITECTURE-DESIGN.md");
+    for (file, text, stale) in [
+        (
+            "scripts/ralph/PROMPT.md",
+            prompt.as_str(),
+            "still renders eight always-mounted fieldsets",
+        ),
+        (
+            "docs/P3.6a-UX-ARCHITECTURE-DESIGN.md",
+            design.as_str(),
+            "still renders eight fieldsets",
+        ),
+    ] {
+        assert!(
+            !text.contains(stale),
+            "{file} says `EditorPane` `{stale}`, but the component holds none: P3.7 moved the \
+             eight settings surfaces into the panel host. A present-tense claim that the stack \
+             still stands tells an iteration its work is unfinished and the pane is un-converted."
+        );
+        // The reason must survive the correction: removing the claim by removing the paragraph
+        // would leave a later iteration without the finding that made P3.7 a phase.
+        assert!(
+            text.contains("A card that scrolls is not a launcher"),
+            "{file} no longer carries the finding `A card that scrolls is not a launcher`. \
+             Correcting the outdated defect must not delete the reason P3.7 exists; a guard \
+             silenced by deletion checks nothing."
+        );
+    }
+    // The prompt is the injected instruction, so its replacement must be *specific*: it names the
+    // mounted test that now pins the absence, rather than merely dropping the false sentence.
+    assert!(
+        prompt.contains("App.page-displacement.test.tsx"),
+        "`scripts/ralph/PROMPT.md` drops the claim that the eight fieldsets still stand but does \
+         not say what replaced it. Name `src/App.page-displacement.test.tsx`, the mounted guard \
+         that pins the page to two chrome bands, so the correction points at the measurement \
+         rather than leaving a silence."
     );
 }
 

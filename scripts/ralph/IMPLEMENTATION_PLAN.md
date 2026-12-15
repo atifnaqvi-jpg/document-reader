@@ -2511,6 +2511,38 @@ programme with its own design gate.
 
 ---
 
+- **[x] L-7 (loop infrastructure)** **`PROMPT.md` and the P3.6a design doc both stated, in the
+  present tense, a defect P3.7 had already removed.** The prompt — injected verbatim as every
+  iteration's instruction — said *"`EditorPane` still renders eight always-mounted fieldsets —
+  1,342 lines across four components — above the viewer, so the page begins ~470 px down at 200%
+  zoom"*, and `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md:45` said the same (*"It did **not** convert
+  `EditorPane`, which still renders eight fieldsets…"*). The tree denies both: `EditorPane.tsx` is
+  503 lines and renders **zero** `<fieldset>`; P3.7.1–P3.7.7 moved all eight settings surfaces into
+  the panel host, and `src/App.page-displacement.test.tsx` pins the page to two chrome bands.
+  This is the L-1…L-6 class carried further and sharper than a stale count: a stale *count* tells a
+  correct run it is a count change; a stale *defect*, in the instruction file, tells an iteration
+  that closed work is outstanding and names the wrong pane to protect. L-6 guarded the prompt's
+  task *pointer* and its `S`-count; nothing read its description of the tree, so the paragraph that
+  explains why P3.7 exists sat three commits past the work that made it false.
+  **Fixed 2026-12-15 (iteration 71).** Both files now describe the stack in the past tense and name
+  the mounted guard that replaced it (`src/App.page-displacement.test.tsx`); the finding *"A card
+  that scrolls is not a launcher"* is kept, because it is the reason the phase existed and not a
+  claim about the current tree. Guarded by extending the **existing**
+  `the_prompt_does_not_order_work_the_plan_has_closed` body — body-only, so no count moved — with a
+  **fourth property**: the tree is asserted first (`EditorPane.tsx` holds no `<fieldset>`, so a real
+  reappearance is reported as a defect and not as a grep mismatch), then neither file carries the
+  present-tense claim, then both still carry the finding, so the paragraph cannot be removed to
+  quiet the guard.
+  Three mutations, each in the file the guard reads, each restored green after (runtime-read
+  harness, exit 0 **CAUGHT** each; `cmp -l` and `git diff --stat` confirmed each landed in the
+  guarded file): (1) `PROMPT.md` `used to render` → `still renders`; (2) the design doc
+  `then rendered` → `still renders`; (3) deleting the finding from the design doc (the
+  deletion-silencing direction). A fourth, a `<fieldset>` re-added to `EditorPane.tsx`, also
+  CAUGHT — the tree-first direction. Both cargo pins (1229/127, 1356/0) and the six count carriers
+  unchanged; vitest 442 unchanged.
+
+---
+
 ## Loop notes for this section
 
 - **The design is the contract.** `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` records each decision

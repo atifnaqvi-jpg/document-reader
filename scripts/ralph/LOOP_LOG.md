@@ -4314,3 +4314,47 @@ the library or not -- and then both pins consulted.
     P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The L-row
     guards (L-1…L-6) are the only work this loop can pick up unaided, and L-6 was the last stale
     instruction carrier found by reading; a new one needs a new defect to be observed.
+
+## Iteration 71 — L-7 (the prompt and design doc state a defect P3.7 removed) — green
+- Task: `PROMPT.md` and `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` both said, in the present tense, that
+  `EditorPane` "still renders eight always-mounted fieldsets", so the page "begins ~470 px down at
+  200% zoom". P3.7 moved all eight surfaces into the panel host; `EditorPane.tsx` (503 lines) holds
+  **zero** `<fieldset>`, and `src/App.page-displacement.test.tsx` pins the page to two chrome bands.
+  Rewrote both to the past tense and named the mounted guard that replaced the stack.
+- Test: `the_prompt_does_not_order_work_the_plan_has_closed`, extended **body-only** (no new test,
+  so no count moved) with a fourth property — red before: **yes**, failing at
+  `scripts/ralph/PROMPT.md says `EditorPane` `still renders eight always-mounted fieldsets`, but the
+  component holds none`. The tree-first assertion (`EditorPane.tsx` has no `<fieldset>`) passed, so
+  the red named the stale claim rather than a grep mismatch.
+- Files: `scripts/ralph/PROMPT.md`, `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`,
+  `src-tauri/tests/test_count_pins.rs`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, this log.
+- Gate: cargo test **1229 passed / 127 ignored**, AND `--include-ignored` **1356 passed / 0
+  ignored** (both exact pins, unchanged), fmt clean, clippy clean (`-D warnings`), tsc clean,
+  vitest **442 passed** (48 files).
+- Commit: this commit.
+- Learned:
+  - **A stale *defect* is worse than a stale count, and L-6 only guarded counts and pointers.** The
+    prompt is the one file an iteration cannot choose to distrust. L-1…L-6 fixed its gate numbers,
+    its task pointer and its `S`-count; nothing read its *description of the tree*, so the paragraph
+    explaining why P3.7 exists stayed in the present tense three commits after P3.7 made it false.
+    An iteration obeying it would believe the pane is un-converted and go looking for a fieldset
+    stack that no longer exists.
+  - **The fourth property asserts the tree before the prose, deliberately.** If `EditorPane` gains a
+    fieldset again, the guard must say "the defect returned", not "the doc disagrees with a grep".
+    That ordering is what makes a failure actionable; it was mutation-verified from that side (a
+    `<fieldset>` re-added to `EditorPane.tsx` → CAUGHT).
+  - **Deletion has to fail too, or the guard is silenced, not satisfied.** The negative assertions
+    ("no present-tense claim") are paired with a positive one ("A card that scrolls is not a
+    launcher" must survive) in *both* files. Removing the whole paragraph to quiet the guard dies
+    on the positive assertion — the L-6 lesson, applied to a claim rather than a sentence.
+  - **Correcting the doc, not just the prompt.** The false sentence existed in two places; the
+    prompt's copy and the design doc's. The design doc is the contract later phases read, so
+    correcting only the injected file would leave the same lie in the document the prompt cites.
+  - **Four mutations, all in the guarded files, all CAUGHT and restored green:**
+    `PROMPT.md` `used to render`→`still renders`; design doc `then rendered`→`still renders`;
+    deletion of the finding from the design doc; and a `<fieldset>` re-added to `EditorPane.tsx`.
+    `cmp -l` and `git diff --stat` named the guarded file each time.
+  - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's eight rows are all `[x]`;
+    P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The L-row
+    guards were the only work this loop could pick up unaided, and L-7 was the last stale
+    instruction claim found by reading; another needs another observed defect.

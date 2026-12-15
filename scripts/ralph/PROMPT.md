@@ -45,12 +45,13 @@ Three kinds of work remain, and **none is a P3.7d row**:
 If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
 
 **P3.7 exists because P3.6 was declared complete while its last structural defect stood.**
-`EditorPane` still renders eight always-mounted fieldsets — 1,342 lines across four components —
-above the viewer, so the page begins ~470 px down at 200% zoom. Those eight sections are *already*
-catalogue cards, and S4.2's guard passes because clicking a card produces a surface — the same
-surface, scrolled. **A card that scrolls is not a launcher.** Every P3.7 row is about making a tool
-own its panel, so read the row's acceptance as a statement about *what is mounted when a tool is
-not chosen*, not only about what appears when it is.
+`EditorPane` used to render eight always-mounted fieldsets — 1,342 lines across four components —
+above the viewer, so the page began ~470 px down at 200% zoom. Those eight sections were *already*
+catalogue cards, and S4.2's guard passed because clicking a card produced a surface — the same
+surface, scrolled. **A card that scrolls is not a launcher.** Every P3.7 row moved a tool's settings
+into the panel host, and `src/App.page-displacement.test.tsx` now pins the page to two chrome bands;
+read a new row's acceptance as a statement about *what is mounted when a tool is not chosen*, not
+only about what appears when it is.
 
 **For P3.6 the design doc is `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`** and its §6 rulings were
 accepted by the operator on 2026-12-13. Those answers are binding, not advisory. Two of them are
