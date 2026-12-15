@@ -2236,7 +2236,7 @@ while landing D-3) is the interaction of the two, and is the same class.
   from the persistent row → case 3 dies. Both directions, because this row can be "fixed" by
   deleting too much.
 
-- [ ] **D-6 (found 2026-12-15 on the 1.6.2 build, blocking) — the Protect dialog has no background.**
+- [x] **D-6 (found 2026-12-15 on the 1.6.2 build, blocking) — the Protect dialog has no background.**
   `src/App.css:1372` sets `background: var(--surface)` on `.protect-dialog`, and **`--surface` is
   defined nowhere** in the app: `src/theme/tokens.css` defines `--bg`, `--bg-panel`, `--bg-hover`,
   `--text`, `--text-muted`, `--border`, `--accent`, `--danger` — and no others. Every other token
@@ -2265,6 +2265,20 @@ while landing D-3) is the interaction of the two, and is the same class.
   exists only in the stylesheet passes every mounted assertion.** Two of the three D-2 guards read
   CSS for exactly this reason. **Search the rest of `App.css` for other unresolved `var()` while
   there** — a second one is one grep away and the guard will find it.
+
+  **Done (iteration 68).** Fixed with `background: var(--bg-panel)` in `App.css` (reused, not a new
+  token; defined in both themes). The grep the row asked for found **the second unresolved token**:
+  `.comment-notice { color: var(--muted); }` at `App.css:1122`, no fallback — changed to
+  `--text-muted`. Three guards in `tests/app_css_chrome.rs`:
+  `every_variable_app_css_uses_resolves_in_tokens_css` (reads every `var(--name)` in `App.css`,
+  requires each to be defined in **every** `:root` theme block of `tokens.css`, or carry a
+  fallback), its parser self-test `the_var_parser_reports_a_missing_token_and_accepts_a_fallback`
+  (fed the defect shape), and `the_protect_dialog_paints_an_opaque_background` (the dialog must
+  not resolve to `transparent`, which the general guard would accept).
+  **Mutations (both in `App.css`, runtime-read harness, CAUGHT):** `color: var(--ghost)` in
+  `.comment-notice` → the resolution guard fails naming `--ghost`; deleting `background` from
+  `.protect-dialog` → the opaque-background guard fails. Count pins moved +3 in both shapes:
+  1227/127 and 1354/0; Windows floor 1333.
 
 - [ ] **D-7 (found 2026-12-15, same report) — the Protect dialog cannot be moved.**
   *"Also there should be a possibility to move it around to position it conveniently."* Today it is

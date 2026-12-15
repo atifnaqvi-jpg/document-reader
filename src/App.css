@@ -1119,7 +1119,9 @@ button:disabled {
 .comment-notice {
   margin: 0 0 8px;
   font-size: 12px;
-  color: var(--muted);
+  /* D-6: this said `var(--muted)` with no fallback; `--muted` is undefined, so the notice
+     inherited its colour. `--text-muted` is the token that means this. */
+  color: var(--text-muted);
 }
 
 /* S6.1: the pane's own compose box. It sits above the sort/filter controls so the thing a
@@ -1369,7 +1371,10 @@ button:disabled {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  /* D-6: `--surface` was defined nowhere, so this declaration was invalid at computed-value
+     time and the dialog painted transparent -- the page text showed through it. `--bg-panel` is
+     the surface token tokens.css defines in both themes. */
+  background: var(--bg-panel);
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   text-align: left;
 }

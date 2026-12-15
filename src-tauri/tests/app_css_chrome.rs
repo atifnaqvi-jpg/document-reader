@@ -18,6 +18,7 @@
 //! the measurement that matters is a browser's and the gate does not run one. They are the
 //! declarations that regressed, which is the part a future edit would take away.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 fn app_css() -> String {
@@ -992,4 +993,214 @@ fn the_focus_mode_still_hides_the_panes_but_not_the_tool_panel() {
          `.tools-panel`, so `display: none` here makes the control succeed and the panel invisible \
          (P3.4 class). Keep the rule on `.sidebar`, `.search-sidebar` and `.metadata` only."
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Every `var(--name)` in `App.css` must resolve (P3.7d D-6)
+// ---------------------------------------------------------------------------------------------
+
+/// The two theme blocks of `tokens.css`, one set of custom-property names each.
+///
+/// A token defined in only one block is the same defect one theme over: the declaration is valid
+/// in that theme and falls back to `initial` in the other. So the sets are kept apart rather than
+/// unioned -- the guard below asks every used name of *every* block.
+fn theme_token_sets(css: &str) -> Vec<BTreeSet<String>> {
+    let css = strip_comments(css);
+    let mut sets = Vec::new();
+    for block in css.split('}') {
+        let Some((selectors, body)) = block.split_once('{') else {
+            continue;
+        };
+        if !selectors.contains(":root") {
+            continue;
+        }
+        sets.push(
+            body.split(';')
+                .filter_map(|decl| {
+                    let (prop, _) = decl.split_once(':')?;
+                    let prop = prop.trim();
+                    prop.starts_with("--").then(|| prop.to_string())
+                })
+                .collect(),
+        );
+    }
+    sets
+}
+
+/// Every `var(--name)` in `css`, each paired with whether that call supplies a fallback.
+///
+/// The matching close paren is found by depth so a fallback containing a function
+/// (`var(--x, rgba(0, 0, 0, .5))`) is not cut at its first comma. A fallback is resolution: the
+/// declaration stays valid when the token is absent, so the caller does not need the name
+/// defined. Comments are stripped, because this stylesheet names removed tokens in prose.
+fn var_references(css: &str) -> Vec<(String, bool)> {
+    let css = strip_comments(css);
+    let mut out = Vec::new();
+    let mut rest = css.as_str();
+    while let Some(at) = rest.find("var(") {
+        let open = at + "var(".len();
+        let mut depth = 0usize;
+        let mut close = None;
+        for (offset, ch) in rest[open..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    if depth == 0 {
+                        close = Some(open + offset);
+                        break;
+                    }
+                    depth -= 1;
+                }
+                _ => {}
+            }
+        }
+        let Some(close) = close else {
+            break;
+        };
+        let inner = &rest[open..close];
+        let mut depth = 0usize;
+        let mut comma = None;
+        for (offset, ch) in inner.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                ',' if depth == 0 => {
+                    comma = Some(offset);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let (name, has_fallback) = match comma {
+            Some(offset) => (&inner[..offset], true),
+            None => (inner, false),
+        };
+        let name = name.trim();
+        if name.starts_with("--") {
+            out.push((name.to_string(), has_fallback));
+        }
+        rest = &rest[close + 1..];
+    }
+    out
+}
+
+/// The defect this closes: `.protect-dialog` set `background: var(--surface)`, and no file
+/// defined `--surface`. A `var()` whose name is undefined makes the declaration **invalid at
+/// computed-value time**, so the dialog fell back to `background: initial` and was transparent --
+/// the page text painted through it. Reported on the 1.6.2 build as "completely translucent and
+/// unworkable".
+///
+/// No mounted test can see this: the element exists, has its class, and is in the document. The
+/// missing property only exists in the cascade. So the check reads both stylesheets.
+///
+/// Mutation (in `App.css`, the file this reads): add `color: var(--ghost)` to any rule -> fails
+/// naming `--ghost`. Also caught: defining a used token in only one theme block.
+#[test]
+fn every_variable_app_css_uses_resolves_in_tokens_css() {
+    let themes = theme_token_sets(&frontend_file("src/theme/tokens.css"));
+    assert!(
+        themes.len() >= 2,
+        "tokens.css must define a light and a dark theme block; found {themes:?}. A guard that \
+         compares against one empty set would fail for the wrong reason."
+    );
+
+    let references = var_references(&app_css());
+    assert!(
+        references.len() > 100,
+        "the var() parser found only {} references in App.css; a parser that finds nothing \
+         cannot fail, so it is asserted rather than assumed",
+        references.len()
+    );
+
+    let mut offenders: BTreeSet<String> = BTreeSet::new();
+    for (name, has_fallback) in &references {
+        if *has_fallback {
+            continue;
+        }
+        for (theme, tokens) in themes.iter().enumerate() {
+            if !tokens.contains(name) {
+                offenders.insert(format!("{name} (undefined in theme block {theme})"));
+            }
+        }
+    }
+
+    assert!(
+        offenders.is_empty(),
+        "App.css uses custom properties that nothing defines: {offenders:?}. A declaration whose \
+         var() does not resolve is invalid at computed-value time and falls back to `initial` -- \
+         a transparent background for `.protect-dialog` was D-6, and it is invisible to every \
+         mounted test because the element still exists. Use a token `tokens.css` defines in both \
+         themes or give the var() a fallback."
+    );
+}
+
+/// The parser half, fed the defect shape deliberately: a broken parser must fail here rather than
+/// silently returning "nothing found" and reporting the stylesheet clean.
+#[test]
+fn the_var_parser_reports_a_missing_token_and_accepts_a_fallback() {
+    let themes = theme_token_sets(
+        ":root {\n  --bg: #fff;\n}\n:root[data-theme=\"dark\"] {\n  --bg: #000;\n}\n",
+    );
+    assert_eq!(themes.len(), 2, "two theme blocks must parse as two sets");
+    assert!(themes[0].contains("--bg") && themes[1].contains("--bg"));
+
+    assert_eq!(
+        var_references(".a { background: var(--ghost); }"),
+        vec![("--ghost".to_string(), false)],
+        "the D-6 shape is a var() with no fallback and no definition"
+    );
+    assert_eq!(
+        var_references(".b { color: var(--missing, #123456); } .c { color: var(--bg); }"),
+        vec![("--missing".to_string(), true), ("--bg".to_string(), false)],
+        "a fallback resolves the call, so it is not reported"
+    );
+    assert_eq!(
+        var_references(".d { color: var(--ghost, rgba(0, 0, 0, 0.5)); }"),
+        vec![("--ghost".to_string(), true)],
+        "commas inside the fallback function must not be read as the name/fallback separator"
+    );
+    assert_eq!(
+        var_references("/* var(--ghost) in a note is not a declaration */ .e { color: red; }"),
+        Vec::new(),
+        "comments are stripped first, so a removed token named in prose cannot report a defect"
+    );
+}
+
+/// The user-visible property itself, not only the general rule: the Protect dialog must paint an
+/// opaque surface. `background: transparent` would satisfy the resolution guard and still leave
+/// the page text showing through the dialog, which is the reported defect.
+#[test]
+fn the_protect_dialog_paints_an_opaque_background() {
+    let dialog = declarations_of_rule(&strip_comments(&app_css()), ".protect-dialog");
+    let background = declaration(&dialog, "background");
+    let background = background.unwrap_or_else(|| {
+        panic!(
+            "`.protect-dialog` sets no background at all; without one it is transparent and the \
+             page text paints through it (D-6)"
+        )
+    });
+    assert!(
+        !matches!(background, "transparent" | "none" | "initial" | "inherit"),
+        "`.protect-dialog` background is `{background}`, which is see-through; the dialog must \
+         paint a surface so it can be read and used"
+    );
+    let themes = theme_token_sets(&frontend_file("src/theme/tokens.css"));
+    let Some(name) = background
+        .strip_prefix("var(")
+        .and_then(|rest| rest.split([')', ',']).next())
+        .map(str::trim)
+    else {
+        return; // A literal colour or gradient is opaque by construction.
+    };
+    assert!(
+        name.starts_with("--"),
+        "unexpected background value `{background}`"
+    );
+    for (theme, tokens) in themes.iter().enumerate() {
+        assert!(
+            tokens.contains(name),
+            "`.protect-dialog` backgrounds with `{name}`, which theme block {theme} does not \
+             define; in that theme the declaration is invalid and the dialog is transparent"
+        );
+    }
 }

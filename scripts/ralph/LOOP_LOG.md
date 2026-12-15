@@ -4189,3 +4189,51 @@ the library or not -- and then both pins consulted.
     → `False`) before trusting a surviving mutant.
   - **Next startable: P3.8.1** (the C-… ruling) — P3.7d's rows are now all `[x]`; P3.7.1–P3.7.7 stay
     `[~]` awaiting the installer hand-test (Q9, human); P2.7.6 stays `[~]` for the same reason.
+
+## Iteration 68 — P3.7d D-6 (Protect dialog had no background) — green
+- Task: `.protect-dialog` set `background: var(--surface)` and `--surface` is defined nowhere, so
+  the declaration was invalid at computed-value time and the dialog painted transparent. Fix with
+  a defined token; add the guard that every `var(--name)` in `App.css` resolves.
+- Test: `src-tauri/tests/app_css_chrome.rs`, three new cases — **red before: yes**.
+  `every_variable_app_css_uses_resolves_in_tokens_css` failed naming `--surface` **and** the
+  second unresolved token the row predicted, `--muted` (`App.css:1122`, `.comment-notice`, no
+  fallback); `the_protect_dialog_paints_an_opaque_background` failed naming `--surface`;
+  `the_var_parser_reports_a_missing_token_and_accepts_a_fallback` is the parser self-test (green
+  before, by design — it is the "broken parser must fail here" half). The first compile attempt
+  failed on a temporary-lifetime error (`E0716`), which was fixed before reading any red.
+- Files: `src/App.css` (`.protect-dialog` → `var(--bg-panel)`; `.comment-notice` →
+  `var(--text-muted)`), `src-tauri/tests/app_css_chrome.rs` (3 tests + `theme_token_sets` /
+  `var_references` helpers), the count carriers: `src-tauri/tests/test_count_pins.rs` (1224→1227,
+  1351→1354, Linux floor 1227, Windows floor 1333), `scripts/ralph/gate.sh` (2 pins),
+  `.github/workflows/ci.yml` (Linux floor 1227, Windows floor 1333 + comments),
+  `.github/workflows/release-windows.yml` (floor 1333 + comment), `src-tauri/tests/ci_workflow.rs`
+  (two literal needles), `scripts/ralph/PROMPT.md`, `README.md`, `IMPLEMENTATION_PLAN.md`, this log.
+- Gate: cargo test **1227 passed / 127 ignored**, AND `--include-ignored` **1354 passed /
+  0 ignored** (both exact pins, measured; note the `--include-ignored` run needs `OCR_EXE` and
+  `OCR_TESSDATA` as `gate.sh` sets them — without them `d21_a_decorated_passport_page_is_searchable`
+  fails with `OCR_UNAVAILABLE`), fmt clean, clippy clean (`-D warnings`), tsc clean, vitest
+  **438 passed** (48 files, unchanged — no frontend test changed).
+- Commit: this commit.
+- Learned:
+  - **D-6's row was right about the class and the grep found the predicted second defect.**
+    `--muted` was used once without a fallback at `App.css:1122` (`.comment-notice`). The other
+    `--muted` uses all carry a `#57606a` fallback and were left alone. So the guard's first run
+    was not only `--surface`.
+  - **The resolution guard asserts each token is defined in EVERY `:root` theme block separately**
+    (light + dark), not a union: a token defined in one theme only is the same transparent-dialog
+    defect in the other theme, which the row explicitly warned about. `theme_token_sets` returns
+    one set per `:root` block and the guard requires the name in each.
+  - **A var() with a fallback is resolution** and is skipped by the guard; `var_references` tracks
+    paren depth so `var(--x, rgba(0, 0, 0, .5))` is not split at the function's comma (covered by
+    the parser self-test). Comments are stripped first — this stylesheet names removed tokens in
+    prose.
+  - **Two mutations, both in `App.css` (the file the guard reads), both CAUGHT via the runtime-read
+    harness (`MUTATE_RUNTIME_READ=src/App.css`):** (1) `color: var(--ghost)` in `.comment-notice`
+    → the resolution guard fails naming `--ghost`; (2) deleting the `background` declaration from
+    `.protect-dialog` → the opaque-background guard fails. Both restored and re-confirmed green.
+  - **Seven count carriers, not six.** The pin guard `the_gate_and_the_loop_instructions_carry_the
+    _same_pins_as_this_file` also holds `scripts/ralph/PROMPT.md`, `AGENTS.md` and `README.md`;
+    `PROMPT.md` and `README.md` carried the included/plain literals and moved too. The ignored pin
+    (127) and `AGENTS.md`'s ignored prose were unchanged.
+  - **Next startable: P3.7d D-7** (the Protect dialog cannot be moved) — still `[ ]`, no ruling
+    needed. D-6 is `[x]`.

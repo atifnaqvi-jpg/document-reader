@@ -141,7 +141,13 @@ fn read(relative: &str) -> String {
 /// `tests/app_css_chrome.rs`'s `the_focus_mode_still_hides_the_panes_but_not_the_tool_panel`. A
 /// cross-platform text read of `App.css`, so it is not `#[ignore]`d: [`PLAIN_IGNORED`] stays 127 and
 /// `1351 - 127 = 1224` holds.
-pub const PLAIN_PASSED: usize = 1224;
+///
+/// 2026-12-15 (P3.7d D-6): 1224 -> **1227**, +3 in both shapes, measured on this host. The three
+/// are `tests/app_css_chrome.rs`'s `every_variable_app_css_uses_resolves_in_tokens_css`,
+/// `the_var_parser_reports_a_missing_token_and_accepts_a_fallback` and
+/// `the_protect_dialog_paints_an_opaque_background`. All read `App.css` and `tokens.css` as text,
+/// so none is `#[ignore]`d and `1354 - 127 = 1227` holds.
+pub const PLAIN_PASSED: usize = 1227;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -209,7 +215,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-14 (P3.7d D-2): 1350 -> **1351**, +1 in both shapes, measured here. The same focus-mode
 /// guard as [`PLAIN_PASSED`]: a cross-platform `App.css` text read, so `1351 - 127 = 1224`.
-pub const INCLUDED_PASSED: usize = 1351;
+///
+/// 2026-12-15 (P3.7d D-6): 1351 -> **1354**, +3 in both shapes, measured here. The same three
+/// `App.css`/`tokens.css` text guards as [`PLAIN_PASSED`], so `1354 - 127 = 1227`.
+pub const INCLUDED_PASSED: usize = 1354;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -233,7 +242,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-13 (P3.6 S3.2): 1220 -> **1221**, the measured plain count.
 /// 2026-12-13 (P3.6 S4.1): 1222 -> **1223**, the measured plain count.
 /// 2026-12-14 (P3.7d D-2): 1223 -> **1224**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1224;
+/// 2026-12-15 (P3.7d D-6): 1224 -> **1227**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1227;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -328,7 +338,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1224;
 /// 2026-12-14 (P3.7d D-2): 1329 -> **1330**, +1 for the same reason -- the focus-mode guard is a
 /// cross-platform `App.css` text read. The accounted-for delta is unchanged: `1351 - 3 - 20 + 3 -
 /// 1 = 1330`. Still derived, not yet run on Windows; compare the first shipping-target run to 1330.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1330;
+///
+/// 2026-12-15 (P3.7d D-6): 1330 -> **1333**, +3 for the same reason -- the three new guards are
+/// cross-platform `App.css`/`tokens.css` text reads. `1354 - 3 - 20 + 3 - 1 = 1333`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1333;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
