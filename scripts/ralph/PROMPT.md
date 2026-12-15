@@ -65,7 +65,8 @@ easy to violate by accident:
 **And one thing the design says to refuse:** Acrobat's Fill & Sign copy (*"create a read-only
 certified copy with an audit trail"*) blurs a visual signature with a cryptographic one, which
 `docs/P3.3a-fill-and-sign-DESIGN.md` Q2 forbids. Our label stays *"Visual signature — no
-cryptographic signature weight."* Do not copy their sentence.
+cryptographic weight. This is not a digital signature."* — Q3 approved it word for word, so quote
+it exactly. Do not copy their sentence, and do not paraphrase ours.
 
 ## Do
 
@@ -80,8 +81,8 @@ cryptographic signature weight."* Do not copy their sentence.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1229 passed, 127 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1356 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1230 passed, 127 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1357 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

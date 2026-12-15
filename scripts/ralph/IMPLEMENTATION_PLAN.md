@@ -2569,6 +2569,34 @@ programme with its own design gate.
   else. `cmp -l` and `git diff --stat` named the guarded file each time. Both cargo pins unchanged;
   vitest unchanged.
 
+- **[x] L-9 (loop infrastructure)** **Three instruction carriers quoted our Fill & Sign label as a
+  sentence the product does not ship.** `scripts/ralph/PROMPT.md` (injected verbatim as every
+  iteration's instruction), `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` and the P3.6 notes in this plan
+  all said our label stays a sentence with an extra *signature* and without the closing
+  *"This is not a digital signature."* — a paraphrase, not the shipped line. `VISUAL_SIGNATURE_LABEL` in
+  `src-tauri/src/editor/export.rs`, whose wording ruling Q3 approved **verbatim** (and which
+  `the_label_wording_is_the_one_that_was_approved` already pins), reads *"Visual signature — no
+  cryptographic weight. This is not a digital signature."* The prompt was therefore ordering each
+  iteration — and any hand tester reading the prompt, which is the only file the tester may consult
+  — to look for words the page does not carry. Same L-1…L-8 class, one claim shape further: not a
+  stale count, defect or file set, but a stale **quotation of user-facing copy**, which is precisely
+  the string Q3 forbids paraphrasing.
+  **Fixed 2026-12-15 (iteration 73).** All three carriers now quote the approved sentence exactly
+  (PROMPT.md line-wraps it; the guard collapses whitespace so wrapping is not a wording test).
+  Guarded by a new `the_loop_instruction_carriers_quote_the_approved_signature_label` in
+  `tests/test_count_pins.rs`: it parses the literal out of `export.rs`, asserts it equals the
+  approved sentence typed independently in the test (so an equality of the constant with itself
+  cannot pass), then asserts each carrier contains the approved sentence and **not** the paraphrase.
+  Its parser (`visual_signature_label_constant`, decoding `\u{2014}`) and `collapse_ws` carry a
+  defect-shaped self-test in `the_plan_and_prompt_parsers_read_the_shapes_they_are_given`.
+  **Four mutations, each in a guarded file and each restored green after** (runtime-read harness):
+  paraphrase restored in `PROMPT.md` → CAUGHT; in the design doc → CAUGHT; in the plan → CAUGHT; the
+  shipped constant itself rewritten to the paraphrase → CAUGHT at the tree-first assertion. One
+  attempted plan mutation that reproduced the *committed* text exactly was refused by the harness
+  (exit 3, "not modified relative to HEAD") — correctly, because a mutant identical to the tree
+  proves, and measures, nothing. Counts moved +1 in both shapes, measured (1230/127 and 1357/0), and
+  the Windows floor derived `1357 - 3 - 20 + 3 - 1 = 1336`; all six carriers updated in this commit.
+
 ---
 
 ## Loop notes for this section
@@ -2578,7 +2606,8 @@ programme with its own design gate.
   reinterpret.
 - **Do not adopt Acrobat's Fill & Sign copy.** Design §5.1: its *"read-only certified copy with
   an audit trail"* blurs visual with cryptographic signing, which P3.3a Q2 forbids. The label
-  stays *"Visual signature — no cryptographic signature weight."*
+  stays *"Visual signature — no cryptographic weight. This is not a digital signature."* — Q3's
+  exact wording, quoted from `VISUAL_SIGNATURE_LABEL` rather than paraphrased.
 - **Counts are pins.** Adding a test moves them in every place they are stated; the existing
   rule applies unchanged.
 - **Reachability is a test, not a reading.** S4.2 is the guard this whole section exists to

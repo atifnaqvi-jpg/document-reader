@@ -4407,3 +4407,44 @@ the library or not -- and then both pins consulted.
     P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). L-8 was
     found by reading the K20 paragraph against the tree; another L-row needs another observed
     defect, and none is currently visible.
+
+## Iteration 73 — L-9 (three carriers quote a Fill & Sign label the product does not ship) — green
+- Task: correct the loop's own instruction files, which quoted our Fill & Sign label as "Visual
+  signature — no cryptographic signature weight." while `VISUAL_SIGNATURE_LABEL` ships Q3's verbatim
+  "Visual signature — no cryptographic weight. This is not a digital signature."
+- Test: `the_loop_instruction_carriers_quote_the_approved_signature_label` (red before: yes — the
+  tree-first `constant == APPROVED` assertion passed and the failure named `scripts/ralph/PROMPT.md`
+  as not containing the approved sentence, i.e. it failed on the prose, not a grep mismatch).
+  Parser self-test extended in `the_plan_and_prompt_parsers_read_the_shapes_they_are_given`, which
+  passed before and after (its coverage is real, not vacuous).
+- Files: `scripts/ralph/PROMPT.md`, `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `scripts/ralph/gate.sh`, `src-tauri/tests/ci_workflow.rs`,
+  `src-tauri/tests/test_count_pins.rs`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `README.md`, this log.
+- Gate: cargo test **1230 passed / 127 ignored**, AND `--include-ignored` **1357 passed / 0
+  ignored** (both measured, +1 each for the one new cross-platform guard), fmt clean, clippy clean
+  (`-D warnings`), tsc clean, vitest **442 passed** (48 files).
+- Commit: this commit.
+- Learned:
+  - **An instruction carrier can quote user-facing copy that the tree never writes.** L-1…L-8
+    covered stale counts, task pointers, `S`-counts, defects and file sets; none read a *quotation*
+    of product copy. That is the string Q3 says may not be paraphrased, so a paraphrase in
+    `PROMPT.md` is not cosmetic: it tells every iteration, and any hand tester (who reads only the
+    prompt), to look for the wrong words on the page.
+  - **Line-wrapping hides the defect from a naive guard.** Both `PROMPT.md` and the design doc wrap
+    the quotation across a newline, so a single-line `contains` undercounts it — the plan matched,
+    the two wrapped files did not. `collapse_ws` is the fix, and the self-test asserts a wrapped
+    sample equals the one-line form, so a guard that stopped collapsing would fail here.
+  - **An equality of the constant with itself is vacuous.** The guard types the approved sentence
+    independently rather than reading it from the constant, mirroring
+    `the_label_wording_is_the_one_that_was_approved` in `export.rs`. Otherwise any string would pass.
+  - **A mutant identical to the committed tree is not a mutant.** My first plan mutation restored the
+    *exact* text HEAD holds; `scripts/mutate.sh` refused it (exit 3, "not modified relative to HEAD")
+    rather than reporting a verdict. Re-applied with a distinct defective shape (paraphrase + an
+    extra probe word), it was CAUGHT.
+  - **Four mutants, all in guarded files, all restored green:** paraphrase in `PROMPT.md` → CAUGHT;
+    in the design doc → CAUGHT; in the plan → CAUGHT; the shipped constant rewritten → CAUGHT
+    (tree-first). `git diff --stat` named the guarded file each time.
+  - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's eight rows are all `[x]`;
+    P3.7.1–7 and P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further
+    L-row needs another observed defect; none is currently visible after this sweep.

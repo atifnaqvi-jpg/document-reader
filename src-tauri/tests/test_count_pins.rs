@@ -152,7 +152,12 @@ fn read(relative: &str) -> String {
 /// The two are `the_prompt_does_not_order_work_the_plan_has_closed` and its parser self-test
 /// `the_plan_and_prompt_parsers_read_the_shapes_they_are_given` -- both read `IMPLEMENTATION_PLAN.md`
 /// and `PROMPT.md` as text, so neither is `#[ignore]`d and `1356 - 127 = 1229` holds.
-pub const PLAIN_PASSED: usize = 1229;
+///
+/// 2026-12-15 (L-9): 1229 -> **1230**, +1 in both shapes, measured on this host. The one is
+/// `the_loop_instruction_carriers_quote_the_approved_signature_label`, a cross-platform text read
+/// of `export.rs`, `PROMPT.md`, the P3.6a design doc and the plan, so it is not `#[ignore]`d and
+/// `1357 - 127 = 1230` holds.
+pub const PLAIN_PASSED: usize = 1230;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -226,7 +231,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (loop-infrastructure): 1354 -> **1356**, +2 in both shapes, measured here. The same
 /// two plan/prompt text guards as [`PLAIN_PASSED`], so `1356 - 127 = 1229`.
-pub const INCLUDED_PASSED: usize = 1356;
+///
+/// 2026-12-15 (L-9): 1356 -> **1357**, +1 in both shapes, measured here. The same label-quotation
+/// guard as [`PLAIN_PASSED`], so `1357 - 127 = 1230`.
+pub const INCLUDED_PASSED: usize = 1357;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -252,7 +260,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-14 (P3.7d D-2): 1223 -> **1224**, the measured plain count.
 /// 2026-12-15 (P3.7d D-6): 1224 -> **1227**, the measured plain count.
 /// 2026-12-15 (loop-infrastructure): 1227 -> **1229**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1229;
+/// 2026-12-15 (L-9): 1229 -> **1230**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1230;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -353,7 +362,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1229;
 ///
 /// 2026-12-15 (loop-infrastructure): 1333 -> **1335**, +2 for the same reason -- the two new guards
 /// are cross-platform plan/prompt text reads. `1356 - 3 - 20 + 3 - 1 = 1335`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1335;
+///
+/// 2026-12-15 (L-9): 1335 -> **1336**, +1 for the same reason -- the label-quotation guard is a
+/// cross-platform text read. `1357 - 3 - 20 + 3 - 1 = 1336`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1336;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1153,6 +1165,117 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
     );
 }
 
+/// Collapse all runs of whitespace to one space, so a sentence wrapped across lines in Markdown
+/// compares equal to the same sentence on one line. Both the docs and `PROMPT.md` wrap at ~90
+/// columns, so a bare `contains` of a multi-line quotation fails for a layout reason rather than a
+/// wording one — a guard that tests the shape of its own reading.
+fn collapse_ws(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The literal assigned to `pub const VISUAL_SIGNATURE_LABEL: &str = "…"`, with `\u{…}` escapes
+/// decoded. Returns `None` if the constant or its literal cannot be found, so the caller can fail
+/// loudly instead of comparing against an empty string.
+fn visual_signature_label_constant(source: &str) -> Option<String> {
+    let at = source.find("pub const VISUAL_SIGNATURE_LABEL")?;
+    let rest = &source[at..];
+    let open = rest.find('"')?;
+    let body = &rest[open + 1..];
+    let mut out = String::new();
+    let mut chars = body.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'u' => {
+                    // `\u{2014}`
+                    let mut hex = String::new();
+                    for c in chars.by_ref() {
+                        match c {
+                            '{' => continue,
+                            '}' => break,
+                            _ => hex.push(c),
+                        }
+                    }
+                    let code = u32::from_str_radix(&hex, 16).ok()?;
+                    out.push(char::from_u32(code)?);
+                }
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// **The Fill & Sign label that the loop's own instruction files quote must be the one the tree
+/// writes.**
+///
+/// The defect this closes, measured 2026-12-15: `scripts/ralph/PROMPT.md` (injected verbatim as
+/// every iteration's instruction), `docs/P3.6a-UX-ARCHITECTURE-DESIGN.md` and this plan's own P3.6
+/// notes all told an iteration *"our label stays 'Visual signature — no cryptographic signature
+/// weight.'"* — a paraphrase. `VISUAL_SIGNATURE_LABEL` in `src-tauri/src/editor/export.rs`, whose
+/// wording Q3 approved **verbatim** (D-N2), reads *"Visual signature — no cryptographic weight.
+/// This is not a digital signature."* The prompt was therefore ordering each iteration to protect
+/// a sentence the product does not ship, and a hand test reading only the prompt would look for
+/// the wrong words on the page.
+///
+/// This is the L-1…L-8 class one claim further: not a stale *count*, not a stale *defect*, not a
+/// stale *file set*, but a stale *quotation of user-facing copy* — the one string Q3 says may not
+/// be paraphrased. The tree is asserted first, so a genuine change to the constant is reported as
+/// a change to the constant (and must be re-ruled), not as three documents disagreeing with a grep.
+#[test]
+fn the_loop_instruction_carriers_quote_the_approved_signature_label() {
+    // The approved sentence, typed out here rather than read from the constant: an equality
+    // between the constant and itself passes for any string, which is exactly the drift Q3's
+    // "verbatim" ruling exists to prevent (`the_label_wording_is_the_one_that_was_approved` in
+    // `export.rs` reasons the same way).
+    const APPROVED: &str =
+        "Visual signature \u{2014} no cryptographic weight. This is not a digital signature.";
+    // The paraphrase the carriers actually shipped. Its distinguishing token is the *second*
+    // "signature" that Q3's wording does not contain, so a whole-file `contains` of either half
+    // cannot accidentally satisfy the other.
+    const PARAPHRASE: &str = "no cryptographic signature weight";
+
+    let export = read("src-tauri/src/editor/export.rs");
+    let constant = visual_signature_label_constant(&export).unwrap_or_else(|| {
+        panic!(
+            "could not read the literal assigned to `pub const VISUAL_SIGNATURE_LABEL` in \
+             `src-tauri/src/editor/export.rs`. The parser is broken or the constant was renamed; \
+             either way this guard would otherwise be comparing against nothing."
+        )
+    });
+    assert_eq!(
+        constant, APPROVED,
+        "the shipped label changed. Q3 approved its wording verbatim (D-N2), so a new sentence is \
+         a new ruling, not a documentation edit. Update the carriers *and* the ruling together."
+    );
+
+    for file in [
+        "scripts/ralph/PROMPT.md",
+        "docs/P3.6a-UX-ARCHITECTURE-DESIGN.md",
+        "scripts/ralph/IMPLEMENTATION_PLAN.md",
+    ] {
+        let raw = read(file);
+        let text = collapse_ws(&raw);
+        assert!(
+            text.contains(APPROVED),
+            "{file} does not quote the approved Fill & Sign label verbatim:\n  approved: \
+             {APPROVED}\nThe tree ships that sentence, Q3 approved it word for word, and this file \
+             is what the next iteration (or a hand test) reads. Quote it exactly."
+        );
+        assert!(
+            !text.contains(PARAPHRASE),
+            "{file} still carries the paraphrase `{PARAPHRASE}` beside or instead of the approved \
+             sentence. It differs from the shipped wording by an extra 'signature' and by dropping \
+             the second sentence; leaving it in place tells a reader to look for words the page \
+             does not carry."
+        );
+    }
+}
+
 /// The three parsers above, fed hand-written samples so a broken one fails here rather than
 /// returning a plausible answer.
 ///
@@ -1215,5 +1338,35 @@ fn the_plan_and_prompt_parsers_read_the_shapes_they_are_given() {
     assert_eq!(
         stated_completion_count("no count is stated here", "S"),
         None
+    );
+
+    // The label-constant parser: it must decode `\u{2014}` and stop at the closing quote, and its
+    // *defect* shape — a constant whose literal is the paraphrase — must read as that paraphrase,
+    // so the equality in the guard above fails on a real difference rather than on a parse miss.
+    let approved_src = "/// doc\npub const VISUAL_SIGNATURE_LABEL: &str =\n    \"Visual signature \\u{2014} no cryptographic weight.\";\nfn other() {}";
+    assert_eq!(
+        visual_signature_label_constant(approved_src).as_deref(),
+        Some("Visual signature — no cryptographic weight.")
+    );
+    let paraphrase_src = "pub const VISUAL_SIGNATURE_LABEL: &str = \"Visual signature — no cryptographic signature weight.\";";
+    assert_eq!(
+        visual_signature_label_constant(paraphrase_src).as_deref(),
+        Some("Visual signature — no cryptographic signature weight."),
+        "the parser must return the paraphrase when the constant holds it; a parser that returned \
+         the approved sentence regardless would make the guard vacuous"
+    );
+    assert_eq!(
+        visual_signature_label_constant("no constant here"),
+        None,
+        "a renamed or deleted constant must be `None`, so the guard fails loudly instead of \
+         comparing against an empty string"
+    );
+
+    // Wrapped Markdown must compare equal to the same sentence on one line.
+    assert_eq!(
+        collapse_ws(
+            "Visual signature — no\ncryptographic weight. This is\nnot a digital signature."
+        ),
+        "Visual signature — no cryptographic weight. This is not a digital signature."
     );
 }
