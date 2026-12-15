@@ -1379,6 +1379,25 @@ button:disabled {
   text-align: left;
 }
 
+/* D-7: the legend is the move handle. It is still the dialog's caption -- the visible drag
+   affordance is the grab cursor and the title, not a second strip competing with the heading. */
+.protect-dialog__handle {
+  cursor: grab;
+  padding: 0 2px;
+  user-select: none;
+  touch-action: none;
+}
+
+.protect-dialog__handle:active {
+  cursor: grabbing;
+}
+
+.protect-dialog__handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 .protect-dialog label {
   display: flex;
   flex-direction: column;

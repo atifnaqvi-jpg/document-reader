@@ -4237,3 +4237,36 @@ the library or not -- and then both pins consulted.
     (127) and `AGENTS.md`'s ignored prose were unchanged.
   - **Next startable: P3.7d D-7** (the Protect dialog cannot be moved) — still `[ ]`, no ruling
     needed. D-6 is `[x]`.
+
+## Iteration 69 — P3.7d D-7 (the Protect dialog could not be moved) — green
+- Task: give the Protect dialog a move handle — pointer drag with a viewport clamp, arrow keys on
+  the same handle, and a reset when the dialog closes. Not a modal, and no general drag framework.
+- Test: `src/components/ProtectDialog.test.tsx`, four new mounted cases — **red before: yes**, all
+  four failed on `getByTestId("protect-dialog-handle")` because no handle existed. Drag moves it,
+  the drag is clamped at both viewport edges (jsdom viewport 1024×768 against a stubbed 320×400 box
+  at 100,80 → max +604/+288, min −100/−80), arrow keys move it 10px a press, and close-and-reopen
+  returns the transform to `""`.
+- Files: `src/components/ProtectDialog.tsx` (legend as handle, `clampOffset`, `DIALOG_ORIGIN`,
+  controlled offset reset by `ProtectAction.close`), `src/App.css` (`.protect-dialog__handle` grab
+  cursor, focus ring, `touch-action: none`), `src/components/ProtectDialog.test.tsx`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, this log.
+- Gate: cargo test **1227 passed / 127 ignored**, AND `--include-ignored` **1354 passed /
+  0 ignored** (both exact pins, unchanged), fmt clean, clippy clean (`-D warnings`), tsc clean,
+  vitest **442 passed** (48 files; 438 → 442, the four new cases — vitest has no pin).
+- Commit: this commit.
+- Learned:
+  - **The clamp base must be captured at drag start, not re-read on every move.** A browser's
+    `getBoundingClientRect()` includes the element's own transform but a transform does not change
+    layout, so re-reading and subtracting the offset would work in a browser. The test stubs a
+    static rect, so re-reading mid-drag mixed a stale offset into the bounds and the reversed drag
+    clamped at `+504,+208` instead of `−100,−80`. Capturing `restingBox()` into the drag ref fixes
+    both and is the more honest model of "where the box sits at rest".
+  - **A mutation must be in the file the test exercises, not in the test.** Both mutants were edits
+    to `clampOffset` / `close` in `ProtectDialog.tsx`; `git diff --stat` named that file each time,
+    and each killed exactly the one case that claims it (clamp → clamp case only; reset → reset
+    case only). Restored and re-confirmed green afterwards — the pair, not the single red run.
+  - **The legend can carry `tabIndex` and key handlers.** `<legend>` is a normal HTMLElement for
+    React's purposes; the fieldset is still the toolbar-strip fieldset (the class assertion in the
+    drag case pins that), so this is a position fix, not a modal conversion.
+  - **Next startable: P3.8.1** (decide C-8's replacement). P3.7d's rows are now all `[x]`; P3.7.1–7
+    and P2.7.6 remain `[~]` awaiting the installer hand-test (Q9, human).

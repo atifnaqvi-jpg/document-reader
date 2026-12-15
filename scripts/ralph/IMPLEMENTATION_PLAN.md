@@ -2280,7 +2280,7 @@ while landing D-3) is the interaction of the two, and is the same class.
   `.protect-dialog` → the opaque-background guard fails. Count pins moved +3 in both shapes:
   1227/127 and 1354/0; Windows floor 1333.
 
-- [ ] **D-7 (found 2026-12-15, same report) — the Protect dialog cannot be moved.**
+- [x] **D-7 (found 2026-12-15, same report) — the Protect dialog cannot be moved.**
   *"Also there should be a possibility to move it around to position it conveniently."* Today it is
   `position: absolute; top: calc(100% + 6px); left: 0` inside `.protect-action` — pinned under its
   button, covering the page header (visible in the screenshot: it overlaps the document title and
@@ -2304,6 +2304,23 @@ while landing D-3) is the interaction of the two, and is the same class.
   **Not a modal.** The existing comment (`App.css:1352`) is right: the Protect dialog deliberately
   sits in the toolbar strip so the user can see which file they are about to protect. Keep that.
   The fix is a background and a position, not a modal conversion.
+
+  **Done (iteration 69).** The `<legend>` is the handle: focusable (`tabIndex={0}`), drag with the
+  primary pointer, arrow keys move it by 10px, and it carries `cursor: grab`. The offset is a
+  `translate()` on the fieldset, so the dialog is still the toolbar-strip fieldset and not a modal.
+  `clampOffset` keeps the whole box inside `window.innerWidth/innerHeight`; the resting box is
+  captured at drag start (a transform does not change layout, so a browser's rect is stable —
+  jsdom's stub is not, which is why the base is captured rather than re-read per move).
+  `ProtectAction` owns the offset and resets it to `DIALOG_ORIGIN` in `close()`, so reopening is
+  predictable; nothing is persisted.
+
+  Four mounted cases in `ProtectDialog.test.tsx` (red before: the handle did not exist):
+  drag moves it, the drag is clamped at both viewport edges, arrow keys move it, close-and-reopen
+  returns it to `""` (no transform). **Mutations, both in `ProtectDialog.tsx` (the file the tests
+  exercise):** making `clampOffset` return `next` unclamped → only the clamp case dies; deleting
+  `setOffset(DIALOG_ORIGIN)` from `close` → only the reset case dies. Both restored and re-confirmed
+  green. vitest 438 → **442**; no Rust test changed, so both cargo pins and the six count carriers
+  are unchanged.
 
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 

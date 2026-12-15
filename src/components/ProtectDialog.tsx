@@ -33,7 +33,7 @@
  * their original to change.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { PermissionsChoice, ProtectOutcome } from "../api/types";
 import { protectDocument, toAppError } from "../api/invoke";
 
@@ -107,15 +107,65 @@ type Result =
   | { kind: "protected"; outcome: ProtectOutcome }
   | { kind: "error"; message: string };
 
+/** Translation of the dialog from where it opens, in CSS pixels. */
+export interface DialogOffset {
+  x: number;
+  y: number;
+}
+
+/** Directly under its button. Not persisted: a remembered spot is unasked-for configuration. */
+export const DIALOG_ORIGIN: DialogOffset = { x: 0, y: 0 };
+
+/** One arrow-key press. */
+const MOVE_STEP = 10;
+
+/** Where the dialog sits before any translation, which is what the clamp is relative to. */
+interface DialogBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Keep the whole box inside the viewport; a box larger than the viewport pins its top-left. */
+function clampOffset(next: DialogOffset, base: DialogBox | null): DialogOffset {
+  if (!base) return next;
+  const minX = -base.left;
+  const minY = -base.top;
+  const maxX = Math.max(minX, window.innerWidth - base.width - base.left);
+  const maxY = Math.max(minY, window.innerHeight - base.height - base.top);
+  return {
+    x: Math.min(maxX, Math.max(minX, next.x)),
+    y: Math.min(maxY, Math.max(minY, next.y)),
+  };
+}
+
 export function ProtectDialog({
   documentId,
   onClose,
   onProtected,
+  offset,
+  onOffsetChange,
 }: {
   documentId: string;
   onClose: () => void;
   onProtected?: () => void;
+  /**
+   * Controlled by `ProtectAction`, which owns it so that closing can reset it. Left undefined
+   * when the dialog is rendered on its own (tests, and any future caller), where it moves itself.
+   */
+  offset?: DialogOffset;
+  onOffsetChange?: (offset: DialogOffset) => void;
 }) {
+  const boxRef = useRef<HTMLFieldSetElement | null>(null);
+  const drag = useRef<{
+    pointerX: number;
+    pointerY: number;
+    offset: DialogOffset;
+    base: DialogBox | null;
+  } | null>(null);
+  const [ownOffset, setOwnOffset] = useState<DialogOffset>(DIALOG_ORIGIN);
+  const currentOffset = offset ?? ownOffset;
   const [userPassword, setUserPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
@@ -126,6 +176,87 @@ export function ProtectDialog({
   const toggle = useCallback((key: keyof PermissionsChoice) => {
     setPermissions((current) => ({ ...current, [key]: !current[key] }));
   }, []);
+
+  /**
+   * The dialog's box before its own translation. `getBoundingClientRect` includes the
+   * transform, so the current offset is subtracted; in a browser this is stable across a drag,
+   * because a transform does not change layout.
+   */
+  const restingBox = useCallback((): DialogBox | null => {
+    const rect = boxRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    return {
+      left: rect.left - currentOffset.x,
+      top: rect.top - currentOffset.y,
+      width: rect.width,
+      height: rect.height,
+    };
+  }, [currentOffset]);
+
+  const moveTo = useCallback(
+    (next: DialogOffset, base: DialogBox | null) => {
+      const clamped = clampOffset(next, base);
+      if (offset === undefined) setOwnOffset(clamped);
+      onOffsetChange?.(clamped);
+    },
+    [offset, onOffsetChange],
+  );
+
+  const startDrag = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      drag.current = {
+        pointerX: event.clientX,
+        pointerY: event.clientY,
+        offset: currentOffset,
+        base: restingBox(),
+      };
+    },
+    [currentOffset, restingBox],
+  );
+
+  const dragTo = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      const from = drag.current;
+      if (!from) return;
+      moveTo(
+        {
+          x: from.offset.x + (event.clientX - from.pointerX),
+          y: from.offset.y + (event.clientY - from.pointerY),
+        },
+        from.base,
+      );
+    },
+    [moveTo],
+  );
+
+  const endDrag = useCallback((event: React.PointerEvent<HTMLElement>) => {
+    if (!drag.current) return;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }, []);
+
+  const moveWithKeys = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      const delta =
+        event.key === "ArrowLeft"
+          ? { x: -MOVE_STEP, y: 0 }
+          : event.key === "ArrowRight"
+            ? { x: MOVE_STEP, y: 0 }
+            : event.key === "ArrowUp"
+              ? { x: 0, y: -MOVE_STEP }
+              : event.key === "ArrowDown"
+                ? { x: 0, y: MOVE_STEP }
+                : null;
+      if (!delta) return;
+      event.preventDefault();
+      moveTo({ x: currentOffset.x + delta.x, y: currentOffset.y + delta.y }, restingBox());
+    },
+    [currentOffset, moveTo, restingBox],
+  );
 
   /**
    * Why the Protect button is disabled, in the user's words -- or null when it is enabled.
@@ -174,8 +305,31 @@ export function ProtectDialog({
   }, [documentId, ownerPassword, permissions, refusal, userPassword, onProtected]);
 
   return (
-    <fieldset className="protect-dialog">
-      <legend>Protect with password</legend>
+    <fieldset
+      ref={boxRef}
+      className="protect-dialog"
+      style={
+        currentOffset.x === 0 && currentOffset.y === 0
+          ? undefined
+          : { transform: `translate(${currentOffset.x}px, ${currentOffset.y}px)` }
+      }
+    >
+      {/* D-7: the legend is the drag handle. It is focusable and answers the arrow keys so the
+          dialog can be moved without a pointer, and the offset is reset by `ProtectAction` on
+          close. Not a modal: this is still the fieldset that sits in the toolbar strip. */}
+      <legend
+        className="protect-dialog__handle"
+        data-testid="protect-dialog-handle"
+        tabIndex={0}
+        title="Drag to move, or use the arrow keys"
+        onPointerDown={startDrag}
+        onPointerMove={dragTo}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onKeyDown={moveWithKeys}
+      >
+        Protect with password
+      </legend>
       <p className="protect-dialog__hint">
         This writes a new file beside the original. The original is opened read-only and is never
         modified.
@@ -263,12 +417,26 @@ export function ProtectDialog({
 /** The toolbar trigger and its dialog, kept together so they cannot drift apart. */
 export function ProtectAction({ documentId }: { documentId: string }) {
   const [open, setOpen] = useState(false);
+  // Owned here rather than in the dialog so that closing resets it: a reopen starts where the
+  // dialog always opens, not where the last drag left it.
+  const [offset, setOffset] = useState<DialogOffset>(DIALOG_ORIGIN);
+  const close = useCallback(() => {
+    setOpen(false);
+    setOffset(DIALOG_ORIGIN);
+  }, []);
   return (
     <span className="protect-action">
       <button type="button" onClick={() => setOpen(true)}>
         Protect…
       </button>
-      {open ? <ProtectDialog documentId={documentId} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <ProtectDialog
+          documentId={documentId}
+          onClose={close}
+          offset={offset}
+          onOffsetChange={setOffset}
+        />
+      ) : null}
     </span>
   );
 }

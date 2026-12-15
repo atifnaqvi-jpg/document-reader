@@ -211,3 +211,114 @@ describe("ProtectDialog", () => {
     expect(screen.getByText(/Protect with password/i)).toBeTruthy();
   });
 });
+
+/**
+ * P3.7d D-7: the dialog was pinned under its button and covered the page header.
+ *
+ * These are mounted tests, not stylesheet reads, because "can be moved" is behaviour: the
+ * offset has to reach the element, survive a drag update, stop at the viewport edge, and be
+ * gone when the dialog is next opened. A test that only saw `onPointerDown` in the source
+ * would pass on a handle wired to a no-op.
+ *
+ * jsdom has no layout engine and no `PointerEvent`, so both gaps are filled explicitly: the
+ * dialog's rect is stubbed (the clamp needs a box to clamp), and the events are real
+ * `MouseEvent`s under the pointer type names, as in `FillSignSurface.test.tsx`.
+ */
+describe("D-7: the Protect dialog can be moved, and cannot be lost", () => {
+  const dialog = () => screen.getByRole("group", { name: "Protect with password" });
+  const handle = () => screen.getByTestId("protect-dialog-handle");
+
+  /** The untransformed box a browser would report; jsdom reports zeros for everything. */
+  function stubRect(left: number, top: number, width: number, height: number) {
+    const element = dialog();
+    element.getBoundingClientRect = () =>
+      ({
+        x: left,
+        y: top,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+
+  function pointer(target: HTMLElement, type: string, x: number, y: number) {
+    const event = new MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    fireEvent(target, event);
+  }
+
+  /** The applied translation, so a drag is asserted where the user would see it. */
+  const transform = () => dialog().style.transform;
+
+  it("moves by the drag distance when its handle is dragged", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+    expect(transform()).toBe("");
+
+    pointer(handle(), "pointerdown", 200, 100);
+    pointer(handle(), "pointermove", 260, 130);
+    pointer(handle(), "pointerup", 260, 130);
+
+    expect(transform()).toBe("translate(60px, 30px)");
+    // The dialog is still the toolbar-strip fieldset: the move is a translation, not a modal.
+    expect(dialog().className).toContain("protect-dialog");
+  });
+
+  it("clamps at the viewport edge so it cannot be dragged out of reach", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    pointer(handle(), "pointerdown", 200, 100);
+    // Far past the bottom-right corner: jsdom's viewport is 1024x768, so the box
+    // (left 100, top 80, 320x400) can travel at most 604 right and 288 down.
+    pointer(handle(), "pointermove", 5000, 5000);
+
+    expect(transform()).toBe("translate(604px, 288px)");
+
+    // And the opposite direction: it may reach the top-left edge but not pass it.
+    pointer(handle(), "pointermove", -5000, -5000);
+    expect(transform()).toBe("translate(-100px, -80px)");
+    pointer(handle(), "pointerup", -5000, -5000);
+  });
+
+  it("is moved by the arrow keys too, so a pointer is not required", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    const grip = handle();
+    grip.focus();
+    fireEvent.keyDown(grip, { key: "ArrowRight" });
+    fireEvent.keyDown(grip, { key: "ArrowRight" });
+    expect(transform()).toBe("translate(20px, 0px)");
+
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    expect(transform()).toBe("translate(20px, 10px)");
+  });
+
+  it("is back at its origin when it is closed and reopened", () => {
+    render(<ProtectAction documentId="doc-1" />);
+    fireEvent.click(screen.getByRole("button", { name: /protect…/i }));
+    stubRect(100, 80, 320, 400);
+
+    pointer(handle(), "pointerdown", 200, 100);
+    pointer(handle(), "pointermove", 260, 130);
+    pointer(handle(), "pointerup", 260, 130);
+    expect(transform()).toBe("translate(60px, 30px)");
+
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /protect…/i }));
+
+    // A remembered spot is a configuration the user did not ask for; the next open is where
+    // the dialog always opens.
+    expect(transform()).toBe("");
+  });
+});
