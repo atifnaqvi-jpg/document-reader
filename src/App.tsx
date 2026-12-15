@@ -249,9 +249,18 @@ function Workspace() {
       // Opening the column here is what makes the card a launcher rather than a label; the
       // column's declaration in the catalogue is `column` for the same reason. The card needs no
       // open document, so this runs on Home too: the column appears beside whatever is on screen.
-      else if (entry.id === "search") setSearchOpen(true);
+      //
+      // P3.7d D-4: the column lives in the chrome focus mode hides, so opening it while the side
+      // panels are hidden would mount it and paint nothing -- D-2's defect one surface over. A
+      // surface the user explicitly asks for must become visible, so asking for `Find text` is
+      // also a request to see it (the same thing Menu -> "Show side panels" does). Guarded on
+      // `chromeHidden` so a normal reading session is left exactly as it is.
+      else if (entry.id === "search") {
+        setSearchOpen(true);
+        if (chromeHidden) toggleChrome();
+      }
     },
-    [selected],
+    [selected, chromeHidden, toggleChrome],
   );
 
   /**

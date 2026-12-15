@@ -2133,8 +2133,33 @@ mine from S1.1/S4.1.
   strengthened rather than added, so no count carrier moved; both cargo pins (1224/127, 1351/0)
   unchanged. `docs/UX-DESIGN.md` §2.2 now records the column as closable.
 
+- [x] **D-4 (discovered iteration 65) — the `Find text` card is dead in focus mode.**
+  D-3 made the card call `setSearchOpen(true)`; D-2 (correctly, per `docs/UX-DESIGN.md` §2.1) left
+  `.workspace.chrome-hidden .search-sidebar { display:none }` in place and guarded it. In focus
+  mode the card therefore succeeded, `searchOpen` went true, the column mounted in the DOM — and
+  the browser painted nothing. That is the D-2 defect one surface over: a control that succeeds
+  while its result is absent to the user, in this case a *card whose whole job is to open a
+  surface that CSS hides*. The catalogue is reachable in focus mode at all (D-2's point), so its
+  cards must work there; a launcher that silently no-ops in one mode is a launcher that lies.
+  **Fix:** choosing `Find text` while the chrome is hidden also restores the chrome
+  (`if (chromeHidden) toggleChrome()`), the same thing Menu → "Show side panels" does — a surface
+  the user explicitly asks for must become visible. Guarded on `chromeHidden`, so a normal reading
+  session is left exactly as it is. `docs/UX-DESIGN.md` §2.1 keeps its literal meaning: focus mode
+  still hides the search column; the card is what brings it back.
+  **Acceptance (mounted):** close the column → enter focus mode → open the catalogue → choose
+  `Find text` → the column is mounted **and** `.workspace` no longer carries `chrome-hidden`.
+  **Landed iteration 65.** New guard file `src/App.focus-search.test.tsx`, two cases: the
+  focus-mode restore (red before, named after the mutation below) and a normal-session case that
+  fails if the restore is unconditional. **Mutations, each in `App.tsx` (the file the guard reads)
+  and each red→restored-green:** (1) dropping `if (chromeHidden) toggleChrome()` (the defect,
+  restored) kills case 1 at `expected true to be false`; (2) making the toggle unconditional
+  (`toggleChrome()` with no guard) kills case 2 — the pair is load-bearing, one mutation per case.
+  `git diff --stat` named `App.tsx` both times. vitest 432 → **434**; no Rust test changed, so both
+  cargo pins (1224/127, 1351/0) and the six count carriers are untouched.
+
 **Order:** D-1 first (it is a trap: the product becomes unusable), then D-2, then D-3 once ruled.
-D-1 and D-2 need no ruling — both restore behaviour the design already promises.
+D-1 and D-2 need no ruling — both restore behaviour the design already promises. D-4 (discovered
+while landing D-3) is the interaction of the two, and is the same class.
 
 ---
 

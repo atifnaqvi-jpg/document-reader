@@ -4028,3 +4028,51 @@ the library or not -- and then both pins consulted.
   - **The mutation was in `App.tsx`, the file the guard reads, and `git diff --stat` named it.**
     Editing the assertion string instead would have proved nothing (the A7 skew lesson); the
     red→restored-green pair is the evidence.
+
+## Iteration 65 — P3.7d D-4 (the Find text card works in focus mode) — green
+- Task: D-3 makes the catalogue's `Find text` card open the search column; D-2 leaves focus mode
+  hiding that column (correctly, per `UX-DESIGN.md` §2.1) and guards it. Together, in focus mode
+  the card succeeded, `searchOpen` went true, the column mounted — and CSS painted nothing. A
+  launcher that no-ops in one mode is the D-2 defect one surface over. Fix: choosing the card
+  while the chrome is hidden also restores the chrome.
+- Test: `src/App.focus-search.test.tsx` (new, two cases). Case 1 — close the column, enter focus
+  mode, open the catalogue, choose `Find text` → the column is mounted **and** `.workspace` no
+  longer carries `chrome-hidden`. **Red before: yes**, at
+  `expected true to be false` (`workspace().classList.contains("chrome-hidden")`), because the
+  column mounted inside the chrome the stylesheet hides. Case 2 — the same card chosen from a
+  normal reading session leaves the panes visible, so the restore must be conditional.
+- Files: `src/App.tsx` (the `search` arm of `chooseCatalogueTool` now `setSearchOpen(true)` **and**,
+  `if (chromeHidden) toggleChrome()`; deps gain `chromeHidden`, `toggleChrome`);
+  `src/App.focus-search.test.tsx` (new); `docs/UX-DESIGN.md` §2.2 (the card leaves focus mode);
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-4 `[x]` + landed note); this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1224 passed / 127 ignored**, AND
+  `--include-ignored` **1351 passed / 0 ignored** (both exact pins), fmt clean, clippy clean
+  (`-D warnings`), tsc clean, vitest **434 passed** (47 files; was 432, +2). Frontend-only; no Rust
+  test changed, so both cargo pins and the six count carriers are unchanged. No vitest count pin
+  exists — the 432s in prose are not read by any guard.
+- Commit: see below (this line's commit sha is the one that follows the D-4 work)
+- Mutation-verified, each in `App.tsx` (the file the guard reads), each a red→restored-green pair:
+  1. Dropping `if (chromeHidden) toggleChrome()` (i.e. the defect, today's behaviour) → case 1
+     fails at `expected true to be false`; `git diff --stat` named `App.tsx`; restoring gave 2/2
+     green.
+  2. Making the toggle unconditional (`toggleChrome()` with no `chromeHidden` guard) → case 2
+     fails, because the card would hide the panes the user can already see; restoring gave 2/2
+     green. The two cases are a pair for exactly this reason: one proves the fix is present, the
+     other proves it is scoped.
+- Learned:
+  - **A fix can be correct and still be invisible one mode over.** D-3 proved the card *opens* the
+    column; D-2 proved focus mode *hides* it. Each guard passed because each checked one half.
+    The defect is the composition, and only a test that enters focus mode, then uses the card,
+    could see it. The lesson generalises: when a card's claim is "opens X" and a stylesheet can
+    hide X, the guard must assert the *visible* state (here, the `chrome-hidden` class the CSS
+    keys on), not merely that X mounted — jsdom cannot see `display:none`, so "mounted" is the
+    same reading as "visible" only when no rule hides it, which is precisely what is in doubt.
+  - **The fix is to satisfy the user's request, not to carve an exception in the stylesheet.**
+    Dropping `.search-sidebar` from the focus-mode hide rule (the D-2 shape) would have made
+    focus mode leak a reading pane it is specified to hide. Restoring the chrome when the card is
+    *the user asking for that pane* keeps §2.1 literally true and makes the card honest. Scoped on
+    `chromeHidden`, so a normal session is untouched — and the second case pins that scoping.
+  - **`toggleChrome` is the right primitive, not a new setter.** It already clears the
+    fullscreen snapshot (`chromeBeforeFullscreen`), so a restore from the card while in fullscreen
+    behaves exactly like Menu → "Show side panels" and does not confuse the Escape-restores-chrome
+    rule (P1.9 D4). A bespoke `setChromeHidden(false)` would have skipped that.
