@@ -4713,3 +4713,61 @@ the library or not -- and then both pins consulted.
     design. A further L-row needs another observed defect against the tree — the loop instruction
     carriers and both workflows' flag rationales are now guarded, so the next defect must be
     found, not assumed.
+
+## Iteration 79 — L-15 (docs/P3-GAP-ANALYSIS.md §1 stated a programme the tree denies, in five load-bearing claims) — green
+- Task: Hold `docs/P3-GAP-ANALYSIS.md` §1 "Where the programme stands (verified)" to the 1.6.2
+  tree it describes, and correct the capability rows and phase order that echoed the same staleness.
+- Test: `the_gap_analysis_programme_state_matches_the_tree` plus
+  `the_gap_analysis_parsers_read_the_shapes_they_are_given`, both in `tests/test_count_pins.rs`.
+  Red before: **yes** — the first run failed at `**1235** plain` (the doc said 964), which is the
+  count claim; the phase and K20 assertions would have failed next.
+- Files: `docs/P3-GAP-ANALYSIS.md` (§1 rewritten; §C AcroForm/XFDF rows, §D signature row, §H
+  organize/combine/compress/OCR/Prepare Form rows, §5 phase order), `src-tauri/tests/test_count_pins.rs`
+  (two tests + three parser helpers + four pin moves), `src-tauri/tests/ci_workflow.rs` (copied
+  literal 1235→1237), `.github/workflows/ci.yml` (Linux floor + error string, Windows comment +
+  floor 1341→1343), `.github/workflows/release-windows.yml` (comment + floor 1341→1343),
+  `scripts/ralph/gate.sh` (four `PIN_*`), `scripts/ralph/PROMPT.md`, `README.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md` (this L-15 row).
+- Gate: cargo fmt clean; `cargo test` **1237 passed / 127 ignored**; `cargo test --
+  --include-ignored` **1364 passed / 0 ignored**; clippy `-D warnings` clean; tsc clean; vitest
+  **442 passed in 48 files** (both cargo shapes and both counts, measured on this host with
+  `PDFIUM_LIBRARY_PATH` and the gate's `OCR_EXE`/`OCR_TESSDATA` exports).
+- Commit: <sha>
+- Learned:
+  - **The defect was five claims, not one.** §1 read as though the tree were at 1.2.1: "P3.3 forms
+    is the next phase — no code is written for it" (`editor/forms.rs` is 2,460 lines, three
+    registered commands, shipped 1.3.0); the phase order stopped at P3.6 (P3.3a/P3.4/P3.5 shipped
+    at `v1.4.0`/`v1.5.0`/`v1.6.0`–`v1.6.1`); counts 964/107/1071 (pins 1237/127/1364); "196 vitest
+    tests in 15 files" (442 in 48); "page insert is missing" (`insert_pages` exists and is
+    registered). Verify each against the tree before rewriting — replacing one stale claim with
+    one wrong guess is the same class of defect.
+  - **The K20 sentence was doubly false and this is the cross-document trap.** §1 said the crash
+    had "two timestamped reproductions" and that a third was "not the Rust test suite". `AGENTS.md`
+    carries **three**, and the third job is `release-windows.yml`'s *"Build Windows installer"*,
+    which runs `cargo test`. A guard on the doc alone could not have caught this; the reproduction
+    count is now counted from `AGENTS.md`'s raw table and compared to the numeral in the doc.
+  - **`k20_section` collapses whitespace, so it cannot count rows.** The existing helper returns a
+    one-line string; `lines().filter(starts_with("| `"))` over it counts zero. The new
+    `k20_reproduction_rows` slices the *raw* section instead and returns `None` — not `0` — when
+    the table is gone, so a removed table fails rather than reading as agreement. The parser
+    self-test pins both shapes (`Some(2)` for two rows, `None` for no table).
+  - **The guard caught its own pin move as a defect.** After bumping `PLAIN_PASSED` to 1237 I had
+    not yet moved the doc's `**1235** plain`, and the guard failed naming `**1237** plain` — which
+    is exactly the stale-count-in-an-instruction-carrier failure it exists to catch. That is the
+    guard working; move the doc and the pin together or it reports the drift.
+  - **A manual `--include-ignored` run is not a measurement unless `OCR_EXE` is set.** Without the
+    gate's exports, `d21_a_decorated_passport_page_is_searchable` fails (`tesseract.exe` is a
+    Windows binary on Linux) and cargo stops at that binary, reporting **979** passed rather than
+    1364. Read the count only with `OCR_EXE`/`OCR_TESSDATA` set as `scripts/ralph/gate.sh` sets
+    them; an unset-engine run is a skipped proof, not a lower total.
+  - **Three mutations, each in the guarded file, each restored green after:** `1237`→`964` in the
+    doc → CAUGHT (count assertion); re-inserting "no code is written for it" → CAUGHT (phase
+    assertion); `**three**`→`**two**` → CAUGHT (cross-document assertion). `git diff --stat` named
+    `docs/P3-GAP-ANALYSIS.md` on all three; no mutation was made in `tests/`.
+  - **Counts moved +2 in both shapes, measured not incremented:** 1235→1237 and 1362→1364; the
+    Windows floor re-derived `1364 - 3 - 20 + 3 - 1 = 1343`. All six carriers plus the
+    `ci_workflow.rs` copied literal, `README.md`, both workflow derivations and `PROMPT.md` moved.
+  - **Next startable: P3.8.1** (a different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). A further L-row needs
+    another observed defect against the tree; the loop instruction carriers, both workflows, and
+    now the gap-analysis §1 are guarded, so the next one must be found, not assumed.

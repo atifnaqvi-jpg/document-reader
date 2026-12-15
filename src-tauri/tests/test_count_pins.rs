@@ -178,7 +178,10 @@ fn read(relative: &str) -> String {
 /// `the_windows_steps_state_the_skip_count_the_tree_carries`, a cross-platform text read of both
 /// workflows plus the tree's own `#[ignore]` marks, so it is not `#[ignore]`d and
 /// `1362 - 127 = 1235` holds.
-pub const PLAIN_PASSED: usize = 1235;
+/// 2026-12-15 (L-15): 1235 -> **1237**, +2 in both shapes, measured on this host. Both are
+/// cross-platform doc reads -- `the_gap_analysis_programme_state_matches_the_tree` and its parser
+/// self-test -- so they are not `#[ignore]`d and `1364 - 127 = 1237` holds.
+pub const PLAIN_PASSED: usize = 1237;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -270,7 +273,9 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-14): 1361 -> **1362**, +1 in both shapes, measured here. The same Windows-step
 /// skip-count guard as [`PLAIN_PASSED`], so `1362 - 127 = 1235`.
-pub const INCLUDED_PASSED: usize = 1362;
+/// 2026-12-15 (L-15): 1362 -> **1364**, +2 in both shapes, measured here. The same two doc-read
+/// guards as [`PLAIN_PASSED`], so `1364 - 127 = 1237`.
+pub const INCLUDED_PASSED: usize = 1364;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -302,7 +307,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-12): 1232 -> **1233**, the measured plain count.
 /// 2026-12-15 (L-13): 1233 -> **1234**, the measured plain count.
 /// 2026-12-15 (L-14): 1234 -> **1235**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1235;
+/// 2026-12-15 (L-15): 1235 -> **1237**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1237;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -422,7 +428,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1235;
 /// 2026-12-15 (L-14): 1340 -> **1341**, +1 for the same reason -- the Windows-step skip-count guard
 /// reads both workflows and the tree as text, so it is cross-platform.
 /// `1362 - 3 - 20 + 3 - 1 = 1341`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1341;
+///
+/// 2026-12-15 (L-15): 1341 -> **1343**, +2 for the same reason -- both new guards read
+/// `docs/P3-GAP-ANALYSIS.md` and `AGENTS.md` as text, so they reach this floor exactly as they
+/// reach Linux's. `1364 - 3 - 20 + 3 - 1 = 1343`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1343;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -2154,5 +2164,269 @@ fn the_plan_and_prompt_parsers_read_the_shapes_they_are_given() {
             "Visual signature — no\ncryptographic weight. This is\nnot a digital signature."
         ),
         "Visual signature — no cryptographic weight. This is not a digital signature."
+    );
+}
+
+/// The body of `docs/P3-GAP-ANALYSIS.md` §1, whitespace-collapsed.
+///
+/// §1 is headed "Where the programme stands (verified)" and is the paragraph an iteration reads
+/// to orient itself: which phase is next, what the suite counts are, which defects are open. It
+/// was written at 1.2.1 and never moved. Slicing only §1 keeps a phrase in the capability matrix
+/// (§C/§H) from satisfying a check about the programme's position, and vice versa.
+fn gap_analysis_programme_state(text: &str) -> Option<String> {
+    let start = text.find("## 1. Where the programme stands")?;
+    let rest = &text[start..];
+    let end = rest.find("\n## 2.")?;
+    Some(collapse_ws(&rest[..end]))
+}
+
+/// The number of rows in `AGENTS.md`'s K20 reproduction table: lines inside the
+/// `## Known open defect` section that begin with a backticked run id.
+///
+/// Counted from the raw section, not [`k20_section`] -- that helper collapses all whitespace to one
+/// line, after which no line begins with `|` and every count would be zero. Counted from the table
+/// itself rather than from its prose, because the prose and the table disagreeing is part of what
+/// this guard watches for. Returns `None` when the section or its table is gone, so a deletion
+/// fails loudly instead of reading as `0` rows that agree.
+fn k20_reproduction_rows(text: &str) -> Option<usize> {
+    let start = text.find("## Known open defect: the Windows suite crashes intermittently")?;
+    let rest = &text[start..];
+    let end = rest.find("## Recorded intermittent:")?;
+    let section = &rest[..end];
+    let rows = section
+        .lines()
+        .filter(|line| line.trim_start().starts_with("| `"))
+        .count();
+    // A table always has a header rule; zero rows means the table was removed and the caller must
+    // not read that as agreement.
+    if rows == 0 {
+        return None;
+    }
+    Some(rows)
+}
+
+/// The reproduction count `docs/P3-GAP-ANALYSIS.md` §1 states, from "N timestamped reproductions".
+///
+/// Reads the numeral immediately before ` timestamped reproductions` and accepts an English word
+/// too, because a later edit may spell it. Returns `None` when the sentence is gone, so a reworded
+/// claim fails as an unread claim rather than silently skipping the comparison. The input must be
+/// whitespace-collapsed, because the sentence wraps in the source.
+fn stated_reproductions(state: &str) -> Option<usize> {
+    let at = state.find("timestamped reproduction")?;
+    let before = &state[..at];
+    let token = before
+        .split_whitespace()
+        .next_back()
+        .map(|word| word.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
+        .unwrap_or_default();
+    token.parse::<usize>().ok().or_else(|| english_count(token))
+}
+
+/// Every frontend test file under `src/`, as `vite.config.ts` collects them (`src/**/*.test.{ts,tsx}`).
+fn frontend_test_file_count() -> usize {
+    let root = repo_root().join("src");
+    let mut count = 0;
+    let mut stack = vec![root];
+    while let Some(path) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".test.ts") || name.ends_with(".test.tsx"))
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// `docs/P3-GAP-ANALYSIS.md` §1 is the programme-state paragraph, and it must state the programme
+/// the tree shows.
+///
+/// ## The defect this closes
+///
+/// At `c2d39bd` the section still read as though the tree were at **1.2.1**. Each of these was
+/// false there and is asserted below:
+///
+/// * "no code is written for" **P3.3 forms** — `editor/forms.rs` is 2,460 lines with three
+///   registered commands (`list_form_fields`, `fill_form_field`, `save_form_fields`), shipped in
+///   1.3.0.
+/// * "The phase order after it is P3.3a, P3.4, P3.5, P3.6" — P3.3a shipped at `v1.4.0`, P3.4 at
+///   `v1.5.0`, P3.5 across `v1.6.0`/`v1.6.1`; the shell is the 1.6.2 development version.
+/// * "**964** plain / **107** ignored, and **1071** with `--include-ignored`" — the pins are
+///   1237/127 and 1364.
+/// * "196 vitest tests in 15 files" — 442 tests in 48 files.
+/// * "page **insert** is missing" — `editor::pages::insert_pages` exists and `commands::insert_pages`
+///   is registered.
+/// * "two timestamped reproductions" with the third "not added to that record" — `AGENTS.md`
+///   carries **three**, and the reason given here for excluding it ("the packaging workflow, not
+///   the Rust test suite") is false: `release-windows.yml`'s `build-windows` job, named "Build
+///   Windows installer", runs `cargo test`.
+///
+/// Same L-1…L-14 class: an instruction carrier stating a fact the source denies. The counts are
+/// **equalities with the pins**, not substrings, so an estimate or a stale number is red; the
+/// phase claims are read against the tree first, so a real reappearance is reported as a defect
+/// rather than a grep mismatch.
+///
+/// Mutation (in `docs/P3-GAP-ANALYSIS.md`, the file this reads): restoring the count `964` must
+/// fail the count assertion; restoring "no code is written for" must fail the phase assertion;
+/// changing the reproduction sentence to "two" must fail the cross-document assertion.
+#[test]
+fn the_gap_analysis_programme_state_matches_the_tree() {
+    let doc = read("docs/P3-GAP-ANALYSIS.md");
+    let state = gap_analysis_programme_state(&doc).expect(
+        "docs/P3-GAP-ANALYSIS.md no longer carries a `## 1. Where the programme stands` section \
+         ending at `## 2.`. It is the paragraph an iteration reads to orient itself; deleting it \
+         to quiet this guard would leave the programme's position unstated, not corrected.",
+    );
+
+    // Tree first. If any of these disappears, the phase genuinely regressed and this guard's
+    // absence assertions would be checking a claim that is true again.
+    let root = repo_root();
+    assert!(
+        root.join("src-tauri/src/editor/forms.rs").exists(),
+        "precondition: P3.3 forms shipped as `editor/forms.rs`; if it was removed, re-read §1 \
+         before editing either -- the phase assertion below is about this file."
+    );
+    let lib = read("src-tauri/src/lib.rs");
+    for command in [
+        "commands::fill_form_field",
+        "commands::insert_pages",
+        "commands::compress_document",
+    ] {
+        assert!(
+            lib.contains(command),
+            "precondition: `{command}` is registered in `lib.rs`. §1 says the corresponding \
+             phase is not written; if that stopped being true, the tree changed, not the doc."
+        );
+    }
+    assert!(
+        root.join("src-tauri/src/ocr/mod.rs").exists(),
+        "precondition: P3.5 OCR shipped as `ocr/mod.rs`"
+    );
+
+    // The counts, as equalities with the pins this file owns.
+    for expected in [
+        format!("**{PLAIN_PASSED}** plain"),
+        format!("**{PLAIN_IGNORED}** ignored"),
+        format!("**{INCLUDED_PASSED}** with"),
+    ] {
+        assert!(
+            state.contains(&expected),
+            "docs/P3-GAP-ANALYSIS.md §1 must state the pinned suite count `{expected}`. It is the \
+             paragraph a reader trusts for 'is a green run normal', and a stale number there tells \
+             a correct run it is a count change and should halt."
+        );
+    }
+    let files = frontend_test_file_count();
+    assert!(
+        state.contains(&format!("**{files}** vitest test files")),
+        "docs/P3-GAP-ANALYSIS.md §1 must state the measured frontend suite size `**{files}** \
+         vitest test files` -- `vite.config.ts` collects `src/**/*.test.{{ts,tsx}}`, and that \
+         glob reaches {files} files today."
+    );
+
+    // The phase-position claims that the tree denies.
+    for stale in [
+        "no code is written for it",
+        "P3.3 forms** is the next phase",
+    ] {
+        assert!(
+            !state.contains(stale),
+            "docs/P3-GAP-ANALYSIS.md §1 still says `{stale}`, but P3.3 forms shipped in 1.3.0. \
+             Describe the current position; do not reproduce the superseded sentence."
+        );
+    }
+    assert!(
+        !state.contains("page **insert** is missing"),
+        "docs/P3-GAP-ANALYSIS.md §1 still says `page **insert** is missing`, but \
+         `editor::pages::insert_pages` exists and `commands::insert_pages` is registered."
+    );
+
+    // The reproduction count must agree with `AGENTS.md`'s table. Two instruction carriers stating
+    // different counts of the same defect is the drift this guard exists for; the table is counted
+    // rather than its prose read, so a prose-only edit cannot make them appear to agree.
+    let agents = read("AGENTS.md");
+    let rows = k20_reproduction_rows(&agents).expect(
+        "AGENTS.md no longer carries the K20 reproduction table; the K20 section's shape changed \
+         and this cross-document check is now blind",
+    );
+    let stated = stated_reproductions(&state).expect(
+        "docs/P3-GAP-ANALYSIS.md §1 no longer states an `N timestamped reproductions` count; the \
+         K20 paragraph was reworded and this check cannot read it",
+    );
+    assert_eq!(
+        stated, rows,
+        "docs/P3-GAP-ANALYSIS.md §1 states {stated} timestamped reproductions while AGENTS.md's \
+         K20 table carries {rows}. Both are instruction carriers; they must count the same defect \
+         the same way."
+    );
+    assert!(
+        !state.contains("not the Rust test suite"),
+        "docs/P3-GAP-ANALYSIS.md §1 gives `not the Rust test suite` as the reason the third \
+         reproduction is separate, but `release-windows.yml`'s `build-windows` job -- named \
+         'Build Windows installer' -- runs `cargo test`. The third reproduction is the same \
+         signature, not a separate intermittent."
+    );
+}
+
+/// The three parsers above, fed hand-written samples so a broken one fails on its own test rather
+/// than returning a plausible answer.
+///
+/// Each sample carries the *defect* shape beside the correct one. Without the pairs, a parser that
+/// ignored its input would still satisfy the guard above by reading the real files.
+#[test]
+fn the_gap_analysis_parsers_read_the_shapes_they_are_given() {
+    // The §1 slicer: it must stop at `## 2.`, so a count in a later section cannot satisfy §1.
+    let sample = "## 1. Where the programme stands (verified)\n\n**964** plain\n\n## 2. Charter\n\n**1235** plain\n";
+    assert_eq!(
+        gap_analysis_programme_state(sample).as_deref(),
+        Some("## 1. Where the programme stands (verified) **964** plain"),
+        "the slicer must return §1 only, up to `## 2.`; a slicer that ran to the end of the file \
+         would let a later section's count satisfy a §1 assertion"
+    );
+    assert_eq!(gap_analysis_programme_state("no heading here"), None);
+
+    // The reproduction-row counter: a header rule and a prose line are not rows.
+    let agents_sample = "## Known open defect: the Windows suite crashes intermittently\n\n\
+        | Run | Commit | What it shows |\n\
+        |---|---|---|\n\
+        | `40908435884` attempt 1 | `3942c8c` | crashed |\n\
+        | `41278018858` | `94d2d34` | crashed |\n\
+        three timestamped reproductions\n\n\
+        ## Recorded intermittent: something\n";
+    assert_eq!(
+        k20_reproduction_rows(agents_sample),
+        Some(2),
+        "the counter must count table rows with a backticked run id, not the header rule or the \
+         prose line"
+    );
+    assert_eq!(
+        k20_reproduction_rows("## Known open defect: the Windows suite crashes intermittently\n\nno table\n\n## Recorded intermittent: x\n"),
+        None,
+        "a removed table must be `None`, not `0`, so the caller fails rather than reading \
+         agreement from an absence"
+    );
+
+    // The stated-count parser: a numeral and an English word both read; a reworded claim is `None`.
+    assert_eq!(
+        stated_reproductions("has **three** timestamped reproductions, the three rows"),
+        Some(3)
+    );
+    assert_eq!(
+        stated_reproductions("has 2 timestamped reproductions"),
+        Some(2)
+    );
+    assert_eq!(
+        stated_reproductions("the reproductions are listed below"),
+        None,
+        "a reworded sentence must be `None` so a moved count fails as unread, not as agreement"
     );
 }

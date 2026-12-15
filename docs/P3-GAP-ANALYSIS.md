@@ -21,29 +21,33 @@ re-verified since.
 ## 1. Where the programme stands (verified)
 
 - **Shipped:** P0 → P2.7.6, **P2.7.7** (Type0/CID embedding) inside 0.9.0, **P2.8** (line-level
-  reflow) closed at `v1.0.0`, **P3.1** annotations breadth at `v1.1.0`, and **P3.2** protect,
-  redaction and offline signatures at `v1.2.0`. The P2.7.7 record is `docs/RELEASE-NOTES.md`
-  §0.9.0, including the corrected build → hand-confirm → tag order.
-- **In flight:** nothing. **P3.3 forms** is the next phase and has a design
-  (`docs/P3.3-forms-DESIGN.md`) awaiting sign-off; no code is written for it. The phase order
-  after it is P3.3a, P3.4, P3.5, P3.6 (`docs/P3-PLAN.md` §1).
-- **Test posture:** **964** plain / **107** ignored, and **1071** with `--include-ignored`
-  (measured 2026-11-14; the Linux job pins 107 ignored, the Windows job asserts 0 after
-  `--include-ignored`). Plus 196 vitest tests in 15 files. Guards cover the CI itself, the docs
-  citations, the fixture tree, and the release-version carriers.
-- **Open ledger (small):** page **insert** is missing and `pages::merge` is dead code (B1b); U-3
-  (the page-operation leg of multi-level undo) is tracked in the
-  parity plan; the Windows `STATUS_ACCESS_VIOLATION` has two timestamped reproductions
-  (`40908435884` attempt 1, `41278018858` on a documentation-only commit with `324c131` passing
-  the same job twenty minutes earlier) — together they rule out anything code-dependent. The
-  cause remains unidentified (record: AGENTS.md, `docs/RELEASE-NOTES.md` §0.9.1). **A third
-  candidate was examined on 2026-11-14 and is *not* added to that record:** release run
-  `43075237167` failed attempt 1 and passed attempt 2 on the same SHA `27138bc`, which looks like
-  the same signature, but the failing job is **"Build Windows installer"** — the packaging
-  workflow, not the Rust test suite — so it is a separate intermittent and is recorded separately
-  rather than folded in. **Also distinct from the Windows CI *hang* diagnosed and fixed on
-  2026-11-14** (`c71a270`): a global `Pdfium` mutex taken twice in one process, a different defect
-  in a different binary, which does not explain the crash.
+  reflow) at `v1.0.0`, **P3.1** annotations breadth at `v1.1.0`, **P3.2** protect, redaction and
+  offline signatures at `v1.2.0`, **P3.3** forms at `v1.3.0`, **P3.3a** Fill & Sign at `v1.4.0`,
+  **P3.4** organize completion and Compress at `v1.5.0`, and **P3.5** on-device OCR across
+  `v1.6.0` (text from scans) and `v1.6.1` (search finds the words). The P2.7.7 record is
+  `docs/RELEASE-NOTES.md` §0.9.0, including the corrected build → hand-confirm → tag order.
+- **In flight:** **1.6.2** is an explicit development marker, not a release; it builds toward
+  **1.7.0**, the **P3.6** shell. Its rows are gate-green and await a hand-confirmed installer
+  (ruling Q9). The highest published tag is `v1.6.1`. The phase order after the shell is P3.7
+  (the shell defects the hand test found) and then P3.8, the selectable-text layer
+  (`docs/P3-PLAN.md` §1).
+- **Test posture:** **1237** plain / **127** ignored, and **1364** with `--include-ignored` (the
+  Linux job pins 127 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **48**
+  vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
+  itself, the docs citations, the fixture tree, and the release-version carriers.
+- **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed
+  in P3.4 through `insert_pages`, which `combine_documents` also uses, but `merge` itself has no
+  production caller. U-3 (the page-operation leg of multi-level undo) is tracked in the parity
+  plan. The Windows `STATUS_ACCESS_VIOLATION` has **three** timestamped reproductions, the three
+  rows of `AGENTS.md`'s table: `40908435884` attempt 1 (`3942c8c`), `41278018858` (a
+  documentation-only commit), and `43075237167` attempt 1 (`27138bc`, whose binary is
+  `textedit_gates`, and which passed on a same-SHA attempt 2). Together they rule out anything
+  code-dependent; the cause remains unidentified (record: `AGENTS.md`,
+  `docs/RELEASE-NOTES.md` §0.9.1). **The third is the same signature, not a separate
+  intermittent:** the failing job is `release-windows.yml`'s *"Build Windows installer"*, and that
+  job runs `cargo test`, so it is the Rust suite, not packaging. **Also distinct from the Windows
+  CI *hang* diagnosed and fixed on 2026-11-14** (`c71a270`): a global `Pdfium` mutex taken twice in
+  one process, a different defect in a different binary, which does not explain the crash.
 - ~~Dead helper `text_without_rise()` has zero callers (T1).~~ **Closed.** Struck
   2026-11-01 after the loop's challenge: `text_without_rise` was deleted in
   `dcffa91`, shipped inside 0.9.0. It is the third time this item resurfaced as
@@ -95,15 +99,15 @@ ours, listed in §4) / **Out** (charter or rejected).
 ### C. Forms (report §2.3)
 | Capability | State | Notes |
 |---|---|---|
-| AcroForm fill + save | Missing | **P3.3**; design `docs/P3.3-forms-DESIGN.md`. The old "form FFI spike (P2 §1 facts F1/F7)" note was **measured wrong 2026-11-13** — F1/F7 are annotation-creation and true redaction, not forms; text fill works through the public API. Buttons do not: `set_checked` in pdfium-render 0.8.37 returns `Ok` and writes a string-typed `/V` with no `/AS`, so the writer is ours (ruled 2026-11-14) |
-| FDF/XFDF/XML import-export | Missing | P3.3/P3.1 pair |
-| Field authoring (create fields, tab/calculation order) | Missing | optional later; design spike first |
+| AcroForm fill + save | **Have** (1.3.0, P3.3; hand-tested) | `editor/forms.rs`; commands `list_form_fields`, `fill_form_field`, `save_form_fields`. Field validation happens against the document *before* anything is written; an invalid value refuses the whole fill and produces no file. Certification signatures gate the fill by their permitted level. The old "form FFI spike (P2 §1 facts F1/F7)" note was **measured wrong 2026-11-13** — F1/F7 are annotation-creation and true redaction, not forms. Buttons do not go through `set_checked` in pdfium-render 0.8.37 (it returns `Ok` and writes a string-typed `/V` with no `/AS`), so the writer is ours (ruled 2026-11-14) |
+| FDF/XFDF/XML import-export | **Partial** | **Annotation** XFDF shipped in P3.1 (`export_xfdf`/`import_xfdf`/`save_xfdf`). **Form-data** XFDF is `xfdf::form_data` (P3.3); it has no command registration, so it is in-process only. **FDF is not implemented** and, by ruling of 2026-11-14, will not be in 1.3.0 — refused by name with XFDF named as supported (`docs/DECISIONS.md` §10 R7) |
+| Field authoring (create fields, tab/calculation order) | Missing | optional later; design spike first — `forms.rs` has no field-creation path |
 | Barcode fields (PDF417/QR) | Missing | optional later |
 
 ### D. Fill & Sign (report §2.4)
 | Capability | State | Notes |
 |---|---|---|
-| Drawn/typed/image signature overlay | Missing | **P3.3a** — ruled 2026-11-14 to be its own phase, the one after forms (it shares no machinery with AcroForm); visual-only, feasible with the existing page-object machinery |
+| Drawn/typed/image signature overlay | **Partial** (1.4.0, P3.3a) — drawn and typed **Have**, image **Missing** | `/Ink` with an `/AP` appearance stream for drawn, `/FreeText` with its own `/DR` for typed. **Image signatures are out of 1.4.0 by ruling** (Q1, 2026-11-22): they need a new writer path emitting an image XObject with a colour space, an `/SMask` and a decompression-bomb guard — scoped out rather than half-built |
 | Auto-detect form fields | Missing | P3.3 optional row |
 
 ### E. Security (report §2.5)
@@ -130,11 +134,11 @@ veraPDF would serve PDF/UA-style checks when standards work happens.
 | Acrobat tool | State |
 |---|---|
 | Edit PDF (in-place text) | **Have — the programme's deep capability** (P2.4…P2.7.7; six recorded divergences) |
-| Organize Pages | Partial: delete/rotate/extract/split Have; **insert missing, merge dead** (B1b) → P3.4 |
-| Combine Files | Missing → P3.4 (same fix as B1b) |
-| Compress / Optimize | Missing → P3.4 via qpdf sidecar (R4) |
+| Organize Pages | **Have** (1.5.0, P3.4): delete/rotate/extract/split/move, **insert** (`insert_pages`, also used by `combine_documents`), crop and page numbering. `pages::merge` remains dead code — no production caller — and is the one open B1b half |
+| Combine Files | **Have** (1.5.0, P3.4) — `combine_documents`, built on `insert_pages` |
+| Compress / Optimize | **Have** (1.5.0, P3.4) via the bundled qpdf sidecar (R4) — refuses an intact signature rather than destroying it |
 | Create/Export PDF (Office, HTML2PDF) | Missing; heavy worker work; optional-later |
-| Scan & OCR | Missing → P3.5 (R2) behind `TextExtractor` |
+| Scan & OCR | **Have** (1.6.0, P3.5) — automatic at import behind `TextExtractor`, on-device tesseract 5.3.0, with a text layer read first and recognition only when that is empty. 1.6.1 made the recognised words findable by search |
 | Protect / Redact | **Have** (1.2.0, P3.2) — one tool, two panels: *Protect…* writes a password/permission copy, *Redact* marks and applies true content removal |
 | Certificates | **Have** (1.2.0, P3.2), with one gap named rather than glossed: signing from a **PFX** (import a `.pfx`/`.p12` and its password), offline verification, the four-state badge, and certification (DocMDP). The **Windows store is read and listed** (`editor/signature/winstore.rs`, `identity.rs`) and a certificate whose private key the store holds is shown as `can_sign` — but **signing with a store-held private key is not implemented**, so that certificate cannot yet be used to produce a signature. Listed, not silently hidden |
 | Index/Catalog | Divergent (D-8): the library's FTS5 index serves the local scale better |
@@ -142,7 +146,7 @@ veraPDF would serve PDF/UA-style checks when standards work happens.
 | Compare Files | Missing; optional-later |
 | Rich Media / 3D / Flash-era | Out (report §4.2.16: lowest ROI) |
 | Action Wizard / custom tools | Out (tied to the JS/plugin story) |
-| Prepare Form | Missing → P3.3 |
+| Prepare Form | **Have** (1.3.0, P3.3) — fill and save; field *authoring* is not built (see §C) |
 | Stamp / Measure / JS developer / A11y wizards | **Missing** — stamps did not ship in P3.1 (D-A1's 13 types exclude them); measure and the JS developer tool are optional-later; the A11y wizards belong to the accessibility suite |
 | Unified Share / Send & Track / Mobile Link | Out (charter) |
 
@@ -183,8 +187,10 @@ gaps → polish.
    "half-done reflow" class this row used to carry is retired.
 2. Capability gaps, in the user-ruled order (DECISIONS §9 + `docs/P3-PLAN.md`):
    P3.1 annotations breadth ✅ → P3.2 protect/redact + offline signatures ✅ →
-   **P3.3 forms** (next; design awaiting sign-off) → P3.3a Fill & Sign (inserted
-   2026-11-14) → P3.4 organize completion + compress → P3.5 OCR → P3.6 view modes.
+   P3.3 forms ✅ → P3.3a Fill & Sign ✅ → P3.4 organize completion + compress ✅ →
+   P3.5 OCR ✅ → P3.6 view modes (1.6.2 development version, gate-green, awaiting the Q9
+   installer hand-confirm) → P3.7 the shell defects that hand test found → P3.8 the
+   selectable-text layer.
 3. Optional-later list and the two Out-forever lists close the matrix.
 
 The shipped refusals (`rotated-text`, `run-mismatch`, `nested-xobject`, `GLYPHS_NOT_COVERABLE`,

@@ -2789,6 +2789,44 @@ programme with its own design gate.
   was confirmed by `cmp -s` plus a green re-run. Counts moved +1 in both shapes, measured
   (1235/127 and 1362/0); the Windows floor derived `1362 - 3 - 20 + 3 - 1 = 1341`.
 
+- **[x] L-15 (loop infrastructure)** **`docs/P3-GAP-ANALYSIS.md` §1 — "Where the programme stands
+  (verified)" — was written at 1.2.1 and never moved.** It is the paragraph an iteration reads to
+  orient itself, and every load-bearing claim in it was false against the 1.6.2 tree:
+  * "**P3.3 forms** is the next phase … no code is written for it" — `editor/forms.rs` is 2,460
+    lines with `list_form_fields`/`fill_form_field`/`save_form_fields` registered; shipped in
+    **1.3.0**.
+  * "The phase order after it is P3.3a, P3.4, P3.5, P3.6" — P3.3a shipped at `v1.4.0`, P3.4 at
+    `v1.5.0`, P3.5 across `v1.6.0`/`v1.6.1` (tags and `docs/RELEASE-NOTES.md`).
+  * "**964** plain / **107** ignored, and **1071** with `--include-ignored`; 196 vitest tests in
+    15 files" — the pins are 1237/127 and 1364, and the frontend suite is 48 test files.
+  * "page **insert** is missing" — `editor::pages::insert_pages` exists and
+    `commands::insert_pages` is registered; `combine_documents` is built on it.
+  * The K20 sentence was doubly wrong: it said "two timestamped reproductions" and excluded the
+    third as "the packaging workflow, not the Rust test suite". `AGENTS.md` carries **three**, and
+    the third job is `release-windows.yml`'s *"Build Windows installer"*, which runs `cargo test`.
+  The capability matrix echoed the same staleness: §C said AcroForm fill was Missing, §D said the
+  signature overlay was Missing, §H said insert/combine/compress/OCR/Prepare Form were Missing,
+  and §5 put P3.3 "next; design awaiting sign-off". All were rewritten to the tree.
+  **Fixed 2026-12-15 (iteration 79).** Guarded by
+  `the_gap_analysis_programme_state_matches_the_tree` plus
+  `the_gap_analysis_parsers_read_the_shapes_they_are_given` in `tests/test_count_pins.rs`. The
+  guard reads the **tree first** — `editor/forms.rs`, `ocr/mod.rs`, and three `lib.rs` command
+  registrations must exist before the absence assertions run, so a genuine regression is reported
+  as a defect rather than a grep mismatch. Counts are asserted as equalities with the pins
+  (`**1237** plain`, etc.), the frontend size as `**48** vitest test files` from a directory walk
+  of `src/**/*.test.{ts,tsx}`, and the reproduction count is **cross-document**: `AGENTS.md`'s
+  table rows are counted from the raw section (`k20_section` collapses whitespace, after which no
+  line begins with `|`) and compared to the numeral before ` timestamped reproductions`.
+  **Three mutations, each in the guarded file, each restored green after** (runtime-read class):
+  `1237`→`964` in `docs/P3-GAP-ANALYSIS.md` → CAUGHT; re-inserting "no code is written for it" →
+  CAUGHT; `**three**`→`**two**` timestamped reproductions → CAUGHT on the cross-document
+  assertion. `git diff --stat` named the doc on all three. Counts moved **+2** in both shapes,
+  measured not incremented (1235→1237, 1362→1364); the Windows floor re-derived
+  `1364 - 3 - 20 + 3 - 1 = 1343`. **Trap recorded:** a manual `--include-ignored` run without the
+  gate's `OCR_EXE` export fails `d21_a_decorated_passport_page_is_searchable` and stops cargo at
+  that binary, reporting 979 rather than 1364 — read the count as a measurement only when
+  `OCR_EXE` is set as `scripts/ralph/gate.sh` sets it.
+
 ---
 
 ## Loop notes for this section
