@@ -172,6 +172,19 @@ fn frontend_file(relative: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
+/// A file's text with its `import` lines removed.
+///
+/// A mount check asks "is this component *rendered*", and an import line naming it is the opposite
+/// answer dressed as the same text. Every call site strips imports first so a file that imports
+/// `<SignAction` and never renders it fails, rather than passing on the import.
+fn without_import_lines(source: &str) -> String {
+    source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("import "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// D-SG7 requires the four states to be the *rendered* badge, not merely a computed enum. A
 /// component that exists, is tested, and is never mounted satisfies nothing -- and that is not a
 /// hypothetical failure mode here: `sign_save` was fully built, fully tested, and unreachable from
@@ -300,22 +313,34 @@ fn the_badge_colour_comes_from_the_backend_boolean() {
 ///
 /// The trigger and the dialog are checked separately because they are the two halves that can drift:
 /// a button with no dialog, or a dialog nothing opens.
+///
+/// **P3.7d D-4 moved the trigger into the `certificate` arm of the panel host**, so
+/// `src/App.tsx` no longer names `<SignAction` — this guard would have passed over an empty
+/// reading of the wrong file had it kept its old shape. It now checks the two facts the move
+/// preserves: the panel host renders the trigger, and `App` mounts that host. The end-to-end
+/// claim ("click the card, press the trigger, the dialog appears") is the mounted case in
+/// `src/App.reachability.test.tsx`, which a source scan cannot replace.
 #[test]
 fn the_sign_dialog_is_mounted_in_the_app_not_only_imported() {
-    let app = frontend_file("src/App.tsx");
-    let without_imports: String = app
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("import "))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let pane = frontend_file("src/components/EditorPane.tsx");
+    let pane_body = without_import_lines(&pane);
     assert!(
-        without_imports.contains("<SignAction"),
-        "App.tsx imports the sign action but never renders it, so a user has no way to sign a \
+        pane_body.contains("<SignAction"),
+        "the tool-settings host never renders `<SignAction`, so a user has no way to sign a \
          document -- the same unreachable-surface defect `sign_save` had"
     );
     assert!(
-        !without_imports.contains("<SignDialog") || without_imports.contains("<SignAction"),
+        !pane_body.contains("<SignDialog") || pane_body.contains("<SignAction"),
         "SignDialog is mounted directly, bypassing the trigger that owns it"
+    );
+
+    let app = frontend_file("src/App.tsx");
+    let app_body = without_import_lines(&app);
+    assert!(
+        app_body.contains("<EditorPane"),
+        "App.tsx never mounts the tool-settings host, so the panel -- and the Sign trigger inside \
+         it -- is on no path a user can reach; the host's own render is not evidence that the \
+         shell mounted it"
     );
 }
 

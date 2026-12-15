@@ -34,8 +34,6 @@ import {
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
-import { SignAction } from "./components/SignDialog";
-import { ProtectAction } from "./components/ProtectDialog";
 import type { JumpRequest, ViewerHandle } from "./components/ViewerPane";
 import type { NavigationTarget } from "./components/Menu";
 import { EditorProvider } from "./state/EditorProvider";
@@ -245,6 +243,11 @@ function Workspace() {
       // P3.7.7: the OCR surface was the last tool mounted for every open document regardless of
       // the tool chosen; it is now the `ocr` panel, opened from this card.
       else if (entry.id === "ocr") setPanelTool("ocr");
+      // P3.7d D-4: the last two always-on actions join the host. Their cards already declared
+      // `surface: "dialog"`; the trigger they name now lives inside the tool's own panel instead
+      // of the document row, so it appears when the tool is chosen and not before.
+      else if (entry.id === "protect") setPanelTool("protect");
+      else if (entry.id === "certificate") setPanelTool("certificate");
       // P3.7d D-3: `Find text` owns no panel -- it launches the search column beside the page.
       // Opening the column here is what makes the card a launcher rather than a label; the
       // column's declaration in the catalogue is `column` for the same reason. The card needs no
@@ -511,6 +514,10 @@ function Workspace() {
                   entry={selected}
                   currentPage={visiblePage}
                   panelTool={panelTool}
+                  signedTick={signedTick}
+                  // Re-read the badge after signing: the file is now signed, so leaving the old
+                  // verdict on screen would show `unsigned` for a document the user just signed.
+                  onSigned={() => setSignedTick((tick) => tick + 1)}
                 />
                 {/* The document area (P3.6 S3.1, design §2): the page column and the browsing
                     pane are **members of one row**, so an open pane narrows the page rather than
@@ -571,23 +578,14 @@ function Workspace() {
                     than inside a pane so it is never conditional on which pane is open: a signature
                     the user cannot see is a check they cannot benefit from. */}
                 {selected && <SignatureBadgeChip documentId={selected.id} />}
-                {/* The badge reports; this is how a signature gets there in the first place. Placed
-                    beside the badge so the state and the action that produces it are found together,
-                    and outside any pane for the same reason the badge is. */}
-                {/* SCOPE-A's write path had no UI at all: `protect_document` was registered, tested and
-                    unreachable. Placed beside Sign for the same reason Sign sits beside the badge --
-                    the file-level actions are found together, and both write a sibling copy rather than
-                    touching the original. */}
-                {selected && <ProtectAction documentId={selected.id} />}
-                {selected && (
-                  <SignAction
-                    documentId={selected.id}
-                    // Re-read the badge after signing: the file is now signed, so leaving the old
-                    // verdict on screen would show `unsigned` for a document the user just signed.
-                    onSigned={() => setSignedTick((tick) => tick + 1)}
-                    signedTick={signedTick}
-                  />
-                )}
+                {/* P3.7d D-4: Protect and Sign are no longer mounted here. They were the last two
+                    actions rendered unconditionally in the document row, so they appeared for every
+                    open document whether or not the user had chosen anything -- the always-on
+                    surface P3.7 exists to delete. They are now the `protect` and `certificate` arms
+                    of the panel host in `EditorPane`, summoned by their catalogue cards (`Protect a
+                    PDF`, `Use a certificate`), which already declared `surface: "dialog"`. The
+                    badge above stays: it is a *report*, not an action, and D-SG7 requires it to be
+                    rendered, not merely computed. */}
               </EditorProvider>
             </>
           ) : (

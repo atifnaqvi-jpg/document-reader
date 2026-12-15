@@ -2187,9 +2187,18 @@ while landing D-3) is the interaction of the two, and is the same class.
 
 ---
 
-- [ ] **D-5 (found 2026-12-15 on the 1.6.2 build) — Protect and Sign are still always on screen.**
+- [x] **D-5 (found 2026-12-15 on the 1.6.2 build) — Protect and Sign are still always on screen.**
   **Renumbered from D-4:** iteration 65 claimed D-4 for the focus-mode search restore before this
   row was written, so this is the next free letter. The two are unrelated.
+  **Corrected 2026-12-15 (iteration 67): Sign belongs to `certificate`, not `fillsign`.** The row
+  below said *"`fillsign` for signing"* and *"choosing `fillsign` shows Sign's"*. The tree denies
+  both: `SignAction`/`SignDialog` is the **cryptographic** flow, and its catalogue card is
+  `certificate` (`label: "Use a certificate"`); `fillsign` is declared `label: "Fill & Sign"` and
+  its panel says in terms *"No certificate, no level, no verdict. That is `SignDialog`'s
+  cryptographic flow"* (`FillSignPanel.tsx:21`). `docs/P3.3a-fill-and-sign-DESIGN.md` §10.2 forbids
+  the two appearing adjacent, so a "Sign…" control inside the Fill & Sign panel would be the
+  defect, not the fix. The original wording is kept below as the reason; the implementation and its
+  guard (a case asserting Sign is *absent* from the Fill & Sign panel) use `certificate`.
   `App.tsx:581` renders `<ProtectAction>` and `:583` renders `<SignAction>` **unconditionally** in
   the persistent document row, so both appear for every open document whether or not the user has
   chosen anything. The user's report is exact: *"protect and sign buttons at the bottom … should
@@ -2219,7 +2228,8 @@ while landing D-3) is the interaction of the two, and is the same class.
   **Acceptance (mounted), three parts:**
   1. With a document open and **no tool chosen**, neither "Protect…" nor "Sign…" is in the
      persistent row.
-  2. Choosing the `protect` card shows Protect's surface; choosing `fillsign` shows Sign's.
+  2. Choosing the `protect` card shows Protect's surface; choosing `certificate` shows Sign's, and
+     the Fill & Sign panel carries none (corrected above).
   3. The signature badge is **still present** with no tool chosen.
 
   **Mutations:** (a) re-mount `ProtectAction` unconditionally → case 1 dies; (b) remove the badge

@@ -4076,3 +4076,116 @@ the library or not -- and then both pins consulted.
     fullscreen snapshot (`chromeBeforeFullscreen`), so a restore from the card while in fullscreen
     behaves exactly like Menu → "Show side panels" and does not confuse the Escape-restores-chrome
     rule (P1.9 D4). A bespoke `setChromeHidden(false)` would have skipped that.
+
+## Iteration 66 — P3.7d (no startable row; corrected D-2's false premise) — green
+- Task: P3.7d's five rows (D-1, D-1b, D-2, D-3, D-4) are all `[x]`, so no row is startable. Instead
+  of a fourth blind blocked pass, I did the check iteration 46 established — verify a committed
+  claim the loop acts on against the tree — and it found a real defect: D-2's row opened with a
+  present-tense premise the source denies, guarded by nothing. Corrected it.
+- Test: **none written, and that is correct here — say why.** This is a docs-only correction to a
+  record, not a behaviour. There is no acceptance test to write: the property is "the plan's text
+  agrees with the tree", and the text would have to *quote* the false sentence to record it (it
+  does, deliberately), so any `contains`-style guard is self-defeating by construction — it would
+  fail on the very correction that fixes the defect. That is also why the L-1…L-5 guards could not
+  be reused: each pins a *value* (a count, a flag) that has one correct form; here the correct form
+  is prose that must mention the wrong one. Recorded as a known unguardable carrier rather than
+  papered over with a vacuous substring check (the A7 "shape of its own reading" lesson).
+- Files: `scripts/ralph/IMPLEMENTATION_PLAN.md` (D-2's first paragraph: the false premise replaced
+  by the measured truth; the original framing kept below as the reason, D-3's convention); this log.
+  **No product code changed** — `git status` showed only these two docs files before committing.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1224 passed / 127 ignored**, AND
+  `--include-ignored` **1351 passed / 0 ignored** (both exact pins, read from the gate's own
+  summary lines, not incremented), fmt clean, clippy clean (`-D warnings`), tsc clean, vitest
+  **434 passed** (47 files). No guard reads `IMPLEMENTATION_PLAN.md` or `LOOP_LOG.md`
+  (`git grep` over `src/`, `src-tauri/src/`, `src-tauri/tests/` returns nothing), so a docs-only
+  edit cannot move the suite; the green stands on the unchanged code.
+- Commit: see follow-up (`docs(p3.7d): D-2's corrected premise — the tab strip was never in the
+  chrome focus mode hides`)
+- Learned:
+  - **The false premise, precisely.** The row said *"The tab strip is inside the chrome that
+    `Menu.tsx:196` hides with `chromeHidden`"*. In the tree: `<TabStrip>` is a **sibling** of
+    `<main className="workspace">` (`App.tsx:439` vs `:456`), so `.workspace.chrome-hidden …`
+    cannot reach it; no `.chrome-hidden` rule names `.tab-strip` (`App.css:331-339` hides only
+    `.sidebar`, `.search-sidebar`, `.metadata`); and `Menu.tsx` hides nothing — the cited line is
+    the `role="menuitem"` button, whose `onClick` calls `onToggleChrome()` and whose *label* reads
+    `chromeHidden`. It was false when written too: at `4b9260c` (the commit that added the row) the
+    tab strip was already at line 408, before `<main>` at 425. The row's own sibling guard says so
+    in as many words — *"the tab strip is the other route and also survives"*
+    (`src/App.focus-tools.test.tsx:112`) — so the plan contradicted its own test.
+  - **The real defect D-2 fixed is unchanged and still correctly described below the premise.**
+    The *panel* both the tab and the Menu open was styled away by
+    `.workspace.chrome-hidden .tools-panel { display: none }` (S1.2) — "present in the DOM, absent
+    to the user", not a missing entry point. Only the premise was wrong; the diagnosis, the fix
+    (drop `.tools-panel` from the hide rule) and its two guards stand.
+  - **Why it matters enough to spend an iteration on.** A later iteration reading D-2 would go
+    looking for a `.chrome-hidden .tab-strip` rule to remove, find none, and either invent one to
+    "fix" or conclude the guard is broken. This is the same hazard as a stale count pin (a
+    committed number the tree denies) and the same hazard as iteration 46's stale "section
+    blocked" note — both send a correct iteration to fix phantom work. It is the L-1…L-5 class one
+    carrier further, and the carrier is the *plan itself*, which no guard reads.
+  - **Do not add a guard that quotes a defect to prove its absence.** The correction has to contain
+    the false sentence to record it. A guard asserting that sentence is absent would fail on the
+    fix; a guard asserting it is present would pass on the defect. Neither direction is the
+    property. When a record must mention what was wrong, the honest artefact is the dated
+    correction with the evidence inline — which is what landed.
+  - **Next startable: none in this loop's scope.** P3.7d's five rows are `[x]`; P3.7.1–P3.7.7 are
+    `[x]` with the phase `[~]` awaiting the installer hand-test (Q9, a human step); S5.1/S5.2 are
+    `[>` to P3.8 (a different programme, out of scope); C-9/U-3 is ruled separate; P2.7.6 is `[~]`
+    awaiting an installer hand-test. The loop should not open a fourth blocked re-read.
+
+## Iteration 67 — P3.7d D-5 (Protect and Sign are summoned from their cards, not always on screen) — green
+- Task: Remove `ProtectAction`/`SignAction` from the always-on document column; mount them only in
+  the `protect` and `certificate` arms of the panel host, summoned by their catalogue cards. Keep
+  `SignatureBadgeChip` where it is (D-SG7: rendered, not merely computed).
+- Test: `src/App.protect-sign.test.tsx`, 4 cases — **red before: yes**. Case 1 ("neither action with
+  no tool chosen") failed with `expected <button type="button"> to be null`, which is the
+  always-mounted `Protect…`; the other three passed as preconditions. Mounted through `Root`, not a
+  source scan: the row's claim is about what is on screen, and `App.persistent-row.test.tsx` could
+  not see these two because they sat *outside* `.editor-actions`.
+- Files: `src/App.tsx` (both actions deleted from the document column; two `chooseCatalogueTool` arms
+  `protect`/`certificate`; `signedTick`/`onSigned` passed to the host), `src/components/EditorPane.tsx`
+  (two panel arms, two props, two mode-label arms), `src/components/toolCatalogue.ts` (`PanelToolId`
+  widened by `protect`, `certificate`), `src-tauri/tests/app_css_chrome.rs` (the sign-mount guard
+  re-pointed from `App.tsx` to `EditorPane.tsx` + a new `App`-mounts-the-host assertion),
+  `src/App.protect-sign.test.tsx` (new), `scripts/ralph/IMPLEMENTATION_PLAN.md`, this log.
+- Gate: `scripts/ralph/gate.sh` **green**. cargo test **1224 passed / 127 ignored**, AND
+  `--include-ignored` **1351 passed / 0 ignored** (both exact pins, unchanged), fmt clean, clippy
+  clean (`-D warnings`), tsc clean, vitest **438 passed** (48 files; 434→438 from the new 4-case
+  file). No carrier moves: the vitest count is pinned only as a Rust floor (`-lt 1224`), not a
+  literal, and 438 is above it.
+- Commit: this commit.
+- Learned:
+  - **A second agent was editing this same working tree, and the collision was measurable.** While
+    this iteration was reading the row, another writer modified `App.tsx`, `EditorPane.tsx`,
+    `toolCatalogue.ts` and `app_css_chrome.rs` (mtimes 00:55–00:58), added its own
+    `src/App.protect-sign.test.tsx`, and committed `dfea990` renumbering the row **D-4 → D-5**. The
+    concrete damage was a **duplicated pair of `chooseCatalogueTool` arms** (mine at 242–246, its at
+    251–255) — two writers, one file, no conflict because both wrote the identical branch. The fix
+    was to delete *my* copy and my redundant test file (its test is a strict superset: it adds the
+    §10.2 "Sign stays out of Fill & Sign" case) and keep one coherent change. **Before committing in
+    this repo, check `git log` and file mtimes, not just `git status`** — a clean-looking status hid
+    a commit made mid-iteration.
+  - **The row's premise was false in the same way D-2's was, and I corrected it.** It said
+    *"`fillsign` for signing"* twice. `SignAction`/`SignDialog` is the **cryptographic** flow and its
+    card is `certificate` (`Use a certificate`); `fillsign` is the **visual** signature and its
+    panel says so in terms (`FillSignPanel.tsx:21`). §10.2 of the P3.3a design forbids the two
+    adjacent, so putting "Sign…" in the Fill & Sign panel would have been the defect. The plan now
+    carries a dated correction and the acceptance line names `certificate`.
+  - **Mutation-verified, three guards, all pairs, all in the guarded file:**
+    1. re-mount `<ProtectAction>` unconditionally in `App` → case 1 dies on
+       `expected <button> to be null`, case 2's precondition dies. **First attempt did not compile**
+       (`ProtectAction is not defined` — the import was gone), and the four reds looked like a catch;
+       re-run with the import restored, it was 2 red not 4, which is the real signature.
+    2. delete `<SignatureBadgeChip>` from `App` → the badge case dies on
+       `Unable to find role="button" and name "unsigned"`. This is the "fixed by deleting too much"
+       direction.
+    3. `scripts/mutate.sh --test app_css_chrome the_sign_dialog_is_mounted_in_the_app_not_only_imported`
+       with `<SignAction …/>` replaced by `null` in `EditorPane.tsx` → **CAUGHT** (exit 0). And with
+       `<EditorPane …/>` replaced by `null` in `App.tsx` → **CAUGHT** (exit 0). Both runtime-read
+       (`MUTATE_RUNTIME_READ`), so the harness checked mtime, not the build log.
+  - **A mutation that leaves the searched string intact is not a mutation.** My first Rust mutant
+    renamed `<SignAction` to `<SignActionRemoved`, and `contains("<SignAction")` still matched.
+    Same trap as the `\x00`-over-`0x00` byte edit: verify the property changed (`'<SignAction' in s`
+    → `False`) before trusting a surviving mutant.
+  - **Next startable: P3.8.1** (the C-… ruling) — P3.7d's rows are now all `[x]`; P3.7.1–P3.7.7 stay
+    `[~]` awaiting the installer hand-test (Q9, human); P2.7.6 stays `[~]` for the same reason.

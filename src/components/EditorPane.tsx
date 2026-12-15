@@ -14,6 +14,8 @@ import { RedactPanel } from "./RedactPanel";
 import { FillSignPanel } from "./FillSignPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { OcrPanel } from "./OcrPanel";
+import { ProtectAction } from "./ProtectDialog";
+import { SignAction } from "./SignDialog";
 import { selectionForTool } from "./ToolRail";
 import type { PanelToolId } from "./toolCatalogue";
 
@@ -126,12 +128,18 @@ export function EditorPane({
   entry,
   currentPage,
   panelTool = null,
+  signedTick = 0,
+  onSigned,
 }: {
   entry: LibraryEntry | null;
   /** Zero-based page the viewer is showing, so the page tools start on it. */
   currentPage: number;
   /** The tool whose settings the panel host renders, or `null` for none (P3.7.1). */
   panelTool?: PanelToolId | null;
+  /** Passed to the certificate panel's Sign trigger so the badge can re-read (P3.2 SCOPE-C). */
+  signedTick?: number;
+  /** Called after a signature is written, so the shell can refresh the badge it owns. */
+  onSigned?: () => void;
 }) {
   const {
     activeTool,
@@ -286,6 +294,10 @@ export function EditorPane({
             "Edit text"
           ) : panelTool === "ocr" ? (
             "Scan and recognise text"
+          ) : panelTool === "protect" ? (
+            "Protect a PDF"
+          ) : panelTool === "certificate" ? (
+            "Use a certificate"
           ) : (
             "Select"
           )}
@@ -311,6 +323,20 @@ export function EditorPane({
           <TextEditPanel entry={entry} page={currentPage} />
         ) : panelTool === "ocr" ? (
           <OcrPanel documentId={entry.id} />
+        ) : panelTool === "protect" ? (
+          // P3.7d D-4: the trigger and its dialog are one surface, the same shape the catalogue
+          // card already declares (`surface: "dialog"`). Mounted here rather than in the document
+          // row so it is summoned like every other tool -- only the card's click puts it on screen.
+          <ProtectAction documentId={entry.id} />
+        ) : panelTool === "certificate" ? (
+          // P3.7d D-4: Sign's cryptographic flow has its own panel. It stays out of the Fill & Sign
+          // panel deliberately: §10.2 forbids the visual label sitting beside a cryptographic
+          // control, where a reader would take one as a verdict on the other.
+          <SignAction
+            documentId={entry.id}
+            signedTick={signedTick}
+            onSigned={() => onSigned?.()}
+          />
         ) : selection ? (
           <>
             <label>

@@ -176,6 +176,17 @@ export function filterCatalogue(entries: CatalogueEntry[], query: string): Catal
  * `pages` (rotate/delete/extract/split/flatten/watermark/compress/decrypt) joins in P3.7.3,
  * `redact` and `fillsign` join in P3.7.4, `textedit` in P3.7.6 — the always-mounted text
  * picker was the last settings block stacked above the page — and `ocr` in P3.7.7, the last
- * tool surface still mounted for every open document regardless of the tool chosen.
+ * tool surface still mounted for every open document regardless of the tool chosen. `protect`
+ * and `certificate` join in P3.7d D-4: their triggers were the last two actions rendered
+ * unconditionally in the document column, and they move into the panels their catalogue cards
+ * already declare (`dialog`, reached through the trigger the panel owns).
  */
-export type PanelToolId = "organize" | "pages" | "redact" | "fillsign" | "textedit" | "ocr";
+export type PanelToolId =
+  | "organize"
+  | "pages"
+  | "redact"
+  | "fillsign"
+  | "textedit"
+  | "ocr"
+  | "protect"
+  | "certificate";
