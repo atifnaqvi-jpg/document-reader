@@ -4050,7 +4050,7 @@ the library or not -- and then both pins consulted.
   (`-D warnings`), tsc clean, vitest **434 passed** (47 files; was 432, +2). Frontend-only; no Rust
   test changed, so both cargo pins and the six count carriers are unchanged. No vitest count pin
   exists — the 432s in prose are not read by any guard.
-- Commit: see below (this line's commit sha is the one that follows the D-4 work)
+- Commit: `c9c059b` (product code; this log line updated in the follow-up log commit)
 - Mutation-verified, each in `App.tsx` (the file the guard reads), each a red→restored-green pair:
   1. Dropping `if (chromeHidden) toggleChrome()` (i.e. the defect, today's behaviour) → case 1
      fails at `expected true to be false`; `git diff --stat` named `App.tsx`; restoring gave 2/2
