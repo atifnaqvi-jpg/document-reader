@@ -2715,6 +2715,40 @@ programme with its own design gate.
   `1360 - 3 - 20 + 3 - 1 = 1339`; all six carriers plus the `ci_workflow.rs` copied literal, the
   README, the `ci.yml`/`release-windows.yml` derivations and `PROMPT.md` updated in this commit.
 
+- **[x] L-13 (loop infrastructure)** **`ci.yml`'s Linux test-step comment stated two counts the
+  tree denies, directly above an assertion of the real one.** The comment explaining why
+  `--include-ignored` is absent read: "the **81** PDFium-gated tests never execute on Linux, and
+  running this job with `--include-ignored` yields **26** failures, all `PdfiumUnavailable`". Both
+  numbers are false against the tree:
+  * **81 vs 127.** The ignored pin asserted thirty lines below in the *same step* is **127**
+    (`§ D22`, `-ne 127`). The 81 was measured at `e103c9f` (2026-10-29); five pin moves since
+    (`ea814ae` and the D20/D21/D22 rows) left it behind. A reader saw 81 above 127 in one step
+    and had no way to tell which was current.
+  * **26 vs ~103.** A bare `--include-ignored` with no library does not fail 26 tests. Measured on
+    this host (`--no-fail-fast`, `PDFIUM_LIBRARY_PATH=/nonexistent`): **103 failed**, or **107**
+    when the variable points at a missing file; every one is a `PDFiumUnavailable` cascade, so
+    the *mechanism* (no library) is right while the *number* drifted by ~80. Nothing read it, so
+    it drifted exactly as `README.md`'s "367 passed" did before L-2.
+  Neither number had a reader. Same L-1…L-12 class — an instruction-shaped comment stating a count
+  the tree denies.
+  **Fixed 2026-12-15 (iteration 77).** The comment now states the pinned **127** and explains the
+  *mechanism* (every gated test would run with no library and fail `PdfiumUnavailable`) instead of
+  quoting an unpinned failure count. Guarded by a new
+  `the_linux_step_comment_states_the_pin_not_a_drifted_count` in `tests/test_count_pins.rs`:
+  `linux_tests_step_comment` slices the `#` block directly above `- name: Tests` (discarding the
+  partial line before the marker, the trap the `release-windows.yml` comment guard records),
+  `linux_pdfium_gated_count` reads the token before `PDFium-gated tests` and is held equal to
+  `PLAIN_IGNORED`, and `linux_unpinned_failure_claim` forbids any `N failures` reading. Parser
+  helpers carry defect-shaped self-tests in both directions: the real sentence → `Some(81)` /
+  `Some(26)`; the corrected prose → `Some(127)` / `None`; a count-less sentence → `None`.
+  **Two mutations, both in `ci.yml` (a file the guard reads), both restored green after**
+  (runtime-read class, `MUTATE_RUNTIME_READ=.github/workflows/ci.yml`): the pinned count restored
+  to `81` → CAUGHT at the count assertion; a `26 failures` reading re-added alongside the correct
+  127 → CAUGHT at the negative assertion (proving it is independently load-bearing). `cmp -l`
+  confirmed each mutation landed and `git diff --stat` named `ci.yml` both times. Counts moved +1
+  in both shapes, measured (1234/127 and 1361/0); the Windows floor derived
+  `1361 - 3 - 20 + 3 - 1 = 1340`.
+
 ---
 
 ## Loop notes for this section

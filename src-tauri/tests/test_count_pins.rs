@@ -169,7 +169,11 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-12): 1232 -> **1233**, +1 in both shapes, measured on this host. The one is
 /// `the_k20_paragraph_does_not_count_binaries_the_run_never_reached`, a cross-platform text read of
 /// both CI workflows and `AGENTS.md`, so it is not `#[ignore]`d and `1360 - 127 = 1233` holds.
-pub const PLAIN_PASSED: usize = 1233;
+///
+/// 2026-12-15 (L-13): 1233 -> **1234**, +1 in both shapes, measured on this host. The one is
+/// `the_linux_step_comment_states_the_pin_not_a_drifted_count`, a cross-platform text read of
+/// `ci.yml`, so it is not `#[ignore]`d and `1361 - 127 = 1234` holds.
+pub const PLAIN_PASSED: usize = 1234;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -255,7 +259,10 @@ pub const PLAIN_IGNORED: usize = 127;
 ///
 /// 2026-12-15 (L-12): 1359 -> **1360**, +1 in both shapes, measured here. The same binaries-count
 /// guard as [`PLAIN_PASSED`], so `1360 - 127 = 1233`.
-pub const INCLUDED_PASSED: usize = 1360;
+///
+/// 2026-12-15 (L-13): 1360 -> **1361**, +1 in both shapes, measured here. The same Linux-step
+/// comment guard as [`PLAIN_PASSED`], so `1361 - 127 = 1234`.
+pub const INCLUDED_PASSED: usize = 1361;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -285,7 +292,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-10): 1230 -> **1231**, the measured plain count.
 /// 2026-12-15 (L-11): 1231 -> **1232**, the measured plain count.
 /// 2026-12-15 (L-12): 1232 -> **1233**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1233;
+/// 2026-12-15 (L-13): 1233 -> **1234**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1234;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -398,7 +406,10 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1233;
 ///
 /// 2026-12-15 (L-12): 1338 -> **1339**, +1 for the same reason -- the binaries-count guard reads
 /// both workflows and `AGENTS.md` as text, so it is cross-platform. `1360 - 3 - 20 + 3 - 1 = 1339`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1339;
+///
+/// 2026-12-15 (L-13): 1339 -> **1340**, +1 for the same reason -- the Linux-step comment guard is a
+/// cross-platform text read of `ci.yml`. `1361 - 3 - 20 + 3 - 1 = 1340`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1340;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -699,6 +710,143 @@ fn the_linux_floor_is_the_measured_tree_not_headroom() {
         CI_LINUX_PASSED_FLOOR,
         "the Linux passed floor is not the measured count; a floor below the tree cannot notice \
          tests that stopped being collected, which is the only thing it exists to do"
+    );
+}
+
+/// The comment block directly above the Linux job's `Tests` step, whitespace-collapsed.
+///
+/// The `#` lines run contiguously up to the step; walking back from `- name: Tests` until a
+/// non-comment line gives exactly that block. Returns `None` when the step is gone, so a deleted
+/// step fails as a lost measurement rather than agreeing by reading nothing.
+fn linux_tests_step_comment(source: &str) -> Option<String> {
+    let anchor = source.find("- name: Tests")?;
+    let before = &source[..anchor];
+    // `source[..anchor]` ends mid-line: its last line is the indentation before `- name: Tests`,
+    // which is not a comment. Discard that partial line first, or the walk-back stops on it and
+    // collects nothing -- the exact trap the `release-windows.yml` comment guard records.
+    let before = before.rfind('\n').map_or("", |newline| &before[..newline]);
+    let comment: Vec<&str> = before
+        .lines()
+        .rev()
+        .take_while(|line| line.trim_start().starts_with('#'))
+        .collect();
+    if comment.is_empty() {
+        return None;
+    }
+    let block: String = comment.into_iter().rev().collect::<Vec<_>>().join("\n");
+    Some(collapse_ws(&block))
+}
+
+/// The number of PDFium-gated tests the Linux-step comment says never execute on Linux, read from
+/// the token immediately before `PDFium-gated tests`.
+///
+/// The input must be whitespace-collapsed. Returns `None` when the sentence is gone, so deleting it
+/// fails the guard instead of passing without reading. A numeral anywhere else in the comment
+/// cannot satisfy it, because the read is bounded to the single token before the phrase.
+fn linux_pdfium_gated_count(comment: &str) -> Option<usize> {
+    let marker = " PDFium-gated tests";
+    let at = comment.find(marker)?;
+    comment[..at]
+        .split_whitespace()
+        .last()?
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+        .parse()
+        .ok()
+}
+
+/// The bare-run failure count the Linux-step comment quotes, if it quotes one.
+///
+/// The defect shape is `yields 26 failures`. That reading was measured on a much older tree and
+/// drifted by ~80 failures; it is the same class as the `367 passed` reading L-2 removed from
+/// `README.md`. A count of failures from a run nobody re-measures is not a fact about this tree.
+/// The correction states the mechanism and the pinned ignored count instead, so this returns
+/// `None`. A numeral anywhere before `failures` is caught, so re-adding an estimate fails here.
+fn linux_unpinned_failure_claim(comment: &str) -> Option<usize> {
+    comment
+        .split_whitespace()
+        .scan(None::<&str>, |prev, word| {
+            let prior = *prev;
+            *prev = Some(word);
+            Some((prior, word))
+        })
+        .filter(|(_, word)| word.trim_matches(|c: char| !c.is_ascii_alphabetic()) == "failures")
+        .find_map(|(prior, _)| {
+            prior?
+                .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+                .parse::<usize>()
+                .ok()
+        })
+}
+
+/// The Linux-step comment that explains why `--include-ignored` is absent quoted two numbers the
+/// tree denies: `81` PDFium-gated tests (the pin in the step below is `PLAIN_IGNORED`, 127) and
+/// `26` failures for a bare run (measured at HEAD, a bare `--include-ignored` fails on the order of
+/// a hundred tests, all PDFium-dependent, not 26).
+///
+/// Neither number had a reader. The comment sits directly above an assertion of the real pin, so a
+/// reader saw `81` over `127` in the same step and had no way to tell which was current. This is
+/// the L-1…L-12 class one carrier further: an instruction-shaped comment stating a count the tree
+/// denies. The guard holds the gated count to the pin and forbids the unpinned failure reading.
+#[test]
+fn the_linux_step_comment_states_the_pin_not_a_drifted_count() {
+    let workflow = ci_workflow();
+    // Precondition: the step that owns the pin must still assert it. If the assertion moved, the
+    // comment guard would be reading a comment about a step that no longer enforces anything.
+    assert_eq!(
+        ci_assertion(&workflow, "name: Tests", "ignored"),
+        PLAIN_IGNORED,
+        "precondition: the Linux `Tests` step must still assert the ignored pin; the comment below \
+         is held to that pin"
+    );
+    let comment = linux_tests_step_comment(&workflow).expect(
+        "the Linux `Tests` step no longer has a comment block above it. That block is the only \
+         place the `--include-ignored` rationale is stated; deleting it to quiet this guard \
+         leaves the asymmetry unexplained.",
+    );
+
+    assert_eq!(
+        linux_pdfium_gated_count(&comment),
+        Some(PLAIN_IGNORED),
+        "the Linux-step comment states a PDFium-gated count that disagrees with the ignored pin \
+         (`{PLAIN_IGNORED}`) asserted in the very step below it. An earlier version said 81 over a \
+         pin of 127; a comment a reader trusts must state the number the step enforces."
+    );
+    assert_eq!(
+        linux_unpinned_failure_claim(&comment),
+        None,
+        "the Linux-step comment quotes a bare-run failure count. That reading was taken on an old \
+         tree and has drifted by ~80 failures; like the `367 passed` reading L-2 removed from \
+         README.md, an unpinned failure count is not a fact about this tree. State the mechanism \
+         and the pinned ignored count instead."
+    );
+
+    // Parser coverage, defect sample included. The defect shape must be *found* so the assertions
+    // above can reject it; the corrected prose must read as no failure claim; and a comment with no
+    // count at all must return `None`, so a deleted sentence fails loudly.
+    let defect = "the 81 PDFium-gated tests never execute on Linux, and running this job with \
+                  `--include-ignored` yields 26 failures, all `PdfiumUnavailable`";
+    assert_eq!(
+        linux_pdfium_gated_count(defect),
+        Some(81),
+        "the parser must read the defect's 81, or the guard above cannot reject it"
+    );
+    assert_eq!(
+        linux_unpinned_failure_claim(defect),
+        Some(26),
+        "the parser must read the defect's 26 failures, or the negative assertion is vacuous"
+    );
+    let corrected = "the 127 PDFium-gated tests never execute on Linux (the pinned ignored count, \
+                     asserted below)";
+    assert_eq!(linux_pdfium_gated_count(corrected), Some(127));
+    assert_eq!(
+        linux_unpinned_failure_claim(corrected),
+        None,
+        "the corrected prose quotes no failure count"
+    );
+    assert_eq!(
+        linux_pdfium_gated_count("the tests never execute on Linux"),
+        None,
+        "a sentence without a count returns `None`, so deleting the count fails the guard"
     );
 }
 

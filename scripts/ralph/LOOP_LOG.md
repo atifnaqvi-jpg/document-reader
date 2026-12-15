@@ -4601,3 +4601,60 @@ the library or not -- and then both pins consulted.
     next K20 instrumentation step the corrected paragraph now points at — `--test-threads=1
     --no-capture`, or `--no-fail-fast` to make a survivor count readable at all — is measurement,
     not a code change, and needs a Windows host this loop does not have.
+
+## Iteration 77 — L-13 (ci.yml's Linux-step comment states 81 gated tests and "26 failures" — both denied by the tree) — green
+
+- Task: L-13 — correct `.github/workflows/ci.yml`'s Linux `Tests`-step comment, which said "the 81
+  PDFium-gated tests never execute on Linux, and running this job with `--include-ignored` yields
+  26 failures, all `PdfiumUnavailable`", and guard the correction.
+- Test: `the_linux_step_comment_states_the_pin_not_a_drifted_count` in `tests/test_count_pins.rs`
+  (red before: **yes** — first failed in the helper because the slice ended mid-line and the
+  walk-back collected nothing, the same trap the `release-windows.yml` comment guard records; after
+  discarding the partial line it failed on the real claim, `left: Some(81)`, `right: Some(127)`).
+- Files: `.github/workflows/ci.yml` (comment + Linux floor 1233→1234 + error string + Windows floor
+  1339→1340 + derivation comment), `.github/workflows/release-windows.yml` (floor + derivation),
+  `src-tauri/tests/ci_workflow.rs` (copied literal + assert message), `src-tauri/tests/test_count_pins.rs`
+  (guard + two helpers + four pin constants + docs), `scripts/ralph/gate.sh` (two `PIN_*`),
+  `scripts/ralph/PROMPT.md`, `README.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`,
+  `scripts/ralph/LOOP_LOG.md`.
+- Gate: `cargo fmt --check` clean; `cargo test` **1234 passed / 127 ignored**;
+  `cargo test -- --include-ignored` **1361 passed / 0 ignored** (both measured on this host with
+  `PDFIUM_LIBRARY_PATH`; the include-ignored shape with the gate's `OCR_EXE`/`OCR_TESSDATA` —
+  `/usr/bin/tesseract`, `/usr/share/tesseract-ocr/5/tessdata`); `cargo clippy --all-targets -D
+  warnings` clean; `npx tsc --noEmit` clean; `npx vitest run` **442 passed (48 files)**.
+- Commit: this commit.
+- Learned:
+  - **Two facts, two kinds of drift, one sentence.** The `81` was a *pinned* number that fell five
+    pin moves behind (`e103c9f`, 2026-10-29 → now). The `26` was an *unpinned* measurement that
+    drifted ~80. Both sat directly above the correct `-ne 127`, in the same step. A reader had no
+    way to tell which was current, and nothing read either. This is L-2's "367 passed" defect in
+    `ci.yml` instead of `README.md`.
+  - **The bare-run failure count is not a stable fact.** Measured with `--no-fail-fast` on this
+    host: **103 failed** when `PDFIUM_LIBRARY_PATH` is unset, **107** when it points at a missing
+    file; all are `PdfiumUnavailable` cascades. The *mechanism* (no library → every gated test
+    fails) is the durable fact; the number is not. The correction states the mechanism and the
+    pinned count, not a failure tally.
+  - **The mid-line slice trap bit again, exactly as documented.** `source[..anchor]` ends at the
+    indentation before `- name: Tests`, so the last "line" is whitespace and the `take_while(#)`
+    walk-back collects nothing. My first helper returned `None` and the guard failed on "no comment
+    block". The fix is the one the `release-windows.yml` guard already records: discard the
+    partial line with `rfind('\n')` first. A future helper that slices at a marker must do the same.
+  - **Two mutations, both in `ci.yml` (the guarded file), both restored green after**
+    (runtime-read class, `MUTATE_RUNTIME_READ=.github/workflows/ci.yml`): count restored `127`→`81`
+    → CAUGHT at the count assertion; a `26 failures` reading re-added *alongside* the correct 127
+    → CAUGHT at the negative assertion, proving that half is independently load-bearing. `cmp -l`
+    confirmed each mutation landed; `git diff --stat` named `ci.yml`; restore confirmed by a green
+    re-run.
+  - **gate.sh refuses while gate.sh is dirty.** Same order as iterations 74–76: measure, edit pins,
+    update plan/log, commit, then a clean `gate.sh` sees the committed pins. The six steps were run
+    by hand in the exact gate form, with the gate's OCR environment reproduced for the
+    include-ignored shape.
+  - **Counts moved +1 in both shapes, measured not incremented:** 1233→1234 and 1360→1361; the
+    Windows floor derived `1361 - 3 - 20 + 3 - 1 = 1340`. All six carriers plus the `ci_workflow.rs`
+    copied literal, the README, both workflow derivation comments and `PROMPT.md` were moved; the
+    suite's own text guard (`the_workflow_text_guard_agrees_with_the_source`) confirms agreement.
+  - **Next startable: P3.8.1** (a different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). C-9/U-3 is a separate
+    design. A further L-row needs another observed defect against the tree — the four instruction
+    carriers (`PROMPT.md`, `AGENTS.md`, root `README.md`, `scripts/ralph/README.md`) and now the
+    `ci.yml` comment are guarded; the next defect must be found, not assumed.
