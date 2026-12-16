@@ -36,11 +36,59 @@ fi
 curl -sS -H "X-Session-API-Key: $KEY" -H "X-Expose-Secrets: encrypted" \
   "$SERVER/api/settings" -o /tmp/ralph-settings.json -w '' || fail "cannot read $SERVER/api/settings"
 
+# The model the user chose is on the ACTIVE AGENT PROFILE, not in `agent_settings.llm`.
+# Those are two different objects and they disagree: `agent_settings.llm` is a flat snapshot
+# last written by a different (older) profile -- on 2026-12-15 it held ...:1017-cloud while
+# the active Coding_Agent profile referenced ..._1214_cloud. `agent_settings.llm` is what
+# this script used to send, so every iteration ran on the model nobody had chosen any more.
+#
+# Resolve it here instead: active agent profile -> its llm_profile_ref -> the LLM profile's
+# own `model` string. Both are served by the agent server, so this reads the same data the
+# Agents page shows rather than guessing at a JSON file on disk.
+curl -sS -H "X-Session-API-Key: $KEY" "$SERVER/api/agent-profiles" \
+  -o /tmp/ralph-agent-profiles.json -w '' || fail "cannot read $SERVER/api/agent-profiles"
+curl -sS -H "X-Session-API-Key: $KEY" "$SERVER/api/profiles" \
+  -o /tmp/ralph-llm-profiles.json -w '' || fail "cannot read $SERVER/api/profiles"
+
 PAYLOAD="$(python3 - "$REPO_ROOT" "$MAX_ITER" <<'PY'
 import json, sys
 repo, max_iter = sys.argv[1], int(sys.argv[2])
 s = json.load(open("/tmp/ralph-settings.json"))
 a = s["agent_settings"]
+
+# Resolve the model from the ACTIVE AGENT PROFILE (see the comment above the curl calls).
+# If any link is missing, keep what the settings blob says rather than inventing a model:
+# a wrong model id fails the first LLM turn, and a loop that silently runs the default is
+# worse than one that runs the configured value with a printed warning.
+def _resolve_model():
+    try:
+        ap = json.load(open("/tmp/ralph-agent-profiles.json"))
+        active_id = ap.get("active_agent_profile_id")
+        prof = next((p for p in ap.get("profiles", []) if p.get("id") == active_id), None)
+        if prof is None:
+            sys.stderr.write("[ralph] WARNING: no agent profile matches the active id %r; "
+                             "keeping agent_settings.llm\n" % (active_id,))
+            return None, None
+        ref = prof.get("llm_profile_ref")
+        lp = json.load(open("/tmp/ralph-llm-profiles.json"))
+        llm = next((p for p in lp.get("profiles", []) if p.get("name") == ref), None)
+        if llm is None or not llm.get("model"):
+            sys.stderr.write("[ralph] WARNING: agent profile %r names llm profile %r, which the "
+                             "server does not list; keeping agent_settings.llm\n"
+                             % (prof.get("name"), ref))
+            return None, None
+        return llm["model"], llm.get("base_url")
+    except Exception as exc:  # a missing file must not take the iteration down
+        sys.stderr.write("[ralph] WARNING: could not resolve the agent profile's model (%s); "
+                         "keeping agent_settings.llm\n" % (exc,))
+        return None, None
+
+resolved_model, resolved_base = _resolve_model()
+if resolved_model:
+    a["llm"] = dict(a.get("llm") or {}, model=resolved_model)
+    if resolved_base:
+        a["llm"]["base_url"] = resolved_base
+
 # schema_version is the settings-file format, not the conversation's; mcp_config can fail to
 # connect at creation time and the loop needs no MCP servers.
 a.pop("schema_version", None)
