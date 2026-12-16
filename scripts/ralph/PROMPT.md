@@ -41,6 +41,10 @@ There is nothing for an iteration to pick up on its own initiative:
   not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
+- **P3.9 is backlog, gated.** Six rows sit in `IMPLEMENTATION_PLAN.md` §Backlog and are
+  startable only once **P3.8 and C-9/U-3 are both `[x]`** (operator ruling 2026-12-16). Until
+  then they are as out of scope as P3.8 itself — do not start one, and if you find both
+  prerequisites still open, report `NEXT BLOCKED` naming which is open.
 - **Other programmes are out of scope.** `P3.8` (the selectable-text layer) reverses rulings
   Q2/Q6 and needs its own design gate; `C-9`/`U-3` is ruled a separate design. Neither belongs to
   this loop.

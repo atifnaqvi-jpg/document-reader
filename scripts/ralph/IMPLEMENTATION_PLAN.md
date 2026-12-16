@@ -2420,6 +2420,38 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 **Do not start P3.8 in the P3.6 loop.** The loop's prompt scopes P3.6; a row here is a different
 programme with its own design gate.
 
+## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
+
+**Ruled 2026-12-16 (operator): P3.9 (six rows) goes in the backlog, to be taken up only once these
+two are completed:**
+
+1. **P3.8 — the selectable-text layer** (six rows; `P3.8.1` first — what the product says once
+   text becomes selectable).
+2. **C-9 / U-3** — rotate/delete don't enter the undo stack; a command-signature change.
+
+**So no P3.9 row is startable until P3.8 and C-9/U-3 are both `[x]`.** The P3.9 rows are recorded
+here in dependency order, in the plan, so they cannot be lost — but nobody picks one up before
+the gate above clears:
+
+- **[ ] P3.9.1** the `Signer` trait (P12 + Windows store behind one seam) — the one that makes
+  the listed-but-unusable Windows store able to sign.
+- **[ ] P3.9.2** the signing ceremony panel (a panel arm; the `certificate` card's surface
+  changes `dialog` → `panel` in the same commit). **Ruled 2026-12-16: a panel beside the page,
+  not a dialog sequence; the confirm-seal step stays a dialog.** See
+  `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` §5a.
+- **[ ] P3.9.3** the audit trail (append-only, local).
+- **[ ] P3.9.4** the verification report (printable, states the badge's limits).
+- **[ ] P3.9.5** signature fields (owner + state).
+- **[ ] P3.9.6** partial / rejected signing.
+
+**The plan-of-record for P3.9 is `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`** (licence/runtime check,
+what DocuPro already has, the UX conformance rules, and the out-of-scope list). Read it before
+starting any row; it says Documenso is the reference, not a code port (AGPLv3, server-shaped).
+
+**The ordering is the operator's, and it is a backlog gate — not a preference.** An iteration that
+finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row: report
+`NEXT BLOCKED` naming which of the two prerequisites is still open.
+
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[ ] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
