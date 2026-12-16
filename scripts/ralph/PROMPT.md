@@ -32,19 +32,24 @@ close) and D-8 (the `<legend>` title spilled out of the dialog's top border, rep
 header inside the padding, and the whole dialog now drags except its controls). **Do not redo any
 of them.**
 
-**After D-8 there is no startable row in this phase. Do not redo any of them.**
+**P3.7d has no open row. Stop.** Read no further into this file and change nothing: report
+`ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
-Three kinds of work remain, and **none is a P3.7d row**:
+There is nothing for an iteration to pick up on its own initiative:
 
-- **A human hand test, which you cannot do.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
-  awaiting your installer confirmation (Q9). Confirming an installer is the user's step, not a
-  task to pick up.
-- **A different programme, out of this loop's scope.** `P3.8` (the selectable-text layer) reverses
-  rulings Q2/Q6 and needs its own design gate; `C-9`/`U-3` (rotate and delete never enter the undo
-  stack) is ruled a separate design. Both are scheduled; neither belongs to this loop.
-- **A guard, when you find a defect.** If a committed claim the loop acts on is false, fixing it
-  *is* the work — that is what D-1b through D-7 each were, and what the L-row guards are. Verify
-  the claim against the tree before you change anything.
+- **No startable row in this phase.** Every `D` row is `[x]`. **Do not redo any of them**, and do
+  not reopen a closed row to have something to do.
+- **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
+  awaiting confirmation of an installer (Q9). That is a human step.
+- **Other programmes are out of scope.** `P3.8` (the selectable-text layer) reverses rulings
+  Q2/Q6 and needs its own design gate; `C-9`/`U-3` is ruled a separate design. Neither belongs to
+  this loop.
+- **A guard is not free work.** An earlier version of this paragraph invited the loop to go
+  looking for stale documents and write guards for them whenever the phase was out of rows. That
+  was open-ended by construction — there is always another stale sentence — and it kept the loop
+  running all night on `L`-rows nobody had asked for. **A guard is only work when a row names
+  it.** If you notice a false claim in passing, do not chase it: say so in one line of your report
+  and stop.
 
 If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
 
