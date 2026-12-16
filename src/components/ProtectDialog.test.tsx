@@ -322,3 +322,135 @@ describe("D-7: the Protect dialog can be moved, and cannot be lost", () => {
     expect(transform()).toBe("");
   });
 });
+
+/**
+ * P3.7d D-8: the title escaped the dialog's top border, and the only grab point was the title.
+ *
+ * Both faults came from one element. The title was a `<legend>`, and a legend is not laid out
+ * inside its fieldset like a normal child: the UA positions it against the fieldset's *border*
+ * box and the fieldset does not clip it, so the caption straddles -- and then sits above -- the
+ * top border. The same element was the whole drag handle, a ~20 px strip, so once the clamp let
+ * it reach the viewport edge the dialog could not be grabbed again.
+ *
+ * ## Why the spill case is a model, stated as one
+ *
+ * jsdom has no layout engine (`getBoundingClientRect` returns zeros), so a browser's placement
+ * of a legend cannot be measured here. The test applies the browser's rule to the *mounted* DOM
+ * -- `titleTopIn` below -- and asserts the structural cause independently (`tagName`), so the
+ * positional half cannot pass while the element is still a legend. A test that only read the
+ * tag would be a rehearsal; a test that only read fabricated coordinates would be one too.
+ *
+ * ## What the four cases are for
+ *
+ * Case 2 and case 3 are the exclusions. They are load-bearing only because the handler moved to
+ * the dialog: without `closest(...)` every press inside the dialog starts a drag, and a field
+ * cannot be focused or a checkbox ticked. Their red-before evidence is therefore the body-drag
+ * half of each test (the dialog was not draggable off the title before the fix), and the
+ * mutation that removes `closest(...)` is what proves the exclusion itself.
+ */
+describe("D-8: the whole dialog drags, and its title stays inside it", () => {
+  const dialog = () => screen.getByRole("group", { name: "Protect with password" });
+  const title = () => screen.getByTestId("protect-dialog-handle");
+  const hint = () => screen.getByText(/writes a new file beside the original/i);
+
+  function stubRect(left: number, top: number, width: number, height: number) {
+    const element = dialog();
+    element.getBoundingClientRect = () =>
+      ({
+        x: left,
+        y: top,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+
+  function pointer(target: HTMLElement, type: string, x: number, y: number) {
+    const event = new MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    fireEvent(target, event);
+  }
+
+  const transform = () => dialog().style.transform;
+
+  /**
+   * The browser rule applied to the mounted DOM, because jsdom cannot lay anything out.
+   *
+   * A `<legend>` straddles its fieldset's top border (half its line box above the border); any
+   * other child starts below the fieldset's top padding, which `App.css` sets to 12 px on
+   * `.protect-dialog`. `LEGEND_STRADDLE` is half the legend's line box, a conservative 9 px.
+   */
+  function titleTopIn(dialogTop: number, element: HTMLElement): number {
+    const LEGEND_STRADDLE = 9;
+    const PADDING_TOP = 12;
+    return element.tagName === "LEGEND" ? dialogTop - LEGEND_STRADDLE : dialogTop + PADDING_TOP;
+  }
+
+  it("starts a drag from the title", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    pointer(title(), "pointerdown", 200, 100);
+    pointer(title(), "pointermove", 260, 130);
+    pointer(title(), "pointerup", 260, 130);
+
+    expect(transform()).toBe("translate(60px, 30px)");
+  });
+
+  it("leaves a text field usable: a press in it does not start a drag", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    const field = screen.getByLabelText(/password to open/i);
+    pointer(field, "pointerdown", 200, 100);
+    pointer(field, "pointermove", 260, 130);
+    pointer(field, "pointerup", 260, 130);
+    // A drag here would move the dialog out from under the caret instead of placing it.
+    expect(transform()).toBe("");
+
+    // And the rest of the dialog is still a drag target -- the half that is red before D-8.
+    pointer(hint(), "pointerdown", 200, 100);
+    pointer(hint(), "pointermove", 260, 130);
+    pointer(hint(), "pointerup", 260, 130);
+    expect(transform()).toBe("translate(60px, 30px)");
+  });
+
+  it("leaves a permission row clickable: a press on its label does not start a drag", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    const label = screen.getByRole("checkbox", { name: "Print" }).closest("label");
+    expect(label).not.toBeNull();
+    pointer(label as HTMLElement, "pointerdown", 200, 100);
+    pointer(label as HTMLElement, "pointermove", 260, 130);
+    pointer(label as HTMLElement, "pointerup", 260, 130);
+    expect(transform()).toBe("");
+    // The tick still happens, which is the reason the exclusion exists.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Print" }));
+    expect(screen.getByRole("checkbox", { name: "Print" })).not.toBeChecked();
+  });
+
+  it("keeps the title inside the dialog's top edge instead of straddling it", () => {
+    render(<ProtectDialog documentId="doc-1" onClose={() => {}} />);
+    stubRect(100, 80, 320, 400);
+
+    const heading = title();
+    const dialogTop = dialog().getBoundingClientRect().top;
+
+    expect(titleTopIn(dialogTop, heading)).toBeGreaterThanOrEqual(dialogTop);
+    // The structural cause, asserted directly: the element the browser places inside the
+    // padding must not be the one it places on the border.
+    expect(heading.tagName).not.toBe("LEGEND");
+    expect(heading.parentElement).toBe(dialog());
+    expect(dialog().contains(heading)).toBe(true);
+  });
+});

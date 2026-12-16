@@ -26,18 +26,11 @@ D-1 (closing the `All tools` tab was a one-way door, because nothing set `allToo
 (focus mode styled the catalogue panel away, so the entry point led to nothing visible), D-3 (the
 `Find text` card is now an honest launcher for the search column it declares), D-4 (that card
 works in focus mode), D-5 (Protect and Sign are summoned from their cards, not always on screen),
-D-6 (the Protect dialog had no background: `var(--surface)` resolved to nothing) and D-7 (it could
-not be moved; its legend is now a drag-and-keyboard handle with a viewport clamp and a reset on
-close). **D-8 is the row you work now in this phase. Do not redo any of the others.**
-D-8 (found on the 1.6.2 build, on top of D-7): the `<legend>` title spills out of the dialog's top
-border, because a legend is positioned against the fieldset's border box and the fieldset does not
-clip it — replace it with a real header element inside the padding, and assert the title's top is
-inside the dialog's rect. And the whole dialog should drag except its controls: put
-`onPointerDown` on the dialog, ignoring a press whose target is an input, textarea, select, button,
-label, link or role=button (the exclusion is load-bearing: without it every field becomes
-undraggable to click). Keep the keyboard path on the title and keep the viewport clamp and
-reset-on-close. Two mutations: dropping the exclusion must fail the input case; reverting the
-legend must fail the spill case.
+D-6 (the Protect dialog had no background: `var(--surface)` resolved to nothing), D-7 (it could
+not be moved; its legend was the drag-and-keyboard handle with a viewport clamp and a reset on
+close) and D-8 (the `<legend>` title spilled out of the dialog's top border, replaced with a real
+header inside the padding, and the whole dialog now drags except its controls). **Do not redo any
+of them.**
 
 **After D-8 there is no startable row in this phase. Do not redo any of them.**
 

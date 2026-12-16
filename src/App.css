@@ -1379,20 +1379,23 @@ button:disabled {
   text-align: left;
 }
 
-/* D-7: the legend is the move handle. It is still the dialog's caption -- the visible drag
-   affordance is the grab cursor and the title, not a second strip competing with the heading. */
-.protect-dialog__handle {
+/* D-8: the title is a real header inside the padding, not a `<legend>`. A legend is positioned
+   against the fieldset's border box and the fieldset does not clip it, so the caption straddled
+   the top border and escaped it; `overflow: hidden` would clip its descenders instead of fixing
+   the placement. This is a normal flow child, and it keeps D-7's keyboard path. */
+.protect-dialog__header {
+  margin: 0;
+  font-weight: 600;
   cursor: grab;
-  padding: 0 2px;
   user-select: none;
   touch-action: none;
 }
 
-.protect-dialog__handle:active {
+.protect-dialog__header:active {
   cursor: grabbing;
 }
 
-.protect-dialog__handle:focus-visible {
+.protect-dialog__header:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 3px;

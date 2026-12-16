@@ -4880,3 +4880,35 @@ the library or not -- and then both pins consulted.
   - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). Every instruction
     carrier named above is now guarded; the next L-row needs another observed defect.
+
+## Iteration 82 — D-8 (the legend spills out of the dialog; the whole dialog drags except its controls) — green
+- Task: D-8 — replace the `<legend>` title with a real header inside the fieldset padding, put the
+  pointer drag on the dialog with a control-target exclusion, keep the keyboard path, clamp and
+  reset-on-close; update the plan row and the prompt.
+- Test: four mounted cases in `src/components/ProtectDialog.test.tsx` (D-8 describe): drag from the
+  title; press in a text input leaves the dialog unmoved while the dialog body still drags;
+  press on a permission label leaves it unmoved and the tick still toggles; the title's top is
+  inside the dialog's rect (modelled from the mounted DOM's tag because jsdom has no layout: a
+  `<legend>` is at `top - 9`, a normal child at `top + 12`, plus the structural
+  `tagName !== "LEGEND"`). Red before: yes — the body-drag half failed `expected '' to be
+  'translate(60px, 30px)'`, and the spill case failed `expected 71 to be >= 80`.
+- Files: `src/components/ProtectDialog.tsx`, `src/components/ProtectDialog.test.tsx`,
+  `src/App.css`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, `scripts/ralph/PROMPT.md`, this log.
+- Mutations (both in `ProtectDialog.tsx`, both restored and re-confirmed green; `git diff --stat`
+  named the file each time): deleting the `closest("input, textarea, select, button, label, a,
+  [role='button']")` line → the two exclusion cases fail; restoring the header as a `<legend>` →
+  the spill case fails at `expected 71 to be >= 80`.
+- Gate: cargo fmt --check clean; cargo test **1240 passed / 127 ignored**; cargo test --
+  --include-ignored **1367 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit
+  clean; vitest **446 passed** in 48 files (442 → 446, the four new cases; no Rust test changed so
+  both cargo pins and the six count carriers are unchanged). `gate.sh` run to a file: green.
+- Commit: pending (sha recorded in the follow-up log commit)
+- Learned:
+  - **The `aria-labelledby` is required once the `<legend>` is gone.** A fieldset's legend was its
+    automatic accessible name; `getByRole("group", { name: "Protect with password" })` is used by
+    the D-7 tests and the reachability/protect-sign tests, and it fails without the wiring.
+  - **The clamp comment had to change meaning, not bounds.** With the whole dialog grabbable the
+    clamp is "the box is on screen", not "the handle is reachable"; the D-7 bounds still hold.
+  - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The P3.7d section has
+    no `[ ]` row left.

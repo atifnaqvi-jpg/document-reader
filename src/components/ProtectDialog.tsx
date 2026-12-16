@@ -33,7 +33,7 @@
  * their original to change.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import type { PermissionsChoice, ProtectOutcome } from "../api/types";
 import { protectDocument, toAppError } from "../api/invoke";
 
@@ -127,7 +127,14 @@ interface DialogBox {
   height: number;
 }
 
-/** Keep the whole box inside the viewport; a box larger than the viewport pins its top-left. */
+/**
+ * Keep the whole box inside the viewport; a box larger than the viewport pins its top-left.
+ *
+ * D-8 changed what this means. When the only handle was the title, the clamp's purpose was to
+ * keep the *handle* reachable; now the whole dialog is the handle, so the purpose is simply that
+ * the box stays on screen. The bounds below are unchanged and still correct for that, but they
+ * should not be read as a guarantee about any one strip of the dialog.
+ */
 function clampOffset(next: DialogOffset, base: DialogBox | null): DialogOffset {
   if (!base) return next;
   const minX = -base.left;
@@ -158,6 +165,9 @@ export function ProtectDialog({
   onOffsetChange?: (offset: DialogOffset) => void;
 }) {
   const boxRef = useRef<HTMLFieldSetElement | null>(null);
+  // The header is the dialog's accessible name now that it is not a `<legend>`, which was the
+  // fieldset's automatic label.
+  const titleId = useId();
   const drag = useRef<{
     pointerX: number;
     pointerY: number;
@@ -205,6 +215,10 @@ export function ProtectDialog({
   const startDrag = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       if (event.button !== 0) return;
+      // D-8: the handler is on the whole dialog, so the control check is load-bearing. Without
+      // it every press in a field or on a button starts a drag and the control cannot be used.
+      const target = event.target as Element | null;
+      if (target?.closest("input, textarea, select, button, label, a, [role='button']")) return;
       event.currentTarget.setPointerCapture?.(event.pointerId);
       drag.current = {
         pointerX: event.clientX,
@@ -308,28 +322,35 @@ export function ProtectDialog({
     <fieldset
       ref={boxRef}
       className="protect-dialog"
+      aria-labelledby={titleId}
       style={
         currentOffset.x === 0 && currentOffset.y === 0
           ? undefined
           : { transform: `translate(${currentOffset.x}px, ${currentOffset.y}px)` }
       }
+      // D-8: the whole dialog is the pointer handle. A press on a control is not a drag; that
+      // check lives in `startDrag` and is what keeps the fields usable.
+      onPointerDown={startDrag}
+      onPointerMove={dragTo}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
     >
-      {/* D-7: the legend is the drag handle. It is focusable and answers the arrow keys so the
-          dialog can be moved without a pointer, and the offset is reset by `ProtectAction` on
-          close. Not a modal: this is still the fieldset that sits in the toolbar strip. */}
-      <legend
-        className="protect-dialog__handle"
+      {/* D-8: a real header, not a `<legend>`. A legend is placed against the fieldset's border
+          box and the fieldset does not clip it, so the title straddled and then escaped the top
+          border. This sits inside the padding like any other child, and keeps the keyboard path
+          (focusable, arrow keys) that D-7 gave it. */}
+      <div
+        id={titleId}
+        className="protect-dialog__header"
         data-testid="protect-dialog-handle"
+        role="heading"
+        aria-level={2}
         tabIndex={0}
         title="Drag to move, or use the arrow keys"
-        onPointerDown={startDrag}
-        onPointerMove={dragTo}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
         onKeyDown={moveWithKeys}
       >
         Protect with password
-      </legend>
+      </div>
       <p className="protect-dialog__hint">
         This writes a new file beside the original. The original is opened read-only and is never
         modified.

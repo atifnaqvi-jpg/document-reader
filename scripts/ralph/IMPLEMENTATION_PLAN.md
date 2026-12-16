@@ -2325,7 +2325,7 @@ while landing D-3) is the interaction of the two, and is the same class.
   green. vitest 438 → **442**; no Rust test changed, so both cargo pins and the six count carriers
   are unchanged.
 
-- [ ] **D-8 (found 2026-12-15 on the 1.6.2 build, on top of D-7) — the legend spills out of the
+- [x] **D-8 (found 2026-12-15 on the 1.6.2 build, on top of D-7) — the legend spills out of the
   dialog, and the drag handle can be dragged off-screen with it.**
 
   Two separate faults, both reported from one screenshot.
@@ -2371,6 +2371,25 @@ while landing D-3) is the interaction of the two, and is the same class.
   4. the title's top is inside the dialog's top (the spill assertion).
   **Mutations:** drop the `closest(...)` exclusion → case 2 dies (a press in the password field
   starts a drag instead of focusing it); drop the header/legend fix → case 4 dies.
+
+  **Done (iteration 82).** The `<legend>` is replaced by `<div className="protect-dialog__header">`
+  inside the fieldset's padding, with `aria-labelledby` wiring it as the dialog's name (the
+  fieldset's automatic label is gone with the legend). It keeps `data-testid`,
+  `tabIndex={0}` and `onKeyDown` for the keyboard path. `onPointerDown`/`Move`/`Up`/`Cancel` are on
+  the dialog (`startDrag` ignores a target matching `input, textarea, select, button, label, a,
+  [role='button']` via `closest`). The clamp bounds are unchanged — its note now states the
+  meaning is "the box is on screen", not "the handle is reachable", because the whole dialog is
+  the handle. Reset-on-close is unchanged.
+
+  Four mounted cases in `ProtectDialog.test.tsx` (D-8 describe): drag from the title; press in a
+  text input does not drag while the dialog body still does; press on a permission label does not
+  drag (and the tick still toggles); the title's top is inside the dialog's rect (modelled from
+  the mounted DOM's tag because jsdom has no layout: a `<legend>` is placed at `top - 9`, a normal
+  child at `top + 12`, and the structural `tagName !== "LEGEND"` is asserted too). **Mutations in
+  `ProtectDialog.tsx` (the file the tests exercise):** deleting the `closest(...)` line → the two
+  exclusion cases fail; restoring the header as a `<legend>` → the spill case fails at
+  `expected 71 to be >= 80`. Both restored and re-confirmed green. vitest 442 → **446**; no Rust
+  test changed, so both cargo pins and the six count carriers are unchanged.
 
 ## P3.8 — the selectable-text layer (scheduled by the 2026-12-14 ruling)
 
