@@ -4933,3 +4933,36 @@ the library or not -- and then both pins consulted.
     in the same commit and the pin guards pass.
   - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human).
+
+## Iteration 84 — P3.8.1 (C-8's replacement statement: what the product says once recognised text is selectable, and what remains true) — green
+- Task: decide and record the replacement for the released refusal "you cannot select, copy, or
+  highlight recognised text on the page in this release", update `docs/RELEASE-NOTES.md`, and
+  record the new wording where P3.8.2–P3.8.6 quote it (no text layer, mapping or UI).
+- Test: `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits` in
+  `tests/release_version.rs` (red before: yes — first failed on the retired clause still present
+  in `docs/RELEASE-NOTES.md`, then after the notes edit failed on the design note not yet carrying
+  the wording; the blockquote `>` marker had to be stripped from the note read).
+- Files: `docs/P3.8.1-statement-DESIGN.md` (new), `docs/RELEASE-NOTES.md`,
+  `src-tauri/tests/release_version.rs`, `src-tauri/tests/docs_citations.rs` (governed docs 14→15),
+  `src-tauri/tests/test_count_pins.rs`, `src-tauri/tests/ci_workflow.rs`,
+  `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`, `scripts/ralph/gate.sh`,
+  `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, `README.md`,
+  `docs/P3-GAP-ANALYSIS.md`.
+- Wording: **"Selectable text from recognition — and it can be wrong."** beside the limits — the
+  layer is derived from recognition and may be imperfect; a wrong layer is invisible by
+  construction; no claim of recognition accuracy is made; English only and Windows only are
+  unchanged. Recorded in `docs/P3.8.1-statement-DESIGN.md` §2 and quoted in §1.6.2 of the notes;
+  the 1.6.0 paragraph is corrected to historical wording.
+- Mutation: (1) restoring the old refusal clause to `docs/RELEASE-NOTES.md` → harness exit 0
+  **CAUGHT**; (2) dropping the "invisible by construction" limit from the §1.6.2 statement →
+  harness exit 0 **CAUGHT**; both restored and re-confirmed green.
+- Gate: fmt clean; cargo test **1242 passed / 127 ignored**; --include-ignored **1369 passed / 0
+  ignored**; clippy clean with `-D warnings`; tsc clean; vitest **446 passed (48 files)**.
+- Commit: pending (sha recorded in the follow-up log commit)
+- Learned:
+  - Counts moved +1 in both shapes, measured: 1241→1242 and 1368→1369; Windows floor
+    `1369 - 3 - 20 + 3 - 1 = 1348`. All six count carriers plus the ci_workflow literal moved
+    together and the pin guards pass.
+  - The P3.8.1 design note is now in `GOVERNED_DOCS` (14→15), so its citations are checked too.
+  - `P3.8.1` is `[x]`; **next startable: P3.8.2** (pixel→PDF coordinate mapping). P3.8.3–P3.8.6
+    may not start until P3.8.2 is `[x]`. P3.9 remains blocked on P3.8 and C-9/U-3.

@@ -2402,8 +2402,16 @@ raster `<img>` with `user-select: none`. Reversing Q2 and Q6 is a programme, not
 and the design must say what it does to the released statement *"you cannot select, copy, or
 highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`):
 
-- **[ ] P3.8.1** Decide and record **C-8's replacement**: what the product says once text *is*
+- **[x] P3.8.1** Decide and record **C-8's replacement**: what the product says once text *is*
   selectable, and what remains true (e.g. that the layer is derived and may be imperfect).
+  **Done (iteration 84, 2026-12-16).** Wording recorded in `docs/P3.8.1-statement-DESIGN.md` §2
+  (the single source for P3.8.2–P3.8.6): *"Selectable text from recognition — and it can be
+  wrong."* beside the limits — derived from recognition and may be imperfect, invisible by
+  construction, no claim of recognition accuracy is made, English only and Windows only are
+  unchanged. The retired clause is gone from `docs/RELEASE-NOTES.md` (the 1.6.0 paragraph is
+  corrected to historical wording and §1.6.2 carries the replacement); guarded by
+  `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits` in
+  `src-tauri/tests/release_version.rs`, mutation-verified (old clause restored; a limit dropped).
 - **[ ] P3.8.2** **Pixel→PDF coordinate mapping** — reverses Q6/D-C10. Needs a tested transform
   that survives zoom, rotation and scroll, and a stated accuracy bound.
 - **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
@@ -2421,19 +2429,11 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 the only startable row.** Each row is a design note first, code second — a later row may not be
 started while its predecessor is `[ ]`.
 
-**P3.8.1 is the row you work now.** It is a *design note*, not code:
-- decide and record **what the product says once text is selectable** — the replacement for the
-  released statement *"you cannot select, copy, or highlight recognised text on the page in this
-  release"* (`docs/RELEASE-NOTES.md` §"What it does not do", the **No invisible text layer**
-  paragraph). Quote it, then say what replaces it and **what remains true** (that the layer is
-  derived from recognition and may be imperfect; that a wrong layer is invisible by construction).
-- it **changes a released statement**, so the row updates `docs/RELEASE-NOTES.md` and records the
-  new wording where the next rows will quote it. It does not write a text layer, a mapping, or any
-  UI — those are P3.8.2–P3.8.6 and must not be started.
-- the acceptance is checkable: the old sentence is gone from the notes, the replacement names what
-  is still not promised, and a test (or the doc guard) reads the new wording.
+**P3.8.1 is DONE and P3.8.2 is the next row.** P3.8.1 recorded the replacement statement in
+`docs/P3.8.1-statement-DESIGN.md` §2 and updated `docs/RELEASE-NOTES.md`; it wrote no text layer,
+no coordinate mapping and no UI. That wording is what P3.8.2–P3.8.6 quote.
 
-**Do not start P3.8.2–P3.8.6 until P3.8.1 is `[x]`.**
+**Do not start P3.8.3–P3.8.6 until P3.8.2 is `[x]`.**
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 

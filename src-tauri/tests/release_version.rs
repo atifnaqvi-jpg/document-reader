@@ -1101,3 +1101,80 @@ fn the_release_notes_disclose_the_pre_public_history_migration() {
          meets the version sections first and the disclosure must precede them"
     );
 }
+
+/// P3.8.1 — once recognised text is selectable, the released statement that it cannot be
+/// selected, copied or highlighted on the page must be replaced, and the replacement must say
+/// what is still not promised: it is derived from recognition and may be imperfect, and a wrong
+/// layer is invisible by construction.
+///
+/// The old sentence lived in `docs/RELEASE-NOTES.md` §1.6.0 ("What it does not do"). It was
+/// true of 1.6.0; P3.8 reverses Q2/Q6, so leaving it in place would tell the user the opposite of
+/// what the product does. The new wording is recorded verbatim here and in the P3.8.1 design
+/// note, which is where P3.8.2–P3.8.6 quote it from.
+#[test]
+fn the_selectable_text_statement_replaces_the_refusal_and_states_its_limits() {
+    const OLD: &str =
+        "you cannot select, copy, or highlight recognised text on the page in this release";
+    const NEW: &str =
+        "Recognised text is selectable from a derived layer — and the layer can be wrong.";
+    const LIMITS: [&str; 4] = [
+        "derived from recognition and may be imperfect",
+        "invisible by construction",
+        "No claim of recognition accuracy is made",
+        "English only and Windows only are unchanged",
+    ];
+
+    let notes_raw = read(&repo_root().join("docs/RELEASE-NOTES.md"));
+    let notes = notes_raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        !notes.contains(OLD),
+        "docs/RELEASE-NOTES.md still carries the released refusal `{OLD}`. P3.8 makes recognised \
+         text selectable, so the statement must be replaced in the notes rather than left to \
+         contradict the shipped behaviour."
+    );
+    let section_raw = release_section("1.6.2").expect(
+        "docs/RELEASE-NOTES.md must carry the 1.6.2 development section where P3.8.1 is recorded",
+    );
+    let section = section_raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        section.contains(NEW),
+        "docs/RELEASE-NOTES.md §1.6.2 does not carry the P3.8.1 replacement statement `{NEW}`"
+    );
+    for limit in LIMITS {
+        assert!(
+            section.contains(limit),
+            "the P3.8.1 statement in docs/RELEASE-NOTES.md §1.6.2 does not name what remains \
+             true/not promised: `{limit}`"
+        );
+    }
+
+    let design_raw = read(&repo_root().join("docs/P3.8.1-statement-DESIGN.md"));
+    let design = design_raw
+        .lines()
+        .map(|line| line.trim_start().trim_start_matches('>').trim())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        design.contains(NEW),
+        "docs/P3.8.1-statement-DESIGN.md must record the replacement wording verbatim; it \
+         is the single source P3.8.2–P3.8.6 quote"
+    );
+    for limit in LIMITS {
+        assert!(
+            design.contains(limit),
+            "the P3.8.1 design note does not record the limit `{limit}` beside the replacement \
+             wording, leaving later rows free to promise more than the product says"
+        );
+    }
+
+    // A statement that has the headline but drops the limits must not pass the same reading, or
+    // the guard is satisfied by the shape of its own reading rather than by the claim.
+    let headline_only = NEW.to_string();
+    assert!(
+        !LIMITS.iter().all(|limit| headline_only.contains(limit)),
+        "the limit check must reject a headline-only replacement"
+    );
+}

@@ -33,16 +33,17 @@ header inside the padding, and the whole dialog now drags except its controls). 
 of them.**
 
 **`P3.8` — the selectable-text layer — is the phase you work now** (operator: "Start P3.8").
-**P3.8.1 is the row you work now.** It is a **design note**, not code: decide and record what the
-product says once text is selectable, replacing the released statement *"you cannot select, copy,
-or highlight recognised text on the page in this release"* in `docs/RELEASE-NOTES.md` — and say
-what **remains** true. Update the notes and record the new wording where the later rows quote it.
-**Do not write a text layer, a coordinate mapping, or any UI** — those are P3.8.2–P3.8.6, and a
-later row may not be started while its predecessor is `[ ]`.
+**P3.8.2 is the row you work now.** P3.8.1 is `[x]`: it recorded the selectable-text statement in
+`docs/P3.8.1-statement-DESIGN.md` §2 and updated `docs/RELEASE-NOTES.md`, writing no code. P3.8.2
+is the **pixel→PDF coordinate mapping** — it reverses P3.6's Q6/D-C10, needs a tested transform
+that survives zoom, rotation and scroll, and a stated accuracy bound. **Do not write a text layer,
+a selection menu, or any UI** — those are P3.8.3–P3.8.6, and a later row may not be started while
+its predecessor is `[ ]`. Quote the P3.8.1 statement where the design has to say what the product
+claims once text is selectable.
 
-**Work P3.8.1 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.2; do not
-jump ahead. If you find P3.8.1 still `[ ]`, that is your row — if you find it `[x]` and P3.8.2
-`[ ]`, P3.8.2 is your row, and so on.
+**Work P3.8.2 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.3; do not
+jump ahead. If you find P3.8.2 still `[ ]`, that is your row — and if a predecessor is open, stop
+rather than skipping it.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
@@ -105,8 +106,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1241 passed, 127 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1368 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1242 passed, 127 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1369 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

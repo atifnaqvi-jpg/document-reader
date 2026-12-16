@@ -194,7 +194,12 @@ fn read(relative: &str) -> String {
 /// 2026-12-16 (L-18): 1240 -> **1241**, +1 in both shapes, measured on this host. The one is
 /// `the_release_notes_disclose_the_pre_public_history_migration`, a cross-platform read of
 /// `docs/RELEASE-NOTES.md`, so it is not `#[ignore]`d and `1368 - 127 = 1241` holds.
-pub const PLAIN_PASSED: usize = 1241;
+///
+/// 2026-12-16 (P3.8.1): 1241 -> **1242**, +1 in both shapes, measured on this host. The one is
+/// `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits`, a cross-platform
+/// read of `docs/RELEASE-NOTES.md` and `docs/P3.8.1-statement-DESIGN.md`, so it is not
+/// `#[ignore]`d and `1369 - 127 = 1242` holds.
+pub const PLAIN_PASSED: usize = 1242;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -294,7 +299,9 @@ pub const PLAIN_IGNORED: usize = 127;
 /// guard as [`PLAIN_PASSED`], so `1367 - 127 = 1240`.
 /// 2026-12-16 (L-18): 1367 -> **1368**, +1 in both shapes, measured here. The same release-notes
 /// guard as [`PLAIN_PASSED`], so `1368 - 127 = 1241`.
-pub const INCLUDED_PASSED: usize = 1368;
+/// 2026-12-16 (P3.8.1): 1368 -> **1369**, +1 in both shapes, measured here. The same P3.8.1
+/// wording guard as [`PLAIN_PASSED`], so `1369 - 127 = 1242`.
+pub const INCLUDED_PASSED: usize = 1369;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -330,7 +337,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-16): 1237 -> **1239**, the measured plain count.
 /// 2026-12-15 (L-17): 1239 -> **1240**, the measured plain count.
 /// 2026-12-16 (L-18): 1240 -> **1241**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1241;
+/// 2026-12-16 (P3.8.1): 1241 -> **1242**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1242;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -460,7 +468,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1241;
 /// reads committed text. `1367 - 3 - 20 + 3 - 1 = 1346`.
 /// 2026-12-16 (L-18): 1346 -> **1347**, +1 for the same reason -- the release-notes guard reads
 /// committed text. `1368 - 3 - 20 + 3 - 1 = 1347`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1347;
+/// 2026-12-16 (P3.8.1): 1347 -> **1348**, +1 for the same reason -- the P3.8.1 wording guard reads
+/// committed text. `1369 - 3 - 20 + 3 - 1 = 1348`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1348;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1470,7 +1480,7 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
         ("H0.1", 'x'),
         ("P3.7.1", 'x'),
         ("D-7", 'x'),
-        ("P3.8.1", ' '),
+        ("P3.8.2", ' '),
     ] {
         assert_eq!(
             rows.get(id),

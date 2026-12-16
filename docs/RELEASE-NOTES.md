@@ -211,6 +211,16 @@ that keeps the open-document tabs and the active surface. Nothing else changes.
 The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
 toolchain.
 
+**P3.8.1 — selectable-text statement (design note, 2026-12-16).** The selectable-text layer is
+scheduled by the 2026-12-14 ruling. Once text is selectable, the product says: **Selectable text
+from recognition — and it can be wrong.** Recognised text is selectable from a derived layer —
+and the layer can be wrong. On a scanned page the selectable text is derived from recognition and
+may be imperfect: a word can be misread, split or misplaced, and the layer is not the page's
+original text because the page had none. A wrong layer is invisible by construction — nothing on
+the page shows that a selected word was recognised incorrectly. No claim of recognition accuracy
+is made. English only and Windows only are unchanged. The statement is recorded in
+`docs/P3.8.1-statement-DESIGN.md` §2 and is the wording P3.8.2–P3.8.6 quote.
+
 ## 1.6.1 — Search finds the words on a scanned page
 
 **DocuPro 1.6.1 — the fix for a search that returned "No matches" on a page you can
@@ -326,10 +336,10 @@ Three of those thirty-two entries are large for reasons that are not tesseract's
 
 ### What it does not do
 
-**No invisible text layer.** Recognised text goes into the search index only. It is not written back
-into the PDF as a hidden selectable layer, so you cannot select, copy, or highlight recognised text
-on the page in this release. Ruled out of 1.6.0 and recorded as such, rather than left to be
-discovered.
+**No invisible text layer in the 1.6.0 build.** Recognised text went into the search index only;
+1.6.0 did not write it back into the PDF as a hidden selectable layer. That limitation was true of
+1.6.0 and is superseded by P3.8's selectable-text statement in `docs/P3.8.1-statement-DESIGN.md`
+§2 and §1.6.2 above.
 
 **No language beyond English.** A document whose language is not bundled is refused with a message
 saying so, not recognised badly and not silently skipped.
