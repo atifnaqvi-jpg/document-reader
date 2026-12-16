@@ -4919,7 +4919,7 @@ the library or not -- and then both pins consulted.
 - Files: `docs/RELEASE-NOTES.md`, `src-tauri/tests/release_version.rs`, `src-tauri/tests/test_count_pins.rs`, `src-tauri/tests/ci_workflow.rs`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, `docs/P3-GAP-ANALYSIS.md`, `README.md`, `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`.
 - Mutation: `docs/RELEASE-NOTES.md` heading changed to `…(removed)` (runtime-read, MUTATE_RUNTIME_READ/MUTATE_TARGET set): harness exit 0 **CAUGHT**; restored and re-confirmed green.
 - Gate: cargo fmt --check clean; cargo test **1241 passed / 127 ignored**; cargo test -- --include-ignored **1368 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit clean; vitest **446 passed** in 48 files.
-- Commit: pending (sha recorded in the follow-up log commit)
+- Commit: `a441b8d` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - **A history rewrite can silently drop narrative that the rewritten tree still depends on.**
     `bc22a65` added the notice; the rewrite replaced it with `4b5c08e` and kept every pre-migration
