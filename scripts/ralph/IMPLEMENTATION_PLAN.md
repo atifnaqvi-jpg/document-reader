@@ -2417,8 +2417,23 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 - **[ ] P3.8.6** **S5.1 itself** — "Recognize text" in the selection menu, on the surface that
   now exists. Then **S5.2**, the menu anchored to the selection.
 
-**Do not start P3.8 in the P3.6 loop.** The loop's prompt scopes P3.6; a row here is a different
-programme with its own design gate.
+**STARTED 2026-12-16 (operator: "Start P3.8").** The loop now works P3.8 **in order: P3.8.1 is
+the only startable row.** Each row is a design note first, code second — a later row may not be
+started while its predecessor is `[ ]`.
+
+**P3.8.1 is the row you work now.** It is a *design note*, not code:
+- decide and record **what the product says once text is selectable** — the replacement for the
+  released statement *"you cannot select, copy, or highlight recognised text on the page in this
+  release"* (`docs/RELEASE-NOTES.md` §"What it does not do", the **No invisible text layer**
+  paragraph). Quote it, then say what replaces it and **what remains true** (that the layer is
+  derived from recognition and may be imperfect; that a wrong layer is invisible by construction).
+- it **changes a released statement**, so the row updates `docs/RELEASE-NOTES.md` and records the
+  new wording where the next rows will quote it. It does not write a text layer, a mapping, or any
+  UI — those are P3.8.2–P3.8.6 and must not be started.
+- the acceptance is checkable: the old sentence is gone from the notes, the replacement names what
+  is still not promised, and a test (or the doc guard) reads the new wording.
+
+**Do not start P3.8.2–P3.8.6 until P3.8.1 is `[x]`.**
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 
