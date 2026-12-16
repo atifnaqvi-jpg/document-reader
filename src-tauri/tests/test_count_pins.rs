@@ -190,7 +190,11 @@ fn read(relative: &str) -> String {
 /// 2026-12-15 (L-17): 1239 -> **1240**, +1 in both shapes, measured on this host. The one is
 /// `the_line_number_pointer_parser_reads_the_shapes_it_is_given`, a cross-platform read of prose,
 /// so it is not `#[ignore]`d and `1367 - 127 = 1240` holds.
-pub const PLAIN_PASSED: usize = 1240;
+///
+/// 2026-12-16 (L-18): 1240 -> **1241**, +1 in both shapes, measured on this host. The one is
+/// `the_release_notes_disclose_the_pre_public_history_migration`, a cross-platform read of
+/// `docs/RELEASE-NOTES.md`, so it is not `#[ignore]`d and `1368 - 127 = 1241` holds.
+pub const PLAIN_PASSED: usize = 1241;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -288,7 +292,9 @@ pub const PLAIN_IGNORED: usize = 127;
 /// guards as [`PLAIN_PASSED`], so `1366 - 127 = 1239`.
 /// 2026-12-15 (L-17): 1366 -> **1367**, +1 in both shapes, measured here. The same pointer-parser
 /// guard as [`PLAIN_PASSED`], so `1367 - 127 = 1240`.
-pub const INCLUDED_PASSED: usize = 1367;
+/// 2026-12-16 (L-18): 1367 -> **1368**, +1 in both shapes, measured here. The same release-notes
+/// guard as [`PLAIN_PASSED`], so `1368 - 127 = 1241`.
+pub const INCLUDED_PASSED: usize = 1368;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -323,7 +329,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-15): 1235 -> **1237**, the measured plain count.
 /// 2026-12-15 (L-16): 1237 -> **1239**, the measured plain count.
 /// 2026-12-15 (L-17): 1239 -> **1240**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1240;
+/// 2026-12-16 (L-18): 1240 -> **1241**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1241;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -451,7 +458,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1240;
 /// text. `1366 - 3 - 20 + 3 - 1 = 1345`.
 /// 2026-12-15 (L-17): 1345 -> **1346**, +1 for the same reason -- the new pointer-parser guard
 /// reads committed text. `1367 - 3 - 20 + 3 - 1 = 1346`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1346;
+/// 2026-12-16 (L-18): 1346 -> **1347**, +1 for the same reason -- the release-notes guard reads
+/// committed text. `1368 - 3 - 20 + 3 - 1 = 1347`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1347;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

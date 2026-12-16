@@ -4912,3 +4912,24 @@ the library or not -- and then both pins consulted.
   - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
     P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human). The P3.7d section has
     no `[ ]` row left.
+
+## Iteration 83 — L-18 (the pre-public history migration notice was lost, leaving cited hashes unexplained) — green
+- Task: restore `docs/RELEASE-NOTES.md`'s pre-public history migration notice (lost in the history rewrite) and guard its presence and placement before the first version section.
+- Test: `the_release_notes_disclose_the_pre_public_history_migration` (red before: yes — panicked naming the missing notice; after restoring the notice it passes, and the placement sample proves a notice after the first version section is rejected).
+- Files: `docs/RELEASE-NOTES.md`, `src-tauri/tests/release_version.rs`, `src-tauri/tests/test_count_pins.rs`, `src-tauri/tests/ci_workflow.rs`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, `docs/P3-GAP-ANALYSIS.md`, `README.md`, `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`.
+- Mutation: `docs/RELEASE-NOTES.md` heading changed to `…(removed)` (runtime-read, MUTATE_RUNTIME_READ/MUTATE_TARGET set): harness exit 0 **CAUGHT**; restored and re-confirmed green.
+- Gate: cargo fmt --check clean; cargo test **1241 passed / 127 ignored**; cargo test -- --include-ignored **1368 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit clean; vitest **446 passed** in 48 files.
+- Commit: pending (sha recorded in the follow-up log commit)
+- Learned:
+  - **A history rewrite can silently drop narrative that the rewritten tree still depends on.**
+    `bc22a65` added the notice; the rewrite replaced it with `4b5c08e` and kept every pre-migration
+    hash in `RELEASE-NOTES.md`, `P3-PLAN.md`, the parity plan and design docs. Those hashes resolve
+    to pre-rewrite commits that are not ancestors of `HEAD` (and some do not exist as objects),
+    so the notice is load-bearing, not historical decoration.
+  - **The notice must precede the version sections.** The placement sample in the guard rejects a
+    notice placed after `## 1.4.0`, so moving it below the release notes fails rather than passing.
+  - **Counts moved +1 in both shapes, measured**: 1240→1241 and 1367→1368; Windows floor
+    1368 - 3 - 20 + 3 - 1 = 1347. All six carriers plus `ci_workflow.rs`'s literal were updated
+    in the same commit and the pin guards pass.
+  - **Next startable: P3.8.1** (different programme; needs its own design gate). P3.7.1–7 and
+    P2.7.6 remain `[~]` awaiting the user's installer hand-test (Q9, human).

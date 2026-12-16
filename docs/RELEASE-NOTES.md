@@ -7,6 +7,18 @@ the version in `Cargo.toml` has a section here.
 
 ---
 
+### 2026-11-08 — pre-public history migration (not a version)
+
+Before the repository was made public, the git history was rewritten to remove a
+third-party brochure fixture whose embedded document metadata named a private
+individual. The fixture was replaced, at the same path, by a build with an
+empty document-info dictionary — every content stream is byte-identical. All
+commit hashes at and after 2026-10-17 changed; the hashes quoted in the release
+sections below refer to the pre-migration graph and are retained as historical
+record. Release tags keep their names.
+
+---
+
 ## 1.4.0 — Fill & Sign
 
 **DocuPro 1.4.0 — put your signature on a page.** Draw it with the pen, or type it; either way it

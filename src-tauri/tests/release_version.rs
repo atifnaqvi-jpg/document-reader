@@ -1032,3 +1032,72 @@ fn the_parity_matrix_promotes_b7_and_b9_only_with_a_recorded_installer() {
         );
     }
 }
+
+/// `docs/RELEASE-NOTES.md` must disclose the pre-public history migration, because the hashes it
+/// cites are pre-migration and do not resolve to ancestors of HEAD after the rewrite.
+///
+/// The notice existed at `bc22a65` (2026-11-08) and was lost when the history rewrite replaced
+/// that commit with `4b5c08e`; the tree retained every pre-migration hash in the release record
+/// without the paragraph that explains them. This guards the notice's presence and its placement
+/// before the first version section.
+fn pre_public_migration_notice(notes: &str) -> Option<String> {
+    let heading = "### 2026-11-08 — pre-public history migration (not a version)";
+    let mut in_notice = false;
+    let mut body = String::new();
+    for line in notes.lines() {
+        if !in_notice && line.starts_with("## ") {
+            return None;
+        }
+        if line == heading {
+            in_notice = true;
+            continue;
+        }
+        if in_notice {
+            if line.starts_with("## ") || line.starts_with("### ") || line == "---" {
+                break;
+            }
+            if !line.trim().is_empty() {
+                body.push_str(line);
+                body.push('\n');
+            }
+        }
+    }
+    if body.is_empty() {
+        None
+    } else {
+        Some(body)
+    }
+}
+
+#[test]
+fn the_release_notes_disclose_the_pre_public_history_migration() {
+    let notes = read(&repo_root().join("docs/RELEASE-NOTES.md"));
+    let notice = pre_public_migration_notice(&notes).expect(
+        "docs/RELEASE-NOTES.md no longer carries the pre-public history migration notice. \
+         The release sections quote pre-migration hashes; without this notice a reader sees \
+         hashes that are not ancestors of HEAD and a tag whose target differs from the citation.",
+    );
+    let notice = notice.split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [
+        "Before the repository was made public",
+        "git history was rewritten",
+        "empty document-info dictionary",
+        "retained as historical record",
+        "Release tags keep their names",
+    ] {
+        assert!(
+            notice.contains(phrase),
+            "the pre-public history migration notice must state `{phrase}`; it is the record \
+             that explains why the hashes below refer to the pre-migration graph"
+        );
+    }
+    assert_eq!(
+        pre_public_migration_notice(
+            "# Release notes\n\n## 1.4.0\n\n### 2026-11-08 — pre-public history migration \
+             (not a version)\n\nBefore the repository was made public.\n"
+        ),
+        None,
+        "a notice placed after the first version section must not satisfy the guard: a reader \
+         meets the version sections first and the disclosure must precede them"
+    );
+}

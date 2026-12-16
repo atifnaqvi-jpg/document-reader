@@ -2966,6 +2966,24 @@ programme with its own design gate.
   floor re-derived `1367 - 3 - 20 + 3 - 1 = 1346`. All six carriers plus the `ci_workflow.rs`
   copied literal, `README.md`, both workflow derivations and `PROMPT.md` moved together.
 
+- **[x] L-18 (loop infrastructure)** **`docs/RELEASE-NOTES.md` had lost its pre-public history migration notice.**
+  The notice existed at `bc22a65` (`docs(release-notes): record the pre-public history migration`)
+  and explained that the repository's history was rewritten before public release, that the
+  brochure fixture was replaced with an empty document-info dictionary, and that all commit
+  hashes at and after 2026-10-17 changed so the hashes quoted in the release sections refer to
+  the pre-migration graph and are retained as historical record. The post-rewrite commit
+  `4b5c08e` dropped that notice while keeping every pre-migration hash, so readers saw citations
+  that no longer resolve to ancestors of `HEAD` and tag targets that differ from the quoted
+  commit. Restored the notice verbatim before the first version section. Guarded by
+  `the_release_notes_disclose_the_pre_public_history_migration` in `tests/release_version.rs`,
+  with a placement half that rejects a notice placed after the first version section.
+  **Mutation in `docs/RELEASE-NOTES.md` (the file the guard reads):** changing the notice heading
+  to `…(removed)` — runtime-read, harness exit 0 **CAUGHT**; restored and re-confirmed green.
+  Counts moved **+1** in both shapes, measured not incremented (1240→1241, 1367→1368); the Windows
+  floor re-derived `1368 - 3 - 20 + 3 - 1 = 1347`. All six carriers plus the `ci_workflow.rs`
+  copied literal, `README.md`, the workflow derivations, `PROMPT.md` and the gap analysis §1
+  moved together.
+
 ---
 
 ## Loop notes for this section
