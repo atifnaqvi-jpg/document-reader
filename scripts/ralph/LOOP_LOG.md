@@ -4958,7 +4958,7 @@ the library or not -- and then both pins consulted.
   harness exit 0 **CAUGHT**; both restored and re-confirmed green.
 - Gate: fmt clean; cargo test **1242 passed / 127 ignored**; --include-ignored **1369 passed / 0
   ignored**; clippy clean with `-D warnings`; tsc clean; vitest **446 passed (48 files)**.
-- Commit: pending (sha recorded in the follow-up log commit)
+- Commit: `0b5d6a2` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - Counts moved +1 in both shapes, measured: 1241→1242 and 1368→1369; Windows floor
     `1369 - 3 - 20 + 3 - 1 = 1348`. All six count carriers plus the ci_workflow literal moved
