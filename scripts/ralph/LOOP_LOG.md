@@ -4902,7 +4902,7 @@ the library or not -- and then both pins consulted.
   --include-ignored **1367 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit
   clean; vitest **446 passed** in 48 files (442 → 446, the four new cases; no Rust test changed so
   both cargo pins and the six count carriers are unchanged). `gate.sh` run to a file: green.
-- Commit: pending (sha recorded in the follow-up log commit)
+- Commit: `c75c526` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - **The `aria-labelledby` is required once the `<legend>` is gone.** A fieldset's legend was its
     automatic accessible name; `getByRole("group", { name: "Protect with password" })` is used by
