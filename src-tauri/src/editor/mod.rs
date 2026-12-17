@@ -14,6 +14,8 @@ pub mod geometry;
 pub mod lopdf_write;
 pub mod migrate;
 pub mod object_gc;
+pub mod ocralayer;
+pub mod ocrgeom;
 pub mod pages;
 pub mod protect;
 pub mod redact;

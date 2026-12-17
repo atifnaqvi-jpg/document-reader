@@ -2429,12 +2429,25 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   writes the layer (P3.8.3, when it adds the text layer) and must be a permanent test, not a
   probe. Probes `tmp_p38_measure*.rs` and `tmp_p38_probe.rs` all removed; the probe numbers are
   recorded in §2 of the note.
-- **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
+- **[x] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
   DOM overlay derived from it — reverses Q2/D-C6. The choice matters: a real PDF layer makes text
   selectable *and* copyable, and makes the artefact durable outside the app. **It also owes
   P3.8.2's unmet requirement: a tested transform that survives zoom, rotation and scroll** (the
   P3.8.2 note's four-row `/Rotate` table, implemented and pinned by a permanent test — not a
   probe — with the stated accuracy bound).
+  **Done (iteration 85, 2026-12-17).** A real PDF text layer in rendering mode 3: the design note
+  `docs/P3.8.3-invisible-text-layer-DESIGN.md` chooses it over a DOM overlay and records the
+  font/encoding rule (Helvetica/WinAnsi; an unencodable word is refused and reported, never
+  substituted). `editor/ocrgeom.rs` implements the four-row `/Rotate` table
+  (`pixel_to_pdf`, `pdf_to_pixel`, rect pair, `upright_rotation`, `scrolled_pixel_to_page_pixel`)
+  with tests pinning the measured ink, zoom, scroll, the integer raster dims and the ±0.5 px
+  bound; `editor/ocralayer.rs` writes the invisible layer (`write_invisible_layer`) with
+  copy-on-write resources and an appended stream, never editing an existing one. The inherited
+  `/Rotate` gap is fixed through `inherited_page_attribute` beside `inherited_box`, used by both
+  it and `current_rotation`. PDFium-gated `tests/ocr_layer.rs` pins the four rows against real
+  ink and confirms the layer extracts and paints nothing. Measured quirk recorded in §6: PDFium's
+  text extractor drops unrotated y > rotated height on `/Rotate 90`/`270` pages, for plain text
+  too. No recognition wiring (P3.8.4), no UI.
 - **[ ] P3.8.4** **Write recognised words onto the page** at recognition time instead of FTS-only,
   with the FTS index still built from the same words (one source, two readers).
 - **[ ] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level
@@ -2447,16 +2460,17 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 the only startable row.** Each row is a design note first, code second — a later row may not be
 started while its predecessor is `[ ]`.
 
-**P3.8.1 and P3.8.2 are DONE; P3.8.3 is the next row.** P3.8.1 recorded the replacement statement
+**P3.8.1–P3.8.3 are DONE; P3.8.4 is the next row.** P3.8.1 recorded the replacement statement
 (`docs/P3.8.1-statement-DESIGN.md` §2, updated `docs/RELEASE-NOTES.md`); P3.8.2 recorded the
-pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`) and wrote no code, no text layer
-and no UI. That wording is what P3.8.3–P3.8.6 quote.
+pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`); P3.8.3 chose the real PDF text
+layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row mapping
+(`editor/ocrgeom.rs`) and the inheritable `/Rotate` fix. That wording is what P3.8.4–P3.8.6
+quote.
 
-**Do not start P3.8.4–P3.8.6 until P3.8.3 is `[x]`.** P3.8.3 is the design choice between a
-real PDF text layer (render mode 3) and a DOM overlay derived from it — it decides how the
-recognised words become selectable, and it is where `current_rotation`'s inherited-`/Rotate` gap
-is either fixed (a second inheritable-attribute reader beside `inherited_box`) or explicitly
-worked around. Read both P3.8.1 and P3.8.2 notes before writing it.
+**Do not start P3.8.5–P3.8.6 until P3.8.4 is `[x]`.** P3.8.4 writes recognised words onto the
+page at recognition time, with the FTS index still built from the same words (one source, two
+readers), calling `write_invisible_layer` from `editor/ocralayer.rs`. Read all three notes before
+writing it.
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 

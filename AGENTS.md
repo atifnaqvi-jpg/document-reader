@@ -22,7 +22,7 @@ dropped the last glyph of every line (333pt measured against a true 342pt span).
 non-PDFium tests passed. Only the `#[ignore]`d, PDFium-gated tests caught it. A plain
 `cargo test` therefore reports green while the document pass is broken on every line.
 
-The 127 `#[ignore]`d tests are the only coverage that opens a real PDF and exercises the
+The 129 `#[ignore]`d tests are the only coverage that opens a real PDF and exercises the
 rendering path. Treating them as optional means regressions on every real document ship
 unvalidated. Both CI workflows already assert this; local verification must match them.
 
@@ -242,7 +242,7 @@ fn ...
 ```
 
 Ubuntu CI has no PDFium, so the test must stay out of the default run there. `#[ignore]` does
-that while keeping the omission *counted*: `ci.yml` asserts exactly 127 ignored on Linux, and
+that while keeping the omission *counted*: `ci.yml` asserts exactly 129 ignored on Linux, and
 the Windows job asserts 0 ignored after `--include-ignored`.
 
 **Adding an ignored test means updating that pin in the same commit.** The count is literal on
@@ -294,7 +294,7 @@ changed" and not "the tree is broken".
 **What remains possible.** Everything that varies between runs of the same bytes: teardown
 ordering between the PDFium handle cache and libtest's threads; a use-after-free whose
 manifestation depends on allocation timing; PDFium's own global initialisation not being
-thread-safe at exit; and the Windows job's `--include-ignored` running 127 tests the Linux job
+thread-safe at exit; and the Windows job's `--include-ignored` running 129 tests the Linux job
 skips (the pinned ignored count; Windows additionally runs a handful of `cfg(windows)` rows Linux
 does not collect), so it is the only place with that concurrency. Not narrowed further.
 

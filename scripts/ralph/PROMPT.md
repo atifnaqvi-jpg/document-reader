@@ -33,18 +33,18 @@ header inside the padding, and the whole dialog now drags except its controls). 
 of them.**
 
 **`P3.8` — the selectable-text layer — is the phase you work now.**
-**P3.8.3 is the row you work now.** P3.8.1 (`docs/P3.8.1-statement-DESIGN.md` §2) and P3.8.2
-(`docs/P3.8.2-coordinate-mapping-DESIGN.md`) are `[x]` — read both before writing anything.
-P3.8.3 is the **invisible text layer**: a real PDF text layer (text rendering mode 3) or a DOM
-overlay derived from it, and it is where `current_rotation`'s inherited-`/Rotate` gap (named in
-the P3.8.2 note §2) is fixed or explicitly worked around. **It also owes P3.8.2's unmet
-requirement — a tested transform that survives zoom, rotation and scroll**: the four-row
-`/Rotate` table from the P3.8.2 note, implemented and pinned by a permanent test, not a probe.
+**P3.8.4 is the row you work now.** P3.8.1 (`docs/P3.8.1-statement-DESIGN.md` §2), P3.8.2
+(`docs/P3.8.2-coordinate-mapping-DESIGN.md`) and P3.8.3
+(`docs/P3.8.3-invisible-text-layer-DESIGN.md`) are `[x]` — read all three before writing anything.
+P3.8.4 is **writing recognised words onto the page at recognition time** instead of FTS-only,
+with the FTS index still built from the same words (one source, two readers). The layer writer
+`write_invisible_layer` in `src-tauri/src/editor/ocralayer.rs` and the mapping in
+`src-tauri/src/editor/ocrgeom.rs` are the mechanism it calls.
 **Do not write a selection menu or any other UI** — that is P3.8.6 — and **do not start
-P3.8.4–P3.8.6** while P3.8.3 is `[ ]`.
+P3.8.5–P3.8.6** while P3.8.4 is `[ ]`.
 
-**Work P3.8.3 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.4; do not
-jump ahead. If you find P3.8.3 still `[ ]`, that is your row — and if a predecessor is open, stop
+**Work P3.8.4 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.5; do not
+jump ahead. If you find P3.8.4 still `[ ]`, that is your row — and if a predecessor is open, stop
 rather than skipping it.
 
 There is nothing for an iteration to pick up **outside** these rows:
@@ -108,8 +108,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1242 passed, 127 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1369 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1257 passed, 129 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1386 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

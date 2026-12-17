@@ -199,7 +199,10 @@ fn read(relative: &str) -> String {
 /// `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits`, a cross-platform
 /// read of `docs/RELEASE-NOTES.md` and `docs/P3.8.1-statement-DESIGN.md`, so it is not
 /// `#[ignore]`d and `1369 - 127 = 1242` holds.
-pub const PLAIN_PASSED: usize = 1242;
+/// 2026-12-17 (P3.8.3): 1242 -> **1257**, +15 in both shapes, measured on this host. The 15 are
+/// 6 `editor::ocrgeom` tests, 8 `editor::ocralayer` tests and 1 inherited-rotation test in
+/// `editor::pages`; none is `#[ignore]`d, so `1386 - 129 = 1257` holds.
+pub const PLAIN_PASSED: usize = 1257;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -223,7 +226,10 @@ pub const PLAIN_PASSED: usize = 1242;
 /// PDFium to prove the shipped path counts a partly-text, partly-scanned page correctly. Left
 /// ignored here rather than deleted, because it is the only row that pins the hybrid case the
 /// user's own documents hit.
-pub const PLAIN_IGNORED: usize = 127;
+/// 2026-12-17 (P3.8.3): 127 -> **129**. The two are `tests/ocr_layer.rs`'s four-rotation ink
+/// measurement and its invisible-layer extraction, both `#[ignore]`d because they rasterise
+/// through a real PDFium.
+pub const PLAIN_IGNORED: usize = 129;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
 ///
 /// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
@@ -301,7 +307,9 @@ pub const PLAIN_IGNORED: usize = 127;
 /// guard as [`PLAIN_PASSED`], so `1368 - 127 = 1241`.
 /// 2026-12-16 (P3.8.1): 1368 -> **1369**, +1 in both shapes, measured here. The same P3.8.1
 /// wording guard as [`PLAIN_PASSED`], so `1369 - 127 = 1242`.
-pub const INCLUDED_PASSED: usize = 1369;
+/// 2026-12-17 (P3.8.3): 1369 -> **1386**, +17 in this shape (the 15 plain plus the 2 ignored),
+/// measured on this host. `1386 - 129 = 1257` holds.
+pub const INCLUDED_PASSED: usize = 1386;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -313,7 +321,8 @@ pub const INCLUDED_IGNORED: usize = 0;
 ///
 /// 2026-12-11 (D22): 126 -> 127, the same row as [`PLAIN_IGNORED`]. The Linux job fails on the
 /// exact count, so this pin and the workflow's own literal move together or CI says so.
-pub const CI_LINUX_IGNORED: usize = 127;
+/// 2026-12-17 (P3.8.3): 127 -> **129**, the same two [`PLAIN_IGNORED`] rows.
+pub const CI_LINUX_IGNORED: usize = 129;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
@@ -338,7 +347,8 @@ pub const CI_LINUX_IGNORED: usize = 127;
 /// 2026-12-15 (L-17): 1239 -> **1240**, the measured plain count.
 /// 2026-12-16 (L-18): 1240 -> **1241**, the measured plain count.
 /// 2026-12-16 (P3.8.1): 1241 -> **1242**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1242;
+/// 2026-12-17 (P3.8.3): 1242 -> **1257**, the measured plain count.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1257;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -470,7 +480,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1242;
 /// committed text. `1368 - 3 - 20 + 3 - 1 = 1347`.
 /// 2026-12-16 (P3.8.1): 1347 -> **1348**, +1 for the same reason -- the P3.8.1 wording guard reads
 /// committed text. `1369 - 3 - 20 + 3 - 1 = 1348`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1348;
+/// 2026-12-17 (P3.8.3): 1348 -> **1365**, +17 for the 15 plain unit tests and 2 PDFium-gated tests
+/// added by the layer and mapping guards. `1386 - 3 - 20 + 3 - 1 = 1365`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1365;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1481,7 +1493,8 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
         ("P3.7.1", 'x'),
         ("D-7", 'x'),
         ("P3.8.2", 'x'),
-        ("P3.8.3", ' '),
+        ("P3.8.3", 'x'),
+        ("P3.8.4", ' '),
     ] {
         assert_eq!(
             rows.get(id),

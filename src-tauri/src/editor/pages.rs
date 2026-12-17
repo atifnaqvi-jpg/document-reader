@@ -43,17 +43,24 @@ pub fn rotate_page(
 }
 
 pub fn current_rotation(document: &Document, page_id: ObjectId) -> Result<i64, AppError> {
-    let page = document
+    document
         .get_object(page_id)
         .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
         .as_dict()
         .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?;
 
-    match page.get(b"Rotate") {
-        Ok(object) => Ok(object.as_i64().unwrap_or(0).rem_euclid(360)),
-        // Absent /Rotate means upright, which is the normal case.
-        Err(_) => Ok(0),
-    }
+    // `/Rotate` is an inheritable page attribute (ISO 32000-1 Table 30): a page that states none
+    // takes the value from its ancestors, which is what the viewer and `content_box` resolve.
+    let Some(value) =
+        crate::editor::reflow::inherited_page_attribute(document, page_id, b"Rotate")?
+    else {
+        // Absent /Rotate anywhere in the chain means upright, which is the normal case.
+        return Ok(0);
+    };
+    let (_, resolved) = document
+        .dereference(&value)
+        .map_err(|error| AppError::Other(format!("page /Rotate is unreadable: {error}")))?;
+    Ok(resolved.as_i64().unwrap_or(0).rem_euclid(360))
 }
 
 /// Rejects anything that is not a quarter turn, rather than writing a value
@@ -822,6 +829,66 @@ mod tests {
         assert_eq!(rotate_page(&mut document, page_id, 90).unwrap(), 180);
         assert_eq!(rotate_page(&mut document, page_id, 270).unwrap(), 90);
         assert_eq!(rotate_page(&mut document, page_id, -90).unwrap(), 0);
+    }
+
+    #[test]
+    fn an_inherited_rotation_is_read_through_the_page_tree() {
+        let mut document = multi_page_pdf(1);
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let root = document
+            .trailer
+            .get(b"Root")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let pages_id = document
+            .get_dictionary(root)
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        document
+            .get_dictionary_mut(pages_id)
+            .unwrap()
+            .set(b"Rotate", Object::Integer(90));
+        assert_eq!(
+            current_rotation(&document, page_id).unwrap(),
+            90,
+            "an inherited /Rotate is what the viewer shows"
+        );
+
+        document
+            .get_dictionary_mut(page_id)
+            .unwrap()
+            .set(b"Rotate", Object::Integer(180));
+        assert_eq!(
+            current_rotation(&document, page_id).unwrap(),
+            180,
+            "the page's own /Rotate overrides the inherited one"
+        );
+
+        // Rotating a page that inherits its rotation must add to what is displayed, not to 0.
+        let mut inherited = multi_page_pdf(1);
+        let inherited_page = *inherited.get_pages().get(&1).unwrap();
+        let root = inherited
+            .trailer
+            .get(b"Root")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let pages_id = inherited
+            .get_dictionary(root)
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        inherited
+            .get_dictionary_mut(pages_id)
+            .unwrap()
+            .set(b"Rotate", Object::Integer(270));
+        assert_eq!(rotate_page(&mut inherited, inherited_page, 90).unwrap(), 0);
     }
 
     #[test]

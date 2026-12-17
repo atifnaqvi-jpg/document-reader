@@ -562,13 +562,30 @@ fn inherited_box(
     page_id: ObjectId,
     key: &[u8],
 ) -> Result<Option<PdfRect>, AppError> {
+    match inherited_page_attribute(document, page_id, key)? {
+        Some(value) => parse_box(document, &value, key).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// One inheritable page attribute resolved up the `/Parent` chain (ISO 32000-1 §7.7.3.4).
+///
+/// The shared reader for inheritable page attributes: `inherited_box` uses it for `/CropBox` and
+/// `/MediaBox`, and `pages::current_rotation` uses it for `/Rotate`. `Ok(None)` means absent from
+/// the page and every ancestor. The value is returned as stored (it may be a reference) so each
+/// caller keeps its own parsing and error shape.
+pub(crate) fn inherited_page_attribute(
+    document: &Document,
+    page_id: ObjectId,
+    key: &[u8],
+) -> Result<Option<lopdf::Object>, AppError> {
     let mut node_id = page_id;
     for _ in 0..crate::editor::textlocate::MAX_PARENT_DEPTH {
         let Ok(node) = document.get_dictionary(node_id) else {
             break;
         };
         if let Ok(value) = node.get(key) {
-            return parse_box(document, value, key).map(Some);
+            return Ok(Some(value.clone()));
         }
         let Ok(parent) = node.get(b"Parent").and_then(|object| object.as_reference()) else {
             break;
