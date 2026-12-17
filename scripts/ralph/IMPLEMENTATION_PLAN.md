@@ -2414,6 +2414,21 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   `src-tauri/tests/release_version.rs`, mutation-verified (old clause restored; a limit dropped).
 - **[ ] P3.8.2** **Pixel→PDF coordinate mapping** — reverses Q6/D-C10. Needs a tested transform
   that survives zoom, rotation and scroll, and a stated accuracy bound.
+
+  **Probe ready (2026-12-17, `4fc2f84`).** A previous iteration timed out after 7200s on a probe
+  that built its own `Pdfium::new(...)` — the documented K20 deadlock. The fixed probe
+  `src-tauri/tests/tmp_p38_probe.rs` constructs **no Pdfium** and runs in 0.02s:
+  `cargo test --test tmp_p38_probe -- --ignored --nocapture`. It prints, per case, the resolved
+  CropBox-vs-MediaBox and `/Rotate`: plain, non-zero crop origin, rot90/270, crop+rot,
+  inherited boxes, swapped corners, negative origin, no-media. **Read its output before writing
+  the note** — do not re-derive the measurements.
+
+  **It found a gap the note must address:** `content_box` resolves `/CropBox` and `/MediaBox` up
+  `/Parent`, but **`current_rotation` reads `/Rotate` from the page dictionary only** — an
+  inherited `/Rotate` reports 0 (case `inherited_both_and_rot`). ISO 32000-1 §7.7.3.4 makes
+  `/Rotate` inheritable. So the mapping must not build on `current_rotation` as-is: the fix
+  belongs in a second inheritable-attribute reader beside `inherited_box`, not a second
+  rotation reader. State that in the note.
 - **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
   DOM overlay derived from it — reverses Q2/D-C6. The choice matters: a real PDF layer makes text
   selectable *and* copyable, and makes the artefact durable outside the app.
