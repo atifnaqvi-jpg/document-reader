@@ -2421,12 +2421,20 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   before the flip, and `points = pixels / scale` (the viewer's own relation). Bound: exact for
   the four rotations, `±0.5 px` = `±0.5/scale` pt worst case. **It names but does not fix** the
   `current_rotation` inherited-`/Rotate` gap — the mapping must not build on that reader until
-  a second inheritable-attribute reader exists beside `inherited_box`. **No code**: the
-  arithmetic the later rows call. Probes `tmp_p38_measure*.rs` removed; `tmp_p38_probe.rs`
-  stays (no PDFium, 0.02s).
+  a second inheritable-attribute reader exists beside `inherited_box`. **No code in this row**:
+  the arithmetic the later rows call. The requirement is not met by the note alone: **P3.8.2
+  requires a tested transform that survives zoom, rotation and scroll, and a stated accuracy
+  bound** — the note states the bound (§5) and derives the table, but the transform is **not yet
+  implemented in code and no test pins it**. That implementation/test is owed by the row that
+  writes the layer (P3.8.3, when it adds the text layer) and must be a permanent test, not a
+  probe. Probes `tmp_p38_measure*.rs` and `tmp_p38_probe.rs` all removed; the probe numbers are
+  recorded in §2 of the note.
 - **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
   DOM overlay derived from it — reverses Q2/D-C6. The choice matters: a real PDF layer makes text
-  selectable *and* copyable, and makes the artefact durable outside the app.
+  selectable *and* copyable, and makes the artefact durable outside the app. **It also owes
+  P3.8.2's unmet requirement: a tested transform that survives zoom, rotation and scroll** (the
+  P3.8.2 note's four-row `/Rotate` table, implemented and pinned by a permanent test — not a
+  probe — with the stated accuracy bound).
 - **[ ] P3.8.4** **Write recognised words onto the page** at recognition time instead of FTS-only,
   with the FTS index still built from the same words (one source, two readers).
 - **[ ] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level

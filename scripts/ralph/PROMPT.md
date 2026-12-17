@@ -37,8 +37,11 @@ of them.**
 (`docs/P3.8.2-coordinate-mapping-DESIGN.md`) are `[x]` — read both before writing anything.
 P3.8.3 is the **invisible text layer**: a real PDF text layer (text rendering mode 3) or a DOM
 overlay derived from it, and it is where `current_rotation`'s inherited-`/Rotate` gap (named in
-the P3.8.2 note §2) is fixed or explicitly worked around. **Do not write a selection menu or any
-other UI** — that is P3.8.6 — and **do not start P3.8.4–P3.8.6** while P3.8.3 is `[ ]`.
+the P3.8.2 note §2) is fixed or explicitly worked around. **It also owes P3.8.2's unmet
+requirement — a tested transform that survives zoom, rotation and scroll**: the four-row
+`/Rotate` table from the P3.8.2 note, implemented and pinned by a permanent test, not a probe.
+**Do not write a selection menu or any other UI** — that is P3.8.6 — and **do not start
+P3.8.4–P3.8.6** while P3.8.3 is `[ ]`.
 
 **Work P3.8.3 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.4; do not
 jump ahead. If you find P3.8.3 still `[ ]`, that is your row — and if a predecessor is open, stop
