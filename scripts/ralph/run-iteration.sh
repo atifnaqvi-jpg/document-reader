@@ -50,7 +50,7 @@ curl -sS -H "X-Session-API-Key: $KEY" "$SERVER/api/agent-profiles" \
 curl -sS -H "X-Session-API-Key: $KEY" "$SERVER/api/profiles" \
   -o /tmp/ralph-llm-profiles.json -w '' || fail "cannot read $SERVER/api/profiles"
 
-PAYLOAD="$(python3 - "$REPO_ROOT" "$MAX_ITER" <<'PY'
+PAYLOAD="$(RALPH_SERVER="$SERVER" RALPH_API_KEY="$KEY" python3 - "$REPO_ROOT" "$MAX_ITER" <<'PY'
 import json, sys
 repo, max_iter = sys.argv[1], int(sys.argv[2])
 s = json.load(open("/tmp/ralph-settings.json"))
@@ -88,6 +88,39 @@ if resolved_model:
     a["llm"] = dict(a.get("llm") or {}, model=resolved_model)
     if resolved_base:
         a["llm"]["base_url"] = resolved_base
+
+# The model id is only half of what the chosen LLM profile says. `agent_settings.llm` is a
+# stale flat snapshot (2026-12-15: it held capability_overrides {supports_vision: True} only),
+# so a suffixed id like `openai/deepseek-v4.1-flash:1214-cloud` misses the SDK's deepseek
+# capability pattern, send_reasoning_content stays False, and reasoning-only replies hit the
+# monologue STUCK after 3 turns (OpenHands #6085, DeepSeek #1673). Copy the profile's
+# capability_overrides and reasoning_effort from the per-profile API, which returns the
+# whole config.
+def _profile_config():
+    try:
+        import os as _os
+        import urllib.request
+        ap = json.load(open("/tmp/ralph-agent-profiles.json"))
+        active_id = ap.get("active_agent_profile_id")
+        prof = next((p for p in ap.get("profiles", []) if p.get("id") == active_id), None)
+        ref = prof.get("llm_profile_ref") if prof else None
+        if not ref:
+            return None
+        req = urllib.request.Request(
+            _os.environ["RALPH_SERVER"] + "/api/profiles/" + ref,
+            headers={"X-Session-API-Key": _os.environ["RALPH_API_KEY"]},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r).get("config") or {}
+    except Exception as exc:
+        sys.stderr.write("[ralph] WARNING: could not read the LLM profile config (%s)\n" % (exc,))
+        return None
+
+_pc = _profile_config() or {}
+if _pc.get("capability_overrides"):
+    a["llm"]["capability_overrides"] = dict(_pc["capability_overrides"])
+if _pc.get("reasoning_effort"):
+    a["llm"]["reasoning_effort"] = _pc["reasoning_effort"]
 
 # schema_version is the settings-file format, not the conversation's; mcp_config can fail to
 # connect at creation time and the loop needs no MCP servers.
