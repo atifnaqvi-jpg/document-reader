@@ -2412,23 +2412,18 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   corrected to historical wording and §1.6.2 carries the replacement); guarded by
   `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits` in
   `src-tauri/tests/release_version.rs`, mutation-verified (old clause restored; a limit dropped).
-- **[ ] P3.8.2** **Pixel→PDF coordinate mapping** — reverses Q6/D-C10. Needs a tested transform
-  that survives zoom, rotation and scroll, and a stated accuracy bound.
-
-  **Probe ready (2026-12-17, `4fc2f84`).** A previous iteration timed out after 7200s on a probe
-  that built its own `Pdfium::new(...)` — the documented K20 deadlock. The fixed probe
-  `src-tauri/tests/tmp_p38_probe.rs` constructs **no Pdfium** and runs in 0.02s:
-  `cargo test --test tmp_p38_probe -- --ignored --nocapture`. It prints, per case, the resolved
-  CropBox-vs-MediaBox and `/Rotate`: plain, non-zero crop origin, rot90/270, crop+rot,
-  inherited boxes, swapped corners, negative origin, no-media. **Read its output before writing
-  the note** — do not re-derive the measurements.
-
-  **It found a gap the note must address:** `content_box` resolves `/CropBox` and `/MediaBox` up
-  `/Parent`, but **`current_rotation` reads `/Rotate` from the page dictionary only** — an
-  inherited `/Rotate` reports 0 (case `inherited_both_and_rot`). ISO 32000-1 §7.7.3.4 makes
-  `/Rotate` inheritable. So the mapping must not build on `current_rotation` as-is: the fix
-  belongs in a second inheritable-attribute reader beside `inherited_box`, not a second
-  rotation reader. State that in the note.
+- **[x] P3.8.2** **Pixel→PDF coordinate mapping** — reverses Q6/D-C10. **DONE 2026-12-17**:
+  design note `docs/P3.8.2-coordinate-mapping-DESIGN.md` (governed: added to
+  `GOVERNED_DOCS` in `docs_citations.rs`). The mapping is the four-row `/Rotate` table measured
+  through `PdfProvider::render_page_at` on a 200×300 page with a PDF rect at 120..130 × 140..170
+  (r0/r90/r180/r270 all reproduce the measured ink to the pixel), a normalisation that treats a
+  non-multiple of 90 as 0 (measured: PDFium ignores it), the content-box origin subtracted
+  before the flip, and `points = pixels / scale` (the viewer's own relation). Bound: exact for
+  the four rotations, `±0.5 px` = `±0.5/scale` pt worst case. **It names but does not fix** the
+  `current_rotation` inherited-`/Rotate` gap — the mapping must not build on that reader until
+  a second inheritable-attribute reader exists beside `inherited_box`. **No code**: the
+  arithmetic the later rows call. Probes `tmp_p38_measure*.rs` removed; `tmp_p38_probe.rs`
+  stays (no PDFium, 0.02s).
 - **[ ] P3.8.3** **An invisible text layer over the page raster** (PDF text rendering mode 3), or a
   DOM overlay derived from it — reverses Q2/D-C6. The choice matters: a real PDF layer makes text
   selectable *and* copyable, and makes the artefact durable outside the app.
@@ -2444,11 +2439,16 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 the only startable row.** Each row is a design note first, code second — a later row may not be
 started while its predecessor is `[ ]`.
 
-**P3.8.1 is DONE and P3.8.2 is the next row.** P3.8.1 recorded the replacement statement in
-`docs/P3.8.1-statement-DESIGN.md` §2 and updated `docs/RELEASE-NOTES.md`; it wrote no text layer,
-no coordinate mapping and no UI. That wording is what P3.8.2–P3.8.6 quote.
+**P3.8.1 and P3.8.2 are DONE; P3.8.3 is the next row.** P3.8.1 recorded the replacement statement
+(`docs/P3.8.1-statement-DESIGN.md` §2, updated `docs/RELEASE-NOTES.md`); P3.8.2 recorded the
+pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`) and wrote no code, no text layer
+and no UI. That wording is what P3.8.3–P3.8.6 quote.
 
-**Do not start P3.8.3–P3.8.6 until P3.8.2 is `[x]`.**
+**Do not start P3.8.4–P3.8.6 until P3.8.3 is `[x]`.** P3.8.3 is the design choice between a
+real PDF text layer (render mode 3) and a DOM overlay derived from it — it decides how the
+recognised words become selectable, and it is where `current_rotation`'s inherited-`/Rotate` gap
+is either fixed (a second inheritable-attribute reader beside `inherited_box`) or explicitly
+worked around. Read both P3.8.1 and P3.8.2 notes before writing it.
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 

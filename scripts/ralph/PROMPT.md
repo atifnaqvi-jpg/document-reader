@@ -32,17 +32,16 @@ close) and D-8 (the `<legend>` title spilled out of the dialog's top border, rep
 header inside the padding, and the whole dialog now drags except its controls). **Do not redo any
 of them.**
 
-**`P3.8` — the selectable-text layer — is the phase you work now** (operator: "Start P3.8").
-**P3.8.2 is the row you work now.** P3.8.1 is `[x]`: it recorded the selectable-text statement in
-`docs/P3.8.1-statement-DESIGN.md` §2 and updated `docs/RELEASE-NOTES.md`, writing no code. P3.8.2
-is the **pixel→PDF coordinate mapping** — it reverses P3.6's Q6/D-C10, needs a tested transform
-that survives zoom, rotation and scroll, and a stated accuracy bound. **Do not write a text layer,
-a selection menu, or any UI** — those are P3.8.3–P3.8.6, and a later row may not be started while
-its predecessor is `[ ]`. Quote the P3.8.1 statement where the design has to say what the product
-claims once text is selectable.
+**`P3.8` — the selectable-text layer — is the phase you work now.**
+**P3.8.3 is the row you work now.** P3.8.1 (`docs/P3.8.1-statement-DESIGN.md` §2) and P3.8.2
+(`docs/P3.8.2-coordinate-mapping-DESIGN.md`) are `[x]` — read both before writing anything.
+P3.8.3 is the **invisible text layer**: a real PDF text layer (text rendering mode 3) or a DOM
+overlay derived from it, and it is where `current_rotation`'s inherited-`/Rotate` gap (named in
+the P3.8.2 note §2) is fixed or explicitly worked around. **Do not write a selection menu or any
+other UI** — that is P3.8.6 — and **do not start P3.8.4–P3.8.6** while P3.8.3 is `[ ]`.
 
-**Work P3.8.2 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.3; do not
-jump ahead. If you find P3.8.2 still `[ ]`, that is your row — and if a predecessor is open, stop
+**Work P3.8.3 only.** When it is `[x]`, the next iteration reads the plan and takes P3.8.4; do not
+jump ahead. If you find P3.8.3 still `[ ]`, that is your row — and if a predecessor is open, stop
 rather than skipping it.
 
 There is nothing for an iteration to pick up **outside** these rows:
