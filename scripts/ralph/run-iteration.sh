@@ -207,16 +207,27 @@ cursor = None
 for _ in range(100):  # 10k events is far past any real iteration
     events = page(cursor)
     for event in events.get("items", []):
-        if event.get("kind") != "MessageEvent" or event.get("source") != "agent":
+        text = ""
+        if event.get("kind") == "ActionEvent" and event.get("tool_name") == "finish":
+            # The finish tool's message is where a reasoning-only model puts its
+            # verdict: when the LLM emits no text content at all (reasoning_content
+            # only, the DeepSeek #1673 shape), the ITERATION line can only arrive
+            # here. Without this the iteration is complete and green yet the loop
+            # calls it truncated (iteration 85, 2026-12-17).
+            action = event.get("action") or {}
+            if isinstance(action, dict):
+                text = str(action.get("message") or "")
+        elif event.get("kind") == "MessageEvent" and event.get("source") == "agent":
+            message = event.get("llm_message") or {}
+            if message.get("role") != "assistant":
+                continue
+            text = "\n".join(
+                part.get("text", "")
+                for part in (message.get("content") or [])
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        else:
             continue
-        message = event.get("llm_message") or {}
-        if message.get("role") != "assistant":
-            continue
-        text = "\n".join(
-            part.get("text", "")
-            for part in (message.get("content") or [])
-            if isinstance(part, dict) and part.get("type") == "text"
-        )
         for line in text.splitlines():
             if line.strip().startswith("ITERATION "):
                 print(line.strip())
