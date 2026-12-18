@@ -5162,7 +5162,7 @@ the library or not -- and then both pins consulted.
   clean; vitest **458 passed (51 files)**. +4 plain Rust tests moved every count carrier:
   `PLAIN_PASSED`/`CI_LINUX_PASSED_FLOOR` 1263→1267, `INCLUDED_PASSED` 1393→1397, Windows floor
   1372→1376 (`1397 - 3 - 20 + 3 - 1`). `docs/P3-GAP-ANALYSIS.md` frontend files 50→51.
-- Commit: pending (recorded in the follow-up log commit)
+- Commit: `e04a7c1` (code + guards + pins; this hash recorded in the follow-up log commit). `scripts/ralph/gate.sh` ran green on `e04a7c1`: plain 1267/130, include-ignored 1397/0.
 - Learned:
   - `lopdf::Document::delete_pages` removes the page *objects*, so a page reference returned by
     delete is unusable by a restore. `delete_pages_recording` now unlinks the page from its
