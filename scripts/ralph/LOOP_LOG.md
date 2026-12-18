@@ -5008,7 +5008,7 @@ the library or not -- and then both pins consulted.
   incremented; Windows floor re-derived `1391 - 3 - 20 + 3 - 1 = 1370`. All six carriers plus
   `ci_workflow.rs`'s literals, `AGENTS.md`, `README.md`, `docs/P3-GAP-ANALYSIS.md`, `PROMPT.md`,
   both workflows and `gate.sh` moved together.
-- Commit: pending (this entry is committed with the code)
+- Commit: `b790b61` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - The FTS path reads the original source (so re-indexing a scan still reports `recognized`
     rather than mistaking the layer for born-digital text), while `document_location`,
