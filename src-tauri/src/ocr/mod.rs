@@ -8,10 +8,10 @@
 //!   `PATH` (D-C1, and P3.4's D-O3 reasoning).
 //! * [`OcrExtractor`] — renders a page through the renderer, runs the child, and joins the words.
 //!
-//! **No pixel-to-PDF mapping lives here, and that is a decision, not an omission.** Ruling Q2 keeps
-//! the recognised text in FTS5 only, so nothing is ever placed on a page — see D-C10 and
-//! `tests/ocr_gates.rs`'s `no_coordinate_mapping_*` guard. The word geometry this module parses is
-//! used for confidence filtering and the blank-page decision, both in page-pixel space.
+//! **No pixel-to-PDF mapping lives here.** P3.8.3 put the mapping in `editor::ocrgeom` and the
+//! invisible layer in `editor::ocralayer`; this module remains the recogniser, returning the word
+//! list both readers consume (P3.8.4). The word geometry it parses is in page pixels, the space
+//! the layer writer's `scale` converts from.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -289,7 +289,7 @@ pub fn is_safe_language_tag(language: &str) -> bool {
 /// child process. It matters that "no words at all" and "words, all below the floor" stay distinct:
 /// collapsing them makes a noisy scan indistinguishable from a blank page, and the user is told
 /// their document has no text when it in fact has text this build cannot read confidently.
-fn classify(words: &[RecognizedWord]) -> Recognition {
+pub(crate) fn classify(words: &[RecognizedWord]) -> Recognition {
     if words.is_empty() {
         return Recognition::Empty;
     }

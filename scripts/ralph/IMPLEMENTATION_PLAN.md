@@ -2448,8 +2448,22 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   ink and confirms the layer extracts and paints nothing. Measured quirk recorded in §6: PDFium's
   text extractor drops unrotated y > rotated height on `/Rotate 90`/`270` pages, for plain text
   too. No recognition wiring (P3.8.4), no UI.
-- **[ ] P3.8.4** **Write recognised words onto the page** at recognition time instead of FTS-only,
+- **[x] P3.8.4** **Write recognised words onto the page** at recognition time instead of FTS-only,
   with the FTS index still built from the same words (one source, two readers).
+  **Done (iteration 86, 2026-12-18).** Design note
+  `docs/P3.8.4-recognition-layer-DESIGN.md` (governed: added to `GOVERNED_DOCS`). The OCR path
+  returns the recognised `RecognizedWord` list once and consumes it twice: `classify` builds the
+  FTS text and `write_layered_copy` writes the invisible layer into a new sibling
+  `"{stem} (searchable N).pdf"` chosen with `next_derived_path`; the original stays byte-identical
+  (D-2) and the copy refuses to overwrite its source. The copy's location is recorded under
+  `layer_key` with the content hash, and `stored_layer_path` resolves it only while the hash
+  matches and the file exists; `document_location`, `get_document_page_text` and
+  `get_page_text_runs` read through it, while write paths keep the original. The command layer
+  passes a target from `run_index`, `index_document` and `spawn_import_and_index`; the
+  FTS-only wrapper keeps existing OCR tests from writing beside fixtures. Encrypted documents
+  remain FTS-only (recorded boundary). Tests: 4 plain units (layer copy/source untouched, source
+  refusal, same word list, layer pointer) and the PDFium-and-engine-gated
+  `a_scanned_page_is_written_into_a_searchable_copy_and_indexed_from_the_same_words`.
 - **[ ] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level
   counts exist (`IndexStatus.pagesImageOnly`), so "selecting text on an image-only page" cannot be
   evaluated per page.
@@ -2460,16 +2474,17 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 the only startable row.** Each row is a design note first, code second — a later row may not be
 started while its predecessor is `[ ]`.
 
-**P3.8.1–P3.8.3 are DONE; P3.8.4 is the next row.** P3.8.1 recorded the replacement statement
+**P3.8.1–P3.8.4 are DONE; P3.8.5 is the next row.** P3.8.1 recorded the replacement statement
 (`docs/P3.8.1-statement-DESIGN.md` §2, updated `docs/RELEASE-NOTES.md`); P3.8.2 recorded the
 pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`); P3.8.3 chose the real PDF text
 layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row mapping
-(`editor/ocrgeom.rs`) and the inheritable `/Rotate` fix. That wording is what P3.8.4–P3.8.6
-quote.
+(`editor/ocrgeom.rs`) and the inheritable `/Rotate` fix; P3.8.4 wired recognition to the layer
+(`docs/P3.8.4-recognition-layer-DESIGN.md`) so the same word list feeds FTS and a searchable
+copy. That wording is what P3.8.5–P3.8.6 quote.
 
-**Do not start P3.8.5–P3.8.6 until P3.8.4 is `[x]`.** P3.8.4 writes recognised words onto the
-page at recognition time, with the FTS index still built from the same words (one source, two
-readers), calling `write_invisible_layer` from `editor/ocralayer.rs`. Read all three notes before
+**Do not start P3.8.6 until P3.8.5 is `[x]`.** P3.8.5 exposes per-page image-only state to the
+frontend, so the selection surface can tell an image-only page from a text page; the per-page
+outcomes already recorded in `PageOutcome` are where it comes from. Read all four notes before
 writing it.
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)

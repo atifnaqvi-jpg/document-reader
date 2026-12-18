@@ -117,10 +117,11 @@ pub fn forget(
             params![document_id],
         )?;
         connection.execute(
-            "DELETE FROM AppState WHERE key IN (?1, ?2)",
+            "DELETE FROM AppState WHERE key IN (?1, ?2, ?3)",
             params![
                 crate::index::status_key(document_id),
-                crate::index::hash_key(document_id)
+                crate::index::hash_key(document_id),
+                crate::index::layer_key(document_id)
             ],
         )?;
         connection.execute("DELETE FROM Document WHERE id = ?1", params![document_id])?;
@@ -381,7 +382,7 @@ mod tests {
         );
     }
 
-    /// Per-document index state lives in `AppState` under two derived keys. Left behind, a
+    /// Per-document index state lives in `AppState` under three derived keys. Left behind, a
     /// re-import would inherit a claim about an index that no longer exists.
     #[test]
     fn forgetting_removes_this_documents_index_state_and_nobody_elses() {
@@ -393,6 +394,7 @@ mod tests {
 
         crate::db::app_state::set(&connection, &crate::index::status_key(&id), "{}").unwrap();
         crate::db::app_state::set(&connection, &crate::index::hash_key(&id), "abc").unwrap();
+        crate::db::app_state::set(&connection, &crate::index::layer_key(&id), "{}").unwrap();
         crate::db::app_state::set(&connection, &crate::index::status_key(&other_id), "{}").unwrap();
 
         forget(&connection, &id).unwrap();
@@ -403,6 +405,10 @@ mod tests {
         );
         assert_eq!(
             crate::db::app_state::get(&connection, &crate::index::hash_key(&id)).unwrap(),
+            None
+        );
+        assert_eq!(
+            crate::db::app_state::get(&connection, &crate::index::layer_key(&id)).unwrap(),
             None
         );
         // A per-document key is only safe to delete if it really is per-document.

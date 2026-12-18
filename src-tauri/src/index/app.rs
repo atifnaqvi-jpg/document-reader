@@ -17,7 +17,7 @@ use crate::index::{
     IndexService, IndexSource, IndexStatus, IndexSummary, PageText,
 };
 use crate::model::{AppError, Format, LibraryEntry};
-use crate::ocr::{OcrEngine, Recognition};
+use crate::ocr::{OcrEngine, Recognition, RecognizedWord};
 use crate::provider::{ReaderProvider, TextProvider};
 use crate::render::RenderService;
 
@@ -122,23 +122,38 @@ pub fn extract_page_for_index(
     content_hash: Option<&str>,
     page: u32,
 ) -> Result<PageText, AppError> {
+    extract_page_for_index_words(render, ocr, entry, content_hash, page)
+        .map(|(outcome, _words)| outcome)
+}
+
+/// [`extract_page_for_index`] returning the recognised words alongside the index outcome.
+///
+/// The same word list feeds both readers (P3.8.4): `classify` builds the FTS text from it and the
+/// caller hands it to the invisible-layer writer.
+fn extract_page_for_index_words(
+    render: &RenderService,
+    ocr: Option<&OcrEngine>,
+    entry: &LibraryEntry,
+    content_hash: Option<&str>,
+    page: u32,
+) -> Result<(PageText, Vec<RecognizedWord>), AppError> {
     let text = extract_page(render, entry, content_hash, page)?;
     if !text.trim().is_empty() {
-        return Ok(PageText::Text(text));
+        return Ok((PageText::Text(text), Vec::new()));
     }
 
     // No engine configured is the pre-P3.5 behaviour: an empty page indexes as nothing. This is the
     // one path where "no text" is genuinely all we can say, and it is why the run still works on a
     // build without the payload.
     let Some(engine) = ocr else {
-        return Ok(PageText::ImageOnly { reason: None });
+        return Ok((PageText::ImageOnly { reason: None }, Vec::new()));
     };
     // A configured-but-broken bundle raises here, on the page that actually needed it, rather than
     // being reported as an empty page (D-C5). `OcrUnavailable` aborts the run inside `index::run`.
     let ocr = engine.extractor()?;
     // Only a PDF has a page image to recognise. A text format that extracted nothing is empty.
     if entry.meta.format != Format::Pdf {
-        return Ok(PageText::ImageOnly { reason: None });
+        return Ok((PageText::ImageOnly { reason: None }, Vec::new()));
     }
 
     // Rendering for recognition uses the provider directly rather than `RenderService::render`, for
@@ -150,23 +165,30 @@ pub fn extract_page_for_index(
         page,
         OCR_RENDER_SCALE,
     )?;
+    let words = ocr.recognize_image(&raster.bytes)?;
     // The reason travels with the page rather than being collapsed into "nothing". A page the
     // engine read at confidence 12 and a blank page are the same *outcome* and different *facts*;
     // without this, the notice cannot tell a user whose scan was too noisy from one whose page was
     // empty, and D20's silence was partly that collapse.
-    match ocr.recognize_page(&raster.bytes)? {
-        Recognition::Text(text) => Ok(PageText::Recognized(text)),
-        Recognition::BelowFloor { words, best } => Ok(PageText::ImageOnly {
+    let outcome = match crate::ocr::classify(&words) {
+        Recognition::Text(text) => PageText::Recognized(text),
+        Recognition::BelowFloor { words, best } => PageText::ImageOnly {
             reason: Some(format!(
                 "text recognition read {words} word(s) but none reached the {:.0}% confidence \
                  floor (best {best:.0}%)",
                 crate::ocr::MIN_CONFIDENCE
             )),
-        }),
-        Recognition::Empty => Ok(PageText::ImageOnly {
+        },
+        Recognition::Empty => PageText::ImageOnly {
             reason: Some("text recognition found no words on the page".to_string()),
-        }),
-    }
+        },
+    };
+    let words = if matches!(outcome, PageText::Recognized(_)) {
+        words
+    } else {
+        Vec::new()
+    };
+    Ok((outcome, words))
 }
 
 /// Loads a document's library row for extraction. Returns `None` if it vanished.
@@ -194,6 +216,10 @@ pub fn index_document(
 /// development checkout without it must still index born-digital documents exactly as before, and
 /// the D-C5 error is what tells the user a scanned page needed an engine that is missing — rather
 /// than the feature silently doing nothing.
+///
+/// This wrapper keeps the FTS-only shape used by callers that have no derived target. The command
+/// layer calls [`index_document_with_ocr_and_layer`] so recognised words also become a searchable
+/// PDF text layer (P3.8.4).
 pub fn index_document_with_ocr(
     app: Option<&AppHandle>,
     db: &Db,
@@ -202,7 +228,28 @@ pub fn index_document_with_ocr(
     service: &IndexService,
     doc_id: &str,
 ) -> Result<IndexSummary, AppError> {
+    index_document_with_ocr_and_layer(app, db, render, ocr, service, doc_id, None)
+}
+
+/// [`index_document_with_ocr`] that writes recognised words into a searchable copy at
+/// `layer_target` (P3.8.4).
+///
+/// One word list feeds both readers: the FTS text comes from `classify` and the invisible layer
+/// from the same `words`. The original document is never written (D-2); when `layer_target` is
+/// `None`, or no page was recognised, no copy is written.
+pub fn index_document_with_ocr_and_layer(
+    app: Option<&AppHandle>,
+    db: &Db,
+    render: &Arc<RenderService>,
+    ocr: Option<&OcrEngine>,
+    service: &IndexService,
+    doc_id: &str,
+    layer_target: Option<&Path>,
+) -> Result<IndexSummary, AppError> {
     let render_for_resolve = Arc::clone(render);
+    let mut layer_pages: Vec<(u32, Vec<RecognizedWord>)> = Vec::new();
+    let mut layer_source: Option<String> = None;
+    let mut layer_hash: Option<String> = None;
 
     let summary = run_until_current(
         db,
@@ -216,7 +263,23 @@ pub fn index_document_with_ocr(
                 .ok_or_else(|| AppError::FileNotFound(doc_id.to_string()))?;
             let hash =
                 db.with(|connection| crate::db::documents::content_hash(connection, doc_id))?;
-            extract_page_for_index(&render_for_resolve, ocr, &entry, hash.as_deref(), page)
+            let (outcome, words) = extract_page_for_index_words(
+                &render_for_resolve,
+                ocr,
+                &entry,
+                hash.as_deref(),
+                page,
+            )?;
+            if layer_target.is_some() && !words.is_empty() && !entry.meta.encrypted {
+                let source = entry.path;
+                if layer_source.as_deref() != Some(source.as_str()) || layer_hash != hash {
+                    layer_pages.clear();
+                    layer_source = Some(source);
+                    layer_hash = hash;
+                }
+                layer_pages.push((page, words));
+            }
+            Ok(outcome)
         },
         |progress| {
             // The status key is what survives a pane remount, so it is written for every
@@ -227,6 +290,40 @@ pub fn index_document_with_ocr(
             }
         },
     );
+
+    let summary = match summary {
+        Ok(run) if !run.cancelled && layer_target.is_some() && !layer_pages.is_empty() => {
+            let write_result = (|| -> Result<(), AppError> {
+                let target = layer_target.expect("checked above");
+                let source = layer_source.as_deref().ok_or_else(|| {
+                    AppError::Other("no source document was recorded for the layer".to_string())
+                })?;
+                if crate::index::stored_layer_path(db, doc_id, layer_hash.as_deref())?.is_some() {
+                    return Ok(());
+                }
+                let report = crate::editor::ocralayer::write_layered_copy(
+                    Path::new(source),
+                    target,
+                    &layer_pages,
+                    OCR_RENDER_SCALE,
+                )?;
+                if report.written > 0 {
+                    crate::index::record_layer_path(
+                        db,
+                        doc_id,
+                        layer_hash.as_deref(),
+                        &target.to_string_lossy(),
+                    )?;
+                }
+                Ok(())
+            })();
+            match write_result {
+                Ok(()) => Ok(run),
+                Err(error) => Err(error),
+            }
+        }
+        other => other,
+    };
 
     // A successful run records its own completion inside the loop. A failure needs the
     // status marked here, or the UI would show "indexing…" forever on a run that died.

@@ -355,13 +355,21 @@ fn run_index(
     trace.outcome = "started".into();
     record(&trace);
 
-    let outcome = crate::index::app::index_document_with_ocr(
+    let layer_target = match layer_target_for(path) {
+        Ok(target) => target,
+        Err(error) => {
+            eprintln!("the recognised text layer copy was skipped: {error}");
+            None
+        }
+    };
+    let outcome = crate::index::app::index_document_with_ocr_and_layer(
         Some(app),
         db,
         render,
         Some(ocr),
         index_service,
         doc_id,
+        layer_target.as_deref(),
     );
 
     // The terminal line is a second append rather than a rewrite, so the pair shows whether a
@@ -647,13 +655,19 @@ pub async fn index_document(
                         .to_string(),
                 )
             })?;
-        crate::index::app::index_document_with_ocr(
+        let path = db
+            .with(|connection| crate::db::documents::get(connection, &document_id))?
+            .map(|entry| entry.path)
+            .ok_or_else(|| AppError::Other(format!("document not found: {document_id}")))?;
+        let layer_target = layer_target_for(&path)?;
+        crate::index::app::index_document_with_ocr_and_layer(
             Some(&app),
             &db,
             &render,
             Some(&ocr),
             &index_service,
             &document_id,
+            layer_target.as_deref(),
         )
     })
     .await
@@ -731,7 +745,7 @@ fn document_location(
     db: &State<'_, Db>,
     doc_id: &str,
 ) -> Result<(String, Option<String>), AppError> {
-    db.with(|connection| {
+    let (path, hash) = db.with(|connection| {
         let entry = crate::db::documents::get(connection, doc_id)?
             .ok_or_else(|| AppError::Other("document not found".to_string()))?;
 
@@ -745,7 +759,9 @@ fn document_location(
 
         let hash = crate::db::documents::content_hash(connection, doc_id)?;
         Ok((entry.path, hash))
-    })
+    })?;
+    let read_path = crate::index::stored_layer_path(db, doc_id, hash.as_deref())?.unwrap_or(path);
+    Ok((read_path, hash))
 }
 
 /// Page count as PDFium sees it, which is authoritative when the P0 import-time count
@@ -784,6 +800,8 @@ pub async fn get_document_page_text(
         let hash = crate::db::documents::content_hash(connection, &doc_id)?;
         Ok((entry.path, hash, entry.meta.format))
     })?;
+    let path =
+        crate::index::stored_layer_path(&db, &doc_id, content_hash.as_deref())?.unwrap_or(path);
 
     let service = Arc::clone(&service);
     tauri::async_runtime::spawn_blocking(move || match format {
@@ -1919,6 +1937,18 @@ pub fn next_derived_path(original: &Path, label: &str) -> Result<std::path::Path
     ))
 }
 
+/// The searchable-copy target for a PDF, or `None` for formats that have no page text layer.
+fn layer_target_for(path: &str) -> Result<Option<std::path::PathBuf>, AppError> {
+    let is_pdf = Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+    if !is_pdf {
+        return Ok(None);
+    }
+    next_derived_path(Path::new(path), "searchable").map(Some)
+}
+
 // --- P2.4: content-stream text editing ----------------------------------------
 //
 // Three commands, each a thin seam over `crate::editor` (P2-D1): find the runs the
@@ -1946,6 +1976,8 @@ pub async fn get_page_text_runs(
         let hash = documents::content_hash(connection, &document_id)?;
         Ok::<_, AppError>((entry.path, hash))
     })?;
+    let path = crate::index::stored_layer_path(&db, &document_id, content_hash.as_deref())?
+        .unwrap_or(path);
 
     // A protected document still opens for reading, so the picker is allowed to *show*
     // its runs; the edit command is where the read-only refusal belongs (T7). Asking for
@@ -2171,13 +2203,21 @@ fn spawn_import_and_index(app: &AppHandle, path: String) {
 
         if crate::index::app::indexable(&entry) {
             index_service.invalidate(&entry.meta.id);
-            let _ = crate::index::app::index_document_with_ocr(
+            let layer_target = match layer_target_for(&path) {
+                Ok(target) => target,
+                Err(error) => {
+                    eprintln!("the recognised text layer copy was skipped: {error}");
+                    None
+                }
+            };
+            let _ = crate::index::app::index_document_with_ocr_and_layer(
                 Some(&app),
                 &db,
                 &render,
                 Some(&ocr),
                 &index_service,
                 &entry.meta.id,
+                layer_target.as_deref(),
             );
         }
     });

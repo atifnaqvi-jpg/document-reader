@@ -135,6 +135,69 @@ pub fn write_invisible_layer(
     Ok(report)
 }
 
+/// Writes invisible layers for `pages` (0-based page index + words) into a new copy at `target`.
+///
+/// `source` is read and never written (D-2); `target` is refused when it names the source.
+pub fn write_layered_copy(
+    source: &std::path::Path,
+    target: &std::path::Path,
+    pages: &[(u32, Vec<RecognizedWord>)],
+    scale: f32,
+) -> Result<LayerReport, AppError> {
+    if same_path(source, target) {
+        return Err(AppError::Other(
+            "the layer copy must not overwrite its source document".to_string(),
+        ));
+    }
+    if pages.is_empty() {
+        return Ok(LayerReport::default());
+    }
+
+    let bytes = std::fs::read(source).map_err(|error| {
+        AppError::Other(format!("could not read {}: {error}", source.display()))
+    })?;
+    let mut document = Document::load_mem(&bytes)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let mut total = LayerReport::default();
+    for (page, words) in pages {
+        let page_number = page.checked_add(1).ok_or_else(|| {
+            AppError::Other(format!("page index {page} is out of range for the layer"))
+        })?;
+        let page_id = document
+            .get_pages()
+            .get(&page_number)
+            .copied()
+            .ok_or_else(|| AppError::Other(format!("page {page_number} was not found")))?;
+        let report = write_invisible_layer(&mut document, page_id, words, scale)?;
+        total.written += report.written;
+        total.below_floor += report.below_floor;
+        total.unencodable += report.unencodable;
+        total.degenerate += report.degenerate;
+    }
+    if total.written == 0 {
+        return Ok(total);
+    }
+
+    document.renumber_objects();
+    document.compress();
+    let mut output = Vec::new();
+    document
+        .save_to(&mut output)
+        .map_err(|error| AppError::Other(format!("could not serialize the layer copy: {error}")))?;
+    crate::editor::save::write_atomically(target, &output)?;
+    Ok(total)
+}
+
+fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
 /// The text matrix's linear part for a page rotation: the advance axis is the displayed
 /// reading direction and the glyph up axis is displayed up.
 fn text_matrix(rotation: i64) -> (f32, f32, f32, f32) {
@@ -515,5 +578,108 @@ mod tests {
             own_fonts.has(OCR_LAYER_FONT),
             "the private copy holds the font"
         );
+    }
+
+    fn saved_document(media_box: [i64; 4]) -> Vec<u8> {
+        let (mut document, _) = document_with_page(media_box, None, None);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("docreader-p384-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn tj_text(ops: &[Operation]) -> Vec<String> {
+        ops.iter()
+            .filter(|op| op.operator == "Tj")
+            .map(|op| match &op.operands[0] {
+                Object::String(bytes, _) => String::from_utf8_lossy(bytes).into_owned(),
+                other => panic!("Tj operand must be a string: {other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_recognised_layer_is_written_to_a_new_copy_and_the_source_is_untouched() {
+        let dir = temp_dir("copy");
+        let source = dir.join("scan.pdf");
+        let target = dir.join("scan (searchable 1).pdf");
+        let source_bytes = saved_document([0, 0, 200, 300]);
+        std::fs::write(&source, &source_bytes).unwrap();
+
+        let report = write_layered_copy(
+            &source,
+            &target,
+            &[(0, vec![word("HELLO", 20, 30, 40, 10)])],
+            2.0,
+        )
+        .expect("layer copy writes");
+        assert_eq!(report.written, 1);
+        assert_eq!(
+            std::fs::read(&source).unwrap(),
+            source_bytes,
+            "the source must be byte-identical"
+        );
+
+        let copy = Document::load_mem(&std::fs::read(&target).unwrap()).unwrap();
+        let page_id = *copy.get_pages().get(&1).unwrap();
+        let ops = operations(&copy, page_id);
+        assert_eq!(last_op(&ops, "Tr").operands, vec![Object::Integer(3)]);
+        assert_eq!(tj_text(&ops), vec!["HELLO".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_layer_copy_refuses_to_overwrite_its_source() {
+        let dir = temp_dir("same");
+        let source = dir.join("scan.pdf");
+        let bytes = saved_document([0, 0, 200, 300]);
+        std::fs::write(&source, &bytes).unwrap();
+
+        let error = write_layered_copy(
+            &source,
+            &source,
+            &[(0, vec![word("HELLO", 20, 30, 40, 10)])],
+            2.0,
+        )
+        .expect_err("the source must never be the layer target");
+        assert!(
+            error.to_string().contains("source"),
+            "the refusal must name the source it would overwrite: {error}"
+        );
+        assert_eq!(std::fs::read(&source).unwrap(), bytes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_index_text_and_the_layer_are_built_from_the_same_word_list() {
+        let words = vec![word("HELLO", 20, 30, 40, 10), word("WORLD", 70, 30, 40, 10)];
+        let index_text = crate::ocr::classify(&words)
+            .text()
+            .expect("confident words produce index text")
+            .to_string();
+        assert_eq!(index_text, "HELLO WORLD");
+
+        let dir = temp_dir("same-list");
+        let source = dir.join("scan.pdf");
+        let target = dir.join("copy.pdf");
+        std::fs::write(&source, saved_document([0, 0, 200, 300])).unwrap();
+        write_layered_copy(&source, &target, &[(0, words)], 2.0).expect("layer copy writes");
+
+        let copy = Document::load_mem(&std::fs::read(&target).unwrap()).unwrap();
+        let page_id = *copy.get_pages().get(&1).unwrap();
+        let ops = operations(&copy, page_id);
+        assert_eq!(
+            tj_text(&ops).join(" "),
+            index_text,
+            "both readers must consume the same recognised word list"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

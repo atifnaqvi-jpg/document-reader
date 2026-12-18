@@ -4978,3 +4978,46 @@ the library or not -- and then both pins consulted.
   - `write_invisible_layer` takes the same `RecognizedWord` list the index uses, filters `MIN_CONFIDENCE`, refuses (never substitutes) unencodable words, installs Helvetica/WinAnsi under `OcrTxtF` via `writable_resources_mut` (copy-on-write), and appends a new content stream — it never edits an existing one.
   - The inheritable-attribute reader is `inherited_page_attribute` in `reflow.rs`, beside `inherited_box` and used by both it and `pages::current_rotation`; there is no second rotation reader.
   - **Next startable: P3.8.4** (write recognised words onto the page at recognition time, FTS built from the same words). P3.8.5–P3.8.6 may not start until P3.8.4 is `[x]`.
+
+## Iteration 86 — P3.8.4 (write recognised words onto the page at recognition time; FTS built from the same words) — green
+- Task: wire recognition to the invisible-layer writer so one recognised word list feeds both the
+  FTS index and a searchable PDF copy, without touching the original (D-2).
+- Test: `editor::ocralayer::tests::a_recognised_layer_is_written_to_a_new_copy_and_the_source_is_untouched`,
+  `the_layer_copy_refuses_to_overwrite_its_source`,
+  `the_index_text_and_the_layer_are_built_from_the_same_word_list`,
+  `index::tests::a_stored_layer_path_follows_the_content_hash_and_the_file` (red before: yes —
+  `write_layered_copy` and the layer-pointer functions were `todo!()`, so the copy and pointer
+  tests panicked there before implementation), plus the PDFium-and-engine-gated
+  `tests/ocr_layer.rs::a_scanned_page_is_written_into_a_searchable_copy_and_indexed_from_the_same_words`.
+- Files: `docs/P3.8.4-recognition-layer-DESIGN.md` (new), `src-tauri/src/editor/ocralayer.rs`,
+  `src-tauri/src/index/app.rs`, `src-tauri/src/index/mod.rs`, `src-tauri/src/commands/mod.rs`,
+  `src-tauri/src/library.rs`, `src-tauri/src/ocr/mod.rs`, `src-tauri/tests/ocr_layer.rs`,
+  `src-tauri/tests/docs_citations.rs` (governed docs 17→18), `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `AGENTS.md`, `README.md`, `docs/P3-GAP-ANALYSIS.md`,
+  this log.
+- Mutation: (1) `ci.yml` ignored count restored from `-ne 130` to `-ne 129` →
+  `the_linux_job_ignores_exactly_the_known_tests` failed with left 129 / right 130, restored and
+  re-confirmed green; (2) a nonexistent symbol appended to the new governed note →
+  `docs_cite_only_identifiers_that_exist` failed naming the note and symbol, restored and
+  re-confirmed green.
+- Gate: cargo fmt --check clean; cargo test **1261 passed / 130 ignored**; cargo test --
+  --include-ignored **1391 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit
+  clean; vitest **446 passed (48 files)**. Counts moved +4 plain and +1 ignored, measured not
+  incremented; Windows floor re-derived `1391 - 3 - 20 + 3 - 1 = 1370`. All six carriers plus
+  `ci_workflow.rs`'s literals, `AGENTS.md`, `README.md`, `docs/P3-GAP-ANALYSIS.md`, `PROMPT.md`,
+  both workflows and `gate.sh` moved together.
+- Commit: pending (this entry is committed with the code)
+- Learned:
+  - The FTS path reads the original source (so re-indexing a scan still reports `recognized`
+    rather than mistaking the layer for born-digital text), while `document_location`,
+    `get_document_page_text` and `get_page_text_runs` read the recorded searchable copy when its
+    content hash matches and the file exists.
+  - Encrypted documents are FTS-only in this row: rewriting an encrypted PDF through lopdf
+    without re-encrypting would strip protection or produce an unreadable copy.
+  - `write_layered_copy` writes `"{stem} (searchable N).pdf"` beside the source with
+    `write_atomically`, refuses a target naming the source, and writes nothing when no word
+    survived the floor/encoding filters.
+  - **Next startable: P3.8.5** (per-page image-only state exposed to the frontend). P3.8.6 may
+    not start until P3.8.5 is `[x]`.

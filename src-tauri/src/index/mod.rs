@@ -131,6 +131,54 @@ pub fn hash_key(doc_id: &str) -> String {
     format!("index_hash:{doc_id}")
 }
 
+/// AppState key holding the recognised-text layer copy written for a document (P3.8.4).
+pub fn layer_key(doc_id: &str) -> String {
+    format!("ocr_layer:{doc_id}")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct LayerPointer {
+    path: String,
+    hash: Option<String>,
+}
+
+/// The layered copy for `doc_id`, if it was built for the current content and still exists.
+pub fn stored_layer_path(
+    db: &Db,
+    doc_id: &str,
+    content_hash: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    let Some(raw) = db.with(|connection| app_state::get(connection, &layer_key(doc_id)))? else {
+        return Ok(None);
+    };
+    let Ok(pointer) = serde_json::from_str::<LayerPointer>(&raw) else {
+        return Ok(None);
+    };
+    if pointer.hash.as_deref() != content_hash {
+        return Ok(None);
+    }
+    if !std::path::Path::new(&pointer.path).is_file() {
+        return Ok(None);
+    }
+    Ok(Some(pointer.path))
+}
+
+/// Records the layered copy written for `doc_id` at the content hash it was built from.
+pub fn record_layer_path(
+    db: &Db,
+    doc_id: &str,
+    content_hash: Option<&str>,
+    path: &str,
+) -> Result<(), AppError> {
+    let pointer = LayerPointer {
+        path: path.to_string(),
+        hash: content_hash.map(str::to_string),
+    };
+    let raw = serde_json::to_string(&pointer)
+        .map_err(|error| AppError::Other(format!("could not record the layer pointer: {error}")))?;
+    db.with(|connection| app_state::set(connection, &layer_key(doc_id), &raw))
+}
+
 /// What one page contributed to the index (P3.5 D-C7).
 ///
 /// Three outcomes that were previously all just a `String`, and collapsing any two of them is the
@@ -1814,5 +1862,37 @@ mod tests {
         let service = IndexService::new();
         service.finish("never-started");
         assert!(!service.is_running("never-started"));
+    }
+
+    #[test]
+    fn a_stored_layer_path_follows_the_content_hash_and_the_file() {
+        let db = db();
+        let dir = std::env::temp_dir().join(format!("docreader-p384-ptr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let layer = dir.join("scan (searchable 1).pdf");
+        std::fs::write(&layer, b"%PDF-1.4\n").unwrap();
+        let path = layer.to_string_lossy().to_string();
+
+        record_layer_path(&db, "doc-1", Some("hash-a"), &path).unwrap();
+        assert_eq!(
+            stored_layer_path(&db, "doc-1", Some("hash-a")).unwrap(),
+            Some(path.clone()),
+            "a pointer recorded for this content resolves to its file"
+        );
+        assert_eq!(
+            stored_layer_path(&db, "doc-1", Some("hash-b")).unwrap(),
+            None,
+            "a changed document must not keep serving a layer built from the old bytes"
+        );
+        assert_eq!(stored_layer_path(&db, "doc-1", None).unwrap(), None);
+
+        std::fs::remove_file(&layer).unwrap();
+        assert_eq!(
+            stored_layer_path(&db, "doc-1", Some("hash-a")).unwrap(),
+            None,
+            "a pointer whose file is gone must not be returned"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
