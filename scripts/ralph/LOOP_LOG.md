@@ -5050,7 +5050,7 @@ the library or not -- and then both pins consulted.
   carry an empty list (omitted on the wire). TS adds the `PageOutcome` union, optional
   `pageOutcomes` on `IndexStatus`/`IndexSummary`, and pure `pageOutcome`/`isImageOnlyPage`
   helpers where an unknown page returns `false` (unknown is not image-only).
-- Commit: pending — recorded in the follow-up log commit.
+- Commit: `3e8991f` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - `PROMPT.md` and the plan's row precondition guard (`the_prompt_does_not_order_work_the_plan_has_closed`)
     move together: the prompt now points at P3.8.6 and the guard's precondition row is P3.8.6 `[ ]`.
