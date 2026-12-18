@@ -5097,7 +5097,7 @@ the library or not -- and then both pins consulted.
   clean; vitest **455 passed (50 files)**. No Rust test was added (the statement check extended an
   existing guard), so the cargo counts and the Windows floor 1372 are unchanged; the frontend test
   file count moved 49→50 and `docs/P3-GAP-ANALYSIS.md` §1 was updated.
-- Commit: pending (code + guards + this log; the follow-up log commit records the hash)
+- Commit: `475ac35` (code + guards; this log line updated in the follow-up log commit)
 - Learned:
   - The selection surface is a DOM text layer derived from `get_page_text_runs` (the real PDF
     text layer, including the recognised words from the searchable copy), positioned with
