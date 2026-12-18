@@ -32,7 +32,7 @@ re-verified since.
   (the shell defects the hand test found) and then P3.8, the selectable-text layer
   (`docs/P3-PLAN.md` §1).
 - **Test posture:** **1263** plain / **130** ignored, and **1393** with `--include-ignored` (the
-  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **49**
+  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **50**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
 - **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed

@@ -2477,24 +2477,33 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   is not image-only). Tests: `per_page_outcomes_reach_the_stored_status` (wire tags checked),
   `a_stored_status_without_page_outcomes_still_reads`, and `src/api/types.test.ts`. No UI and no
   selection menu.
-- **[ ] P3.8.6** **S5.1 itself** — "Recognize text" in the selection menu, on the surface that
+- **[x] P3.8.6** **S5.1 itself** — "Recognize text" in the selection menu, on the surface that
   now exists. Then **S5.2**, the menu anchored to the selection.
+  **Done (iteration 88, 2026-12-18).** Design note `docs/P3.8.6-selection-menu-DESIGN.md`
+  (governed: added to `GOVERNED_DOCS`). `SelectionMenu.tsx` lays a selectable DOM text layer
+  over the raster from `get_page_text_runs` (the real PDF text layer, including recognised
+  words), and opens a selection menu anchored to the selection's own box (never the pointer):
+  row 1 icons Copy/Highlight/Underline/Strikeout, row 2 labelled Copy text and, when the page is
+  not born-digital (`pageOutcome` is `recognised` or `isImageOnlyPage` is true; `textLayer` and
+  unknown withhold it), "Recognize text" which runs `index_document`. On a page with no text
+  layer the drag selects a region (the image-only case). Where the page's text is derived from
+  recognition the menu quotes P3.8.1 §2 verbatim, limits included. Automatic indexing at import
+  is untouched (Q3). Tests: `src/components/SelectionMenu.test.tsx` (7) and the release-version
+  guard's exact statement check against the component source.
 
-**STARTED 2026-12-16 (operator: "Start P3.8").** The loop now works P3.8 **in order: P3.8.1 is
-the only startable row.** Each row is a design note first, code second — a later row may not be
-started while its predecessor is `[ ]`.
+**STARTED 2026-12-16 (operator: "Start P3.8").** Each row was a design note first, code second
+— a later row may not be started while its predecessor is `[ ]`.
 
-**P3.8.1–P3.8.5 are DONE; P3.8.6 is the next row.** P3.8.1 recorded the replacement statement
+**P3.8.1–P3.8.6 are DONE; no P3.8 row is startable.** P3.8.1 recorded the replacement statement
 (`docs/P3.8.1-statement-DESIGN.md` §2, updated `docs/RELEASE-NOTES.md`); P3.8.2 recorded the
 pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`); P3.8.3 chose the real PDF text
 layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row mapping
 (`editor/ocrgeom.rs`) and the inheritable `/Rotate` fix; P3.8.4 wired recognition to the layer
 (`docs/P3.8.4-recognition-layer-DESIGN.md`) so the same word list feeds FTS and a searchable
 copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
-(`docs/P3.8.5-per-page-image-only-DESIGN.md`). That wording is what P3.8.6 quotes.
-
-**P3.8.6 — S5.1 itself — is now startable.** Read all five notes before writing it; do not write
-a selection menu or other UI before reading P3.8.1 §2's wording and P3.8.5's per-page API.
+(`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
+selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
+installer (Q9). P3.9 still waits for C-9/U-3 as well as P3.8.
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 

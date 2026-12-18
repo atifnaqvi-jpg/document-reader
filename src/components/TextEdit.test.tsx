@@ -393,8 +393,10 @@ describe("P2.4 encrypted documents are read-only", () => {
     // protected document wherever the user looks.
     const mounted = mountEditor({ encrypted: true }, { panelTool: "pages" });
     open = mounted.backend;
-    // Registered, so the assertion below ("no run request was ever made") is about the UI's
-    // behaviour rather than about the fake's refusal to answer.
+    // Registered, so the assertions below about the picker are about the UI's behaviour rather
+    // than about the fake's refusal to answer. P3.8.6's reading selection layer does read the
+    // page's text runs; a protected document still reads normally (P2.4 T7), so that read is
+    // allowed — what must never appear is the picker or an edit request.
     mounted.backend.on("get_page_text_runs", () => {
       throw { code: "ENCRYPTED_READ_ONLY", message: "opened read-only" };
     });
@@ -407,9 +409,13 @@ describe("P2.4 encrypted documents are read-only", () => {
     expect(status).toHaveTextContent(/read-only/i);
     expect(status).toHaveTextContent(/original stays protected/i);
 
-    // No way in: the toggle is absent, and no run request was ever made.
+    // No way in: the picker toggle is absent, no run is listed, and no edit was ever requested.
+    // (The reading selection layer may read the page's runs — it is not the picker — so the
+    // property here is the absence of the picker and of any edit, not of that read.)
     expect(screen.queryByRole("button", { name: "Edit text on this page" })).toBeNull();
-    expect(mounted.backend.callsTo("get_page_text_runs")).toHaveLength(0);
+    expect(screen.queryByRole("list", { name: "Text runs on this page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply text edit" })).toBeNull();
+    expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(0);
     // The explicit way out is named, both in the banner and in the panel's notice.
     expect(screen.getAllByText(/Decrypt a copy/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /Decrypt a copy/ })).toBeEnabled();

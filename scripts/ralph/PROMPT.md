@@ -32,20 +32,15 @@ close) and D-8 (the `<legend>` title spilled out of the dialog's top border, rep
 header inside the padding, and the whole dialog now drags except its controls). **Do not redo any
 of them.**
 
-**`P3.8` — the selectable-text layer — is the phase you work now.**
-**P3.8.6 is the row you work now.** P3.8.1 (`docs/P3.8.1-statement-DESIGN.md` §2), P3.8.2
+**`P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`).**
+P3.8.1 (`docs/P3.8.1-statement-DESIGN.md` §2), P3.8.2
 (`docs/P3.8.2-coordinate-mapping-DESIGN.md`), P3.8.3
 (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), P3.8.4
-(`docs/P3.8.4-recognition-layer-DESIGN.md`) and P3.8.5
-(`docs/P3.8.5-per-page-image-only-DESIGN.md`) are `[x]` — read all five before writing anything.
-P3.8.6 is **S5.1 itself** — "Recognize text" in the selection menu, on the surface that now
-exists — and then **S5.2**, the menu anchored to the selection. The per-page state P3.8.5
-exposes (`IndexStatus.pageOutcomes`, `isImageOnlyPage`) is how the menu tells an image-only page
-from a born-digital one; it must quote P3.8.1 §2's wording where the product speaks.
-
-**Work P3.8.6 only.** When it is `[x]`, the next iteration reads the plan and reports no
-startable row; do not jump ahead. If you find P3.8.6 still `[ ]`, that is your row — and if a
-predecessor is open, stop rather than skipping it.
+(`docs/P3.8.4-recognition-layer-DESIGN.md`), P3.8.5
+(`docs/P3.8.5-per-page-image-only-DESIGN.md`) and P3.8.6
+(`docs/P3.8.6-selection-menu-DESIGN.md`) are `[x]`. **No P3.8 row is startable** — the next
+iteration reads the plan and reports no startable row; do not jump ahead. The phase itself awaits
+a hand-confirmed installer (Q9), which is the user's step.
 
 There is nothing for an iteration to pick up **outside** these rows:
 

@@ -1177,4 +1177,22 @@ fn the_selectable_text_statement_replaces_the_refusal_and_states_its_limits() {
         !LIMITS.iter().all(|limit| headline_only.contains(limit)),
         "the limit check must reject a headline-only replacement"
     );
+
+    // P3.8.6: where the product speaks about recognised text — the selection menu — it must quote
+    // P3.8.1 §2 verbatim, limits included. Checking the component against the same statement the
+    // design note records is what keeps the product copy and its single source from drifting.
+    const FULL: &str = "Selectable text from recognition — and it can be wrong. Recognised text is selectable from a derived layer — and the layer can be wrong. On a scanned page the selectable text is derived from recognition and may be imperfect: a word can be misread, split or misplaced, and the layer is not the page's original text because the page had none. A wrong layer is invisible by construction — nothing on the page shows that a selected word was recognised incorrectly. No claim of recognition accuracy is made. English only and Windows only are unchanged.";
+    assert!(
+        design.replace("**", "").contains(FULL),
+        "docs/P3.8.1-statement-DESIGN.md §2 must carry the full statement verbatim — the \
+         headline alone is not the wording P3.8.6 quotes"
+    );
+    let menu_raw = read(&repo_root().join("src/components/SelectionMenu.tsx"));
+    let menu = menu_raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        menu.contains(FULL),
+        "src/components/SelectionMenu.tsx must quote P3.8.1 §2's full statement verbatim where \
+         the product speaks about recognised text; a headline-only or paraphrased note would \
+         promise more than the wording allows"
+    );
 }

@@ -5059,3 +5059,62 @@ the library or not -- and then both pins consulted.
   - **Next startable: P3.8.6** (S5.1 "Recognize text" in the selection menu, then S5.2 anchored
     to the selection). It may now use `isImageOnlyPage` / `pageOutcomes`. P3.9 remains blocked on
     P3.8 and C-9/U-3.
+
+## Iteration 88 — P3.8.6 (S5.1 "Recognize text" in the selection menu, and S5.2 anchored to the selection) — green
+- Task: put "Recognize text" in a selection menu on the selectable-text surface P3.8.3–P3.8.5
+  built, withheld on born-digital pages and offered on image-only/recognised ones, anchored to the
+  selection rather than the pointer, quoting P3.8.1 §2 where the product speaks.
+- Test: `src/components/SelectionMenu.test.tsx` (7) — born-digital selection offers the text
+  actions but not "Recognize text"; recognised page offers it, quotes P3.8.1 §2 with every limit,
+  and invoking it calls `index_document`; a drag on an image-only (`nothing`) page selects a
+  region and offers it anchored to the rectangle; an unknown page outcome withholds it; the menu
+  sits on the selected run's box while the pointer is at (900, 700); Highlight writes the run's
+  PDF rect through `add_annotation`; Copy writes to the clipboard. Red before: yes — there was no
+  selection layer or menu at all (all 7 failed before the component existed). Also extended
+  `the_selectable_text_statement_replaces_the_refusal_and_states_its_limits` in
+  `src-tauri/tests/release_version.rs` to compare the menu's `RECOGNISED_SELECTION_STATEMENT`
+  with P3.8.1 §2 verbatim.
+- Files: `docs/P3.8.6-selection-menu-DESIGN.md` (new, governed: `GOVERNED_DOCS` 19→20),
+  `src/components/SelectionMenu.tsx` (new), `src/components/SelectionMenu.test.tsx` (new),
+  `src/components/ViewerPane.tsx`, `src/App.css`, `src/components/TextEdit.test.tsx` (the
+  protected-document "no run was ever requested" proxy now asserts the picker is absent, no run
+  is listed and no `edit_page_text` is made — reading selection legitimately reads runs),
+  `src-tauri/tests/docs_citations.rs`, `src-tauri/tests/release_version.rs`,
+  `src-tauri/tests/test_count_pins.rs` (parser sample P3.8.6 `[ ]`→`[x]`),
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `scripts/ralph/PROMPT.md`,
+  `docs/P3-GAP-ANALYSIS.md` (vitest test files 49→50), this log.
+- Wording: the menu quotes P3.8.1 §2 verbatim, limits included — the headline is "Selectable text
+  from recognition — and it can be wrong." — on `recognised` and `nothing` pages; a born-digital
+  page shows none, because the statement is about a derived layer it does not have.
+- Mutation: (1) `scanned = isScannedPage(status, page)` → `true` in `SelectionMenu.tsx` →
+  `does not offer Recognize text on a born-digital page` and `... when the page outcome is
+  unknown` both failed; restored and re-confirmed 7/7. (2) `may be imperfect` → `may be wrong` in
+  the component's statement → the release-version guard failed naming the component; restored
+  and re-confirmed. (3) anchoring replaced with `{x: 0, y: 0}` → the image-only anchoring case and
+  `sits on the selected run's box...` both failed; restored and re-confirmed.
+- Gate: cargo fmt --check clean; cargo test **1263 passed / 130 ignored**; cargo test --
+  --include-ignored **1393 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit
+  clean; vitest **455 passed (50 files)**. No Rust test was added (the statement check extended an
+  existing guard), so the cargo counts and the Windows floor 1372 are unchanged; the frontend test
+  file count moved 49→50 and `docs/P3-GAP-ANALYSIS.md` §1 was updated.
+- Commit: pending (code + guards + this log; the follow-up log commit records the hash)
+- Learned:
+  - The selection surface is a DOM text layer derived from `get_page_text_runs` (the real PDF
+    text layer, including the recognised words from the searchable copy), positioned with
+    `pdfToPage` so it agrees with the annotation overlay and the text picker. It is not a second
+    text store; the durable layer remains the PDF content (P3.8.3 §1).
+  - A page whose outcome is `nothing` has no text layer, so S5.1's "selecting text on an
+    image-only page" is implemented as a drag **region** selection over the raster (the place the
+    user discovers text is unselectable); `isImageOnlyPage` is true only for `nothing`, and
+    `recognised` pages (scanned, derived text) offer the action too. Unknown status withholds it.
+  - jsdom has no `PointerEvent`; a `MouseEvent` carrying the `pointerdown`/`pointermove`/
+    `pointerup` type reaches React's handlers with `clientX/clientY` for drag tests. jsdom's
+    `Range` has no `getBoundingClientRect` either, so the anchor is computed from the selected
+    runs' page-space boxes (union centre-top) rather than from DOM layout — the same answer in a
+    browser and testable without a stub.
+  - The reading selection layer fetches `get_page_text_runs` in ordinary reading, so the P2.4
+    encrypted-document test's "no run request was ever made" proxy was no longer a statement
+    about the picker; it now asserts the picker and any edit request are absent (a protected
+    document still reads normally, P2.4 T7).
+  - **All six P3.8 rows are `[x]`; no P3.8 row is startable.** P3.9 remains blocked on C-9/U-3 as
+    well as P3.8's hand-confirmed installer (Q9).

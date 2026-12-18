@@ -804,6 +804,85 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* P3.8.6: the selectable text layer and its selection menu. The layer is transparent text laid
+   over the raster at each run's own box, so the browser's text selection selects the page's real
+   text layer (including the recognised words on a scanned page). The menu is positioned by the
+   component inline from the selection's own box; this rule only supplies its paint and the
+   transform that puts it just above that box. */
+.selection-layer {
+  position: absolute;
+  inset: 0;
+  line-height: normal;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.selection-run {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: transparent;
+  white-space: pre;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  cursor: text;
+}
+
+.selection-marquee {
+  position: absolute;
+  border: 1px solid var(--accent);
+  background: rgb(47 111 235 / 12%);
+  pointer-events: none;
+}
+
+.selection-menu {
+  position: absolute;
+  /* Anchored at the selection's centre-top; shifted above it so it never covers the text. */
+  transform: translate(-50%, calc(-100% - 8px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 340px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 30%);
+  line-height: normal;
+  white-space: normal;
+  z-index: 5;
+}
+
+.selection-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.selection-menu-icons button {
+  min-width: 28px;
+  padding: 3px 6px;
+}
+
+.selection-menu-labels button {
+  padding: 4px 8px;
+}
+
+.selection-menu-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.selection-menu-error {
+  margin: 0;
+  color: var(--danger);
+}
+
 .editor-textedit {
   flex-basis: 100%;
   border: 1px solid var(--border, #d0d7de);

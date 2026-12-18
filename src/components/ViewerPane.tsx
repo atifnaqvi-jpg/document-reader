@@ -14,6 +14,7 @@ import { FillSignSurface } from "./FillSignSurface";
 import { RedactionOverlay } from "./RedactionOverlay";
 import type { PageMetrics } from "./AnnotationOverlay";
 import { TextRunOverlay, EncryptedBanner } from "./TextEdit";
+import { SelectionMenu } from "./SelectionMenu";
 import { useEditor } from "../state/EditorProvider";
 
 /** Zoom levels offered by the viewer. Scale multiplies the PDF's nominal 96 DPI. */
@@ -98,6 +99,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [savingForm, setSavingForm] = useState(false);
   const {
     annotations,
+    activeTool,
     textEditMode,
     setTextEditMode,
     pageRuns,
@@ -446,6 +448,18 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               height={rendered.height}
               alt={`Page ${page + 1}`}
             />
+            {/* P3.8.6: the selectable text layer (S5.1/S5.2), derived from the page's real PDF
+                text layer through `get_page_text_runs`. It sits under the interactive overlays so
+                form widgets and the active tool still win their clicks, and it is not mounted in
+                the modes that own the pointer (text picker, redaction, Fill & Sign, a drawing
+                tool) -- those are already mutually exclusive with each other for the same reason. */}
+            {!redactMode && !textEditMode && !fillSignMode && !activeTool ? (
+              <SelectionMenu
+                entry={entry}
+                page={page}
+                metrics={pageMetrics(rendered, page, zoom)}
+              />
+            ) : null}
             {/* The text picker replaces the annotation overlay rather than stacking on it:
                 both are full-surface pointer targets, and two live layers would make what a
                 click means depend on z-order. Leaving edit mode restores the overlay. */}

@@ -1512,7 +1512,7 @@ fn the_prompt_does_not_order_work_the_plan_has_closed() {
         ("P3.8.2", 'x'),
         ("P3.8.3", 'x'),
         ("P3.8.4", 'x'),
-        ("P3.8.6", ' '),
+        ("P3.8.6", 'x'),
     ] {
         assert_eq!(
             rows.get(id),
