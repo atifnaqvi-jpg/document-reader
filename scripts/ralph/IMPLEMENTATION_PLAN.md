@@ -2539,7 +2539,7 @@ finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row
 
 ## Carried defect — fix separately, and it is part of the plan
 
-- **[ ] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
+- **[x] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
   **DESIGN RECORDED 2026-12-18 — option (c), operator ruling: keep the derived copy, record the
   `before` snapshot, so `undo` really restores the previous state.** The design note is
   `docs/P2.7-U-3-page-op-undo-DESIGN.md` (governed: added to `GOVERNED_DOCS` in
@@ -2558,8 +2558,22 @@ finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row
   **Why it is not a one-line fix:** undo needs a *before* snapshot of the page tree, and the page
   commands do not return one — a **command-signature change**, which is why it has its own
   design note; it also has its own gate (the U-3 acceptance tests).
-  **Ruled 2026-12-14 (user): fix separately, and keep it on the plan.** **Now startable
-  (2026-12-18, operator: "can we start C-9 / U-3"): this row is the loop's current work.**
+  **Ruled 2026-12-14 (user): fix separately, and keep it on the plan.** **Startable
+  2026-12-18 (operator: "can we start C-9 / U-3").**
+  **DONE 2026-12-18 (iteration 89), option (c):** `rotate_page` returns the prior
+  `RotationSnapshot` (`rotation` + `explicit`), `delete_pages` returns a `DeleteResult` with the
+  removed-page descriptors (1-based index, rotation snapshot, page reference), and two restore
+  commands (`restore_rotation`, `restore_page`) rewrite the page tree to the snapshot and write a
+  derived copy (refusing under certification like the forward commands). `editor::pages` gained
+  `rotation_snapshot`, `restore_rotation`, `delete_pages_recording` (unlinks the page from the
+  tree while keeping its object) and `restore_page` (re-inserts at the index and restores the
+  snapshot, removing an explicit `/Rotate` when the prior angle was inherited). The frontend
+  `recordPageOp` helper in `EditorProvider` puts one entry per command on the existing `docKey`
+  stack; `PagesPanel` records rotate and delete only (extract/split/etc. stay undo-less).
+  Acceptance tests: `src/components/PagesPanel.test.tsx` (*a page rotation is one undo and undo
+  restores the previous rotation*, *a page deletion is one undo and undo restores the page at its
+  index*, plus the boundary that extract stays undo-less) and four `editor::pages` unit tests for
+  the explicit/inherited restore and index re-insertion. All four mutation-checked.
 
 - **[x] L-1 (loop infrastructure)** **The loop's own instruction files stated gate counts the tree
   denied.** `scripts/ralph/PROMPT.md` — injected verbatim as every iteration's initial message

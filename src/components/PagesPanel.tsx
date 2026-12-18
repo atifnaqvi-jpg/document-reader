@@ -29,6 +29,8 @@ import {
   deletePages,
   exportFlattened,
   extractPages,
+  restorePage,
+  restoreRotation,
   rotatePage,
   splitDocument,
   toAppError,
@@ -48,7 +50,7 @@ export function PagesPanel({
   /** The one-based page the tools act on, from the persistent page indicator. */
   page: number;
 }) {
-  const { decryptCopyToFile } = useEditor();
+  const { decryptCopyToFile, recordPageOp } = useEditor();
 
   const [saving, setSaving] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
@@ -110,6 +112,15 @@ export function PagesPanel({
         onClick={() =>
           runDerived(async () => {
             const result = await rotatePage(documentId, page, 90);
+            recordPageOp({
+              label: "Rotate 90°",
+              undo: async () => {
+                await restoreRotation(documentId, page, result.before);
+              },
+              redo: async () => {
+                await rotatePage(documentId, page, 90);
+              },
+            });
             return `${result.path} (page now ${result.rotation}°)`;
           })
         }
@@ -119,7 +130,29 @@ export function PagesPanel({
       <button
         type="button"
         disabled={saving}
-        onClick={() => runDerived(() => deletePages(documentId, [page]))}
+        onClick={() =>
+          runDerived(async () => {
+            const result = await deletePages(documentId, [page]);
+            recordPageOp({
+              label: "Delete page",
+              undo: async () => {
+                // Restoring in reading order keeps each index meaning its original position.
+                for (const removed of result.removed) {
+                  await restorePage(
+                    documentId,
+                    removed.index,
+                    removed.pageRef,
+                    removed.rotation,
+                  );
+                }
+              },
+              redo: async () => {
+                await deletePages(documentId, [page]);
+              },
+            });
+            return result.path;
+          })
+        }
       >
         Delete page
       </button>

@@ -31,14 +31,14 @@ re-verified since.
   (ruling Q9). The highest published tag is `v1.6.1`. The phase order after the shell is P3.7
   (the shell defects the hand test found) and then P3.8, the selectable-text layer
   (`docs/P3-PLAN.md` §1).
-- **Test posture:** **1263** plain / **130** ignored, and **1393** with `--include-ignored` (the
-  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **50**
+- **Test posture:** **1267** plain / **130** ignored, and **1397** with `--include-ignored` (the
+  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **51**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
 - **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed
   in P3.4 through `insert_pages`, which `combine_documents` also uses, but `merge` itself has no
-  production caller. U-3 (the page-operation leg of multi-level undo) is tracked in the parity
-  plan. The Windows `STATUS_ACCESS_VIOLATION` has **three** timestamped reproductions, the three
+  production caller. U-3 (the page-operation leg of multi-level undo) is closed: rotate and delete now
+  record their before-snapshot and push one undo entry each. The Windows `STATUS_ACCESS_VIOLATION` has **three** timestamped reproductions, the three
   rows of `AGENTS.md`'s table: `40908435884` attempt 1 (`3942c8c`), `41278018858` (a
   documentation-only commit), and `43075237167` attempt 1 (`27138bc`, whose binary is
   `textedit_gates`, and which passed on a same-SHA attempt 2). Together they rule out anything

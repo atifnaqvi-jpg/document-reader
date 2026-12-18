@@ -42,6 +42,92 @@ pub fn rotate_page(
     Ok(next)
 }
 
+/// A page's `/Rotate` before a change, and whether the page stated it itself (U-3 §4).
+///
+/// The distinction matters because undo is a restore, not a reverse turn: a page that
+/// inherited its angle states no `/Rotate` of its own, and writing the effective angle onto
+/// the page would look right today while breaking the inheritance for every later change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotationSnapshot {
+    /// The effective angle the viewer showed, in 0/90/180/270.
+    pub rotation: i64,
+    /// True when the page dictionary held its own `/Rotate`; false when the angle came from
+    /// an ancestor (or there was none, which reads as 0).
+    pub explicit: bool,
+}
+
+/// A page dictionary's object reference, carried across a delete/restore pair (U-3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageRef {
+    pub number: u32,
+    pub generation: u16,
+}
+
+impl From<ObjectId> for PageRef {
+    fn from((number, generation): ObjectId) -> Self {
+        Self { number, generation }
+    }
+}
+
+impl From<PageRef> for ObjectId {
+    fn from(page_ref: PageRef) -> Self {
+        (page_ref.number, page_ref.generation)
+    }
+}
+
+/// A page's position and state before `delete_pages` removed it (U-3).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedPage {
+    /// The 1-based position the page held before deletion.
+    pub index: u32,
+    /// The page's `/Rotate` before deletion.
+    pub rotation: RotationSnapshot,
+    /// The page dictionary's object reference, so a restore can find it again.
+    pub page_ref: PageRef,
+}
+
+/// Reads a page's current rotation and whether that angle is stated on the page itself.
+pub fn rotation_snapshot(
+    document: &Document,
+    page_id: ObjectId,
+) -> Result<RotationSnapshot, AppError> {
+    let rotation = current_rotation(document, page_id)?;
+    let explicit = document
+        .get_object(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .as_dict()
+        .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?
+        .get(b"Rotate")
+        .is_ok();
+    Ok(RotationSnapshot { rotation, explicit })
+}
+
+/// Restores a page's `/Rotate` to the snapshot taken before a change (U-3).
+///
+/// An inherited prior angle is restored by removing any explicit `/Rotate` the change added:
+/// writing the effective number onto the page would look the same today and stop the page
+/// following its ancestor tomorrow.
+pub fn restore_rotation(
+    document: &mut Document,
+    page_id: ObjectId,
+    before: RotationSnapshot,
+) -> Result<(), AppError> {
+    let page = document
+        .get_object_mut(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .as_dict_mut()
+        .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?;
+    if before.explicit {
+        page.set(b"Rotate", Object::Integer(before.rotation.rem_euclid(360)));
+    } else {
+        page.remove(b"Rotate");
+    }
+    Ok(())
+}
+
 pub fn current_rotation(document: &Document, page_id: ObjectId) -> Result<i64, AppError> {
     document
         .get_object(page_id)
@@ -80,6 +166,17 @@ pub fn normalise_rotation(degrees: i64) -> Result<i64, AppError> {
 /// later page, so a request to delete pages {1, 3} would remove what were
 /// originally pages 1 and 4.
 pub fn delete_pages(document: &mut Document, pages: &[u32]) -> Result<usize, AppError> {
+    delete_pages_recording(document, pages).map(|removed| removed.len())
+}
+
+/// Deletes pages by 1-based number and reports what each one was, for undo (U-3).
+///
+/// The returned descriptors are in reading order. Deletion itself runs descending so a lower
+/// number keeps meaning the page it named before any removal.
+pub fn delete_pages_recording(
+    document: &mut Document,
+    pages: &[u32],
+) -> Result<Vec<RemovedPage>, AppError> {
     let total = document.get_pages().len() as u32;
     if pages.len() as u32 >= total {
         return Err(AppError::Other(
@@ -92,18 +189,211 @@ pub fn delete_pages(document: &mut Document, pages: &[u32]) -> Result<usize, App
     unique.dedup();
     unique.reverse();
 
-    let mut removed = 0;
-    for number in unique {
+    for &number in &unique {
         if number == 0 || number > total {
             return Err(AppError::Other(format!(
                 "page {number} is out of range (document has {total} pages)"
             )));
         }
-        document.delete_pages(&[number]);
-        removed += 1;
     }
 
+    let mut removed = Vec::with_capacity(unique.len());
+    for number in unique {
+        let page_id = *document
+            .get_pages()
+            .get(&number)
+            .ok_or_else(|| AppError::Other(format!("page {number} is out of range")))?;
+        let rotation = rotation_snapshot(document, page_id)?;
+        unlink_page(document, page_id)?;
+        removed.push(RemovedPage {
+            index: number,
+            rotation,
+            page_ref: PageRef::from(page_id),
+        });
+    }
+    removed.reverse();
     Ok(removed)
+}
+
+/// Re-inserts a deleted page at its prior 1-based index with its prior rotation (U-3).
+///
+/// The page object must still exist in the document: deletion unlinks it from the page tree
+/// instead of deleting the object, which is what makes `page_ref` usable by an undo. On a
+/// document that already lists the page at that position this only restores the rotation.
+pub fn restore_page(
+    document: &mut Document,
+    index: u32,
+    page_ref: PageRef,
+    before: RotationSnapshot,
+) -> Result<(), AppError> {
+    if index == 0 {
+        return Err(AppError::Other("pages are numbered from 1".to_string()));
+    }
+    let page_id: ObjectId = page_ref.into();
+    if document.get_object(page_id).is_err() {
+        return Err(AppError::Other(format!(
+            "page object {} {} no longer exists",
+            page_ref.number, page_ref.generation
+        )));
+    }
+
+    let current = document.get_pages();
+    if let Some((&position, _)) = current.iter().find(|(_, id)| **id == page_id) {
+        if position != index {
+            unlink_page(document, page_id)?;
+            insert_page_at(document, page_id, index)?;
+        }
+    } else {
+        insert_page_at(document, page_id, index)?;
+    }
+    restore_rotation(document, page_id, before)
+}
+
+/// Removes a page from its parent's `/Kids` while keeping the page object itself (U-3).
+///
+/// `lopdf::Document::delete_pages` deletes the page object outright, which makes the page
+/// reference in a delete result unusable: an undo could not put the page back. The page
+/// dictionary and everything it references stay in the objects map; only the page tree stops
+/// naming it.
+fn unlink_page(document: &mut Document, page_id: ObjectId) -> Result<(), AppError> {
+    let parent_id = page_parent(document, page_id)?;
+
+    {
+        let parent = document
+            .get_dictionary_mut(parent_id)
+            .map_err(|error| AppError::Other(format!("page tree unreadable: {error}")))?;
+        let kids = parent
+            .get_mut(b"Kids")
+            .map_err(|error| AppError::Other(format!("page tree has no /Kids: {error}")))?
+            .as_array_mut()
+            .map_err(|error| AppError::Other(format!("page tree /Kids is unreadable: {error}")))?;
+        let Some(position) = kids
+            .iter()
+            .position(|kid| kid.as_reference().ok() == Some(page_id))
+        else {
+            return Err(AppError::Other(
+                "page is not in its parent's /Kids".to_string(),
+            ));
+        };
+        kids.remove(position);
+    }
+
+    let mut node_id = Some(parent_id);
+    while let Some(id) = node_id {
+        let Some(node) = document
+            .objects
+            .get_mut(&id)
+            .and_then(|object| object.as_dict_mut().ok())
+        else {
+            break;
+        };
+        if let Ok(count) = node.get(b"Count").and_then(Object::as_i64) {
+            node.set(b"Count", Object::Integer((count - 1).max(0)));
+        }
+        node_id = node
+            .get(b"Parent")
+            .ok()
+            .and_then(|object| object.as_reference().ok());
+    }
+    Ok(())
+}
+
+/// Inserts an existing page object into the page tree at a 1-based index.
+fn insert_page_at(document: &mut Document, page_id: ObjectId, index: u32) -> Result<(), AppError> {
+    let total = document.get_pages().len() as u32;
+    if index > total + 1 {
+        return Err(AppError::Other(format!(
+            "page index {index} is out of range (document has {total} pages)"
+        )));
+    }
+
+    // Find the neighbour the page goes before or after, so nested page trees keep their
+    // structure instead of being flattened to the root.
+    let (parent_id, offset) = if total == 0 {
+        (root_pages_id(document)?, 0usize)
+    } else if index <= total {
+        let neighbour = *document
+            .get_pages()
+            .get(&index)
+            .ok_or_else(|| AppError::Other(format!("page {index} is out of range")))?;
+        let parent_id = page_parent(document, neighbour)?;
+        let offset = kid_position(document, parent_id, neighbour)?;
+        (parent_id, offset)
+    } else {
+        let last = *document
+            .get_pages()
+            .get(&total)
+            .ok_or_else(|| AppError::Other("page tree is empty".to_string()))?;
+        let parent_id = page_parent(document, last)?;
+        let offset = kid_position(document, parent_id, last)? + 1;
+        (parent_id, offset)
+    };
+
+    {
+        let parent = document
+            .get_dictionary_mut(parent_id)
+            .map_err(|error| AppError::Other(format!("page tree unreadable: {error}")))?;
+        let kids = parent
+            .get_mut(b"Kids")
+            .map_err(|error| AppError::Other(format!("page tree has no /Kids: {error}")))?
+            .as_array_mut()
+            .map_err(|error| AppError::Other(format!("page tree /Kids is unreadable: {error}")))?;
+        kids.insert(offset.min(kids.len()), Object::Reference(page_id));
+    }
+
+    document
+        .get_object_mut(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .as_dict_mut()
+        .map_err(|error| AppError::Other(format!("page is not a dictionary: {error}")))?
+        .set(b"Parent", Object::Reference(parent_id));
+
+    let mut node_id = Some(parent_id);
+    while let Some(id) = node_id {
+        let Some(node) = document
+            .objects
+            .get_mut(&id)
+            .and_then(|object| object.as_dict_mut().ok())
+        else {
+            break;
+        };
+        if let Ok(count) = node.get(b"Count").and_then(Object::as_i64) {
+            node.set(b"Count", Object::Integer(count + 1));
+        }
+        node_id = node
+            .get(b"Parent")
+            .ok()
+            .and_then(|object| object.as_reference().ok());
+    }
+    Ok(())
+}
+
+fn page_parent(document: &Document, page_id: ObjectId) -> Result<ObjectId, AppError> {
+    document
+        .get_dictionary(page_id)
+        .map_err(|error| AppError::Other(format!("page unreadable: {error}")))?
+        .get(b"Parent")
+        .ok()
+        .and_then(|object| object.as_reference().ok())
+        .ok_or_else(|| AppError::Other("page has no /Parent".to_string()))
+}
+
+fn kid_position(
+    document: &Document,
+    parent_id: ObjectId,
+    child: ObjectId,
+) -> Result<usize, AppError> {
+    let parent = document
+        .get_dictionary(parent_id)
+        .map_err(|error| AppError::Other(format!("page tree unreadable: {error}")))?;
+    let kids = parent
+        .get(b"Kids")
+        .ok()
+        .and_then(|object| object.as_array().ok())
+        .ok_or_else(|| AppError::Other("page tree has no /Kids".to_string()))?;
+    kids.iter()
+        .position(|kid| kid.as_reference().ok() == Some(child))
+        .ok_or_else(|| AppError::Other("page is not in its parent's /Kids".to_string()))
 }
 
 /// Moves a page from one position to another, both 1-based.
@@ -902,6 +1192,184 @@ mod tests {
         let reloaded = Document::load_mem(&buffer).unwrap();
         let reloaded_page = *reloaded.get_pages().get(&1).unwrap();
         assert_eq!(current_rotation(&reloaded, reloaded_page).unwrap(), 90);
+    }
+
+    #[test]
+    fn a_rotation_snapshot_restores_the_previous_angle_exactly() {
+        let mut document = multi_page_pdf(1);
+        let page_id = *document.get_pages().get(&1).unwrap();
+        document
+            .get_object_mut(page_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"Rotate", Object::Integer(180));
+
+        let before = rotation_snapshot(&document, page_id).unwrap();
+        assert_eq!(
+            before,
+            RotationSnapshot {
+                rotation: 180,
+                explicit: true,
+            }
+        );
+        assert_eq!(rotate_page(&mut document, page_id, 90).unwrap(), 270);
+
+        restore_rotation(&mut document, page_id, before).unwrap();
+        assert_eq!(current_rotation(&document, page_id).unwrap(), 180);
+        assert_eq!(
+            document
+                .get_dictionary(page_id)
+                .unwrap()
+                .get(b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap(),
+            180,
+            "an explicit prior angle must be restored as the page's own /Rotate"
+        );
+    }
+
+    #[test]
+    fn restoring_an_inherited_rotation_removes_the_pages_explicit_angle() {
+        let mut document = multi_page_pdf(1);
+        let page_id = *document.get_pages().get(&1).unwrap();
+        let pages_id = root_pages_id(&document).unwrap();
+        document
+            .get_dictionary_mut(pages_id)
+            .unwrap()
+            .set(b"Rotate", Object::Integer(270));
+
+        let before = rotation_snapshot(&document, page_id).unwrap();
+        assert_eq!(
+            before,
+            RotationSnapshot {
+                rotation: 270,
+                explicit: false,
+            }
+        );
+        assert_eq!(rotate_page(&mut document, page_id, 90).unwrap(), 0);
+        assert!(
+            document
+                .get_dictionary(page_id)
+                .unwrap()
+                .get(b"Rotate")
+                .is_ok(),
+            "precondition: the turn itself writes an explicit /Rotate on the page"
+        );
+
+        restore_rotation(&mut document, page_id, before).unwrap();
+        assert_eq!(current_rotation(&document, page_id).unwrap(), 270);
+        assert!(
+            document
+                .get_dictionary(page_id)
+                .unwrap()
+                .get(b"Rotate")
+                .is_err(),
+            "restoring an inherited angle must remove the page's explicit /Rotate rather than \
+             write the inherited value onto the page"
+        );
+    }
+
+    #[test]
+    fn a_deleted_page_restores_at_its_index_with_its_rotation() {
+        let mut document = multi_page_pdf(4);
+        let page2 = *document.get_pages().get(&2).unwrap();
+        document
+            .get_object_mut(page2)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"Rotate", Object::Integer(180));
+
+        let removed = delete_pages_recording(&mut document, &[2]).unwrap();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].index, 2);
+        assert_eq!(
+            removed[0].rotation,
+            RotationSnapshot {
+                rotation: 180,
+                explicit: true,
+            }
+        );
+        assert_eq!(removed[0].page_ref, PageRef::from(page2));
+        assert_eq!(page_count(&document), 3);
+        assert_eq!(page_label(&document, 2), "page 3");
+        // Something touched the orphaned page object while it was out of the tree; the
+        // snapshot, not the object's current dict, is what the restore must put back.
+        document
+            .get_object_mut(page2)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"Rotate", Object::Integer(0));
+
+        restore_page(
+            &mut document,
+            removed[0].index,
+            removed[0].page_ref,
+            removed[0].rotation,
+        )
+        .unwrap();
+
+        assert_eq!(page_count(&document), 4);
+        assert_eq!(page_label(&document, 1), "page 1");
+        assert_eq!(page_label(&document, 2), "page 2");
+        assert_eq!(page_label(&document, 3), "page 3");
+        assert_eq!(page_label(&document, 4), "page 4");
+        let restored = *document.get_pages().get(&2).unwrap();
+        assert_eq!(
+            restored, page2,
+            "the page must be the object that was removed"
+        );
+        assert_eq!(current_rotation(&document, restored).unwrap(), 180);
+    }
+
+    #[test]
+    fn restoring_a_deleted_page_preserves_an_inherited_rotation() {
+        let mut document = multi_page_pdf(3);
+        let pages_id = root_pages_id(&document).unwrap();
+        document
+            .get_dictionary_mut(pages_id)
+            .unwrap()
+            .set(b"Rotate", Object::Integer(90));
+        let page2 = *document.get_pages().get(&2).unwrap();
+        let before = rotation_snapshot(&document, page2).unwrap();
+        assert_eq!(
+            before,
+            RotationSnapshot {
+                rotation: 90,
+                explicit: false,
+            }
+        );
+
+        let removed = delete_pages_recording(&mut document, &[2]).unwrap();
+        // The orphaned page acquired an explicit angle while it was out of the tree; restoring
+        // an inherited snapshot must remove it so the ancestor's 90 applies again.
+        document
+            .get_object_mut(page2)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set(b"Rotate", Object::Integer(0));
+        restore_page(
+            &mut document,
+            removed[0].index,
+            removed[0].page_ref,
+            removed[0].rotation,
+        )
+        .unwrap();
+
+        let restored = *document.get_pages().get(&2).unwrap();
+        assert_eq!(current_rotation(&document, restored).unwrap(), 90);
+        assert!(
+            document
+                .get_dictionary(restored)
+                .unwrap()
+                .get(b"Rotate")
+                .is_err(),
+            "the restored page must still inherit its angle rather than claim its own"
+        );
     }
 
     #[test]

@@ -5118,3 +5118,65 @@ the library or not -- and then both pins consulted.
     document still reads normally, P2.4 T7).
   - **All six P3.8 rows are `[x]`; no P3.8 row is startable.** P3.9 remains blocked on C-9/U-3 as
     well as P3.8's hand-confirmed installer (Q9).
+
+## Iteration 89 — C-9 / U-3 (page operations enter the undo stack; rotate and delete) — green
+- Task: make rotate and delete enter the undo stack under option (c) — keep writing the derived
+  copy, return a `before` snapshot from the command, and add restore paths so undo/redo really
+  restore the page state (rotation and deleted-page position/rotation). Move/extract/split stay
+  undo-less.
+- Test: `src/components/PagesPanel.test.tsx` (3) — *a page rotation is one undo and undo restores
+  the previous rotation* (inherited `/Rotate`, explicit before/after, one stack entry, redo);
+  *a page deletion is one undo and undo restores the page at its index and rotation* (three-page
+  model, middle page removed, one entry, redo); extract remains undo-less. Red before: yes — the
+  two acceptance tests failed with `restore_rotation` never called, and the delete test showed
+  `[22, 33]` instead of `[11, 33]` after undo. Rust: four `editor::pages::tests` rows
+  (`a_rotation_snapshot_restores_the_previous_angle_exactly`,
+  `restoring_an_inherited_rotation_removes_the_pages_explicit_angle`,
+  `a_deleted_page_restores_at_its_index_with_its_rotation`,
+  `restoring_a_deleted_page_preserves_an_inherited_rotation`) — red before by compilation (the
+  restore functions did not exist), green after implementation.
+- Files: `src-tauri/src/editor/pages.rs` (RotationSnapshot/PageRef/RemovedPage,
+  rotation_snapshot, restore_rotation, delete_pages_recording, restore_page, unlink_page,
+  insert_page_at, page-tree count maintenance), `src-tauri/src/commands/mod.rs` (RotateResult
+  gains `before`; delete_pages returns `DeleteResult`; new `restore_rotation`/`restore_page`
+  commands writing derived copies and refusing under certification), `src-tauri/src/lib.rs`
+  (register both), `src-tauri/tests/certification_gate.rs` (governed list + mutation anchors),
+  `src/api/invoke.ts` (wire types, `restoreRotation`, `restorePage`),
+  `src/state/EditorProvider.tsx` (`recordPageOp` on the docKey stack with refresh),
+  `src/components/PagesPanel.tsx` (rotate/delete record one entry each),
+  `src/components/PagesPanel.test.tsx` (new), `docs/P2.7-U-3-page-op-undo-DESIGN.md` (status and
+  actual signatures), `src-tauri/tests/test_count_pins.rs`, `src-tauri/tests/ci_workflow.rs`,
+  `.github/workflows/ci.yml`, `.github/workflows/release-windows.yml`, `scripts/ralph/gate.sh`,
+  `scripts/ralph/PROMPT.md`, `scripts/ralph/IMPLEMENTATION_PLAN.md`, `README.md`,
+  `docs/P3-GAP-ANALYSIS.md`, this log.
+- Mutation (each applied to the non-test file the guard reads, then restored and re-confirmed
+  green): (1) `restore_rotation`: `if before.explicit` → `if true` in `pages.rs` →
+  `restoring_an_inherited_rotation_removes_the_pages_explicit_angle` and
+  `restoring_a_deleted_page_preserves_an_inherited_rotation` FAILED; (2) `insert_page_at`:
+  insert at `offset + 1` → `a_deleted_page_restores_at_its_index_with_its_rotation` FAILED;
+  (3) `PagesPanel` rotate undo: `restoreRotation(...)` → `rotatePage(..., 90)` → rotation
+  acceptance test FAILED; (4) `PagesPanel` delete undo: pass `removed.index + 1` → deletion
+  acceptance test FAILED.
+- Gate: cargo fmt --check clean; cargo test **1267 passed / 130 ignored**; cargo test --
+  --include-ignored **1397 passed / 0 ignored**; clippy clean with `-D warnings`; tsc --noEmit
+  clean; vitest **458 passed (51 files)**. +4 plain Rust tests moved every count carrier:
+  `PLAIN_PASSED`/`CI_LINUX_PASSED_FLOOR` 1263→1267, `INCLUDED_PASSED` 1393→1397, Windows floor
+  1372→1376 (`1397 - 3 - 20 + 3 - 1`). `docs/P3-GAP-ANALYSIS.md` frontend files 50→51.
+- Commit: pending (recorded in the follow-up log commit)
+- Learned:
+  - `lopdf::Document::delete_pages` removes the page *objects*, so a page reference returned by
+    delete is unusable by a restore. `delete_pages_recording` now unlinks the page from its
+    parent's `/Kids` (and decrements `/Count` along the ancestors) while keeping the object in
+    the objects map; `restore_page` re-inserts the same reference at the 1-based index (using the
+    neighbour at that index, or the last page when appending, so nested page trees keep their
+    structure) and restores the snapshot. Restoring an inherited prior `/Rotate` must **remove**
+    the page's explicit `/Rotate` rather than write the inherited angle.
+  - `EditorProvider.recordPageOp(entry)` is the seam for derived-file operations: it pushes the
+    caller's undo/redo pair on the same `docKey` stack and wraps both with `refresh()`, keeping
+    the entry shape and MAX_STACK cap identical to annotation/text entries.
+  - `scripts/ralph/gate.sh` refuses to run while itself is dirty, so with pin edits the six
+    commands must be run directly until the commit; the pin parsers sum `test result:` lines
+    (`p+=$4`, `i+=$8`).
+  - The prompt pointer moved: `PROMPT.md` now names `P3.9.1` as `the row you work now` (P3.8 and
+    C-9/U-3 are both `[x]`, so the 2026-12-16 backlog gate for P3.9 is clear), and the
+    `the_prompt_does_not_order_work_the_plan_has_closed` guard passes against the plan.

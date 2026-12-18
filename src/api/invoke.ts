@@ -356,16 +356,65 @@ export const restoreAnnotation = (annotation: Annotation) =>
 export const rotatePage = (documentId: string, page: number, degrees: number) =>
   invoke<RotateResult>("rotate_page", { documentId, page, degrees });
 
+export interface RotationSnapshot {
+  /** The page's effective angle before the change. */
+  rotation: number;
+  /** True when the page dictionary held its own `/Rotate`; false when inherited or absent. */
+  explicit: boolean;
+}
+
 export interface RotateResult {
   /** Where the rotated copy was written; never the original. */
   path: string;
   /** The page's resulting angle, which accumulates across rotations. */
   rotation: number;
+  /** The rotation before the turn, so undo can restore it (C-9 / U-3). */
+  before: RotationSnapshot;
+}
+
+/** A page dictionary's object reference, carried across a delete/restore pair (U-3). */
+export interface PageRef {
+  number: number;
+  generation: number;
+}
+
+/** A page's position and rotation before a delete (U-3). */
+export interface RemovedPage {
+  /** The 1-based position the page held before deletion. */
+  index: number;
+  rotation: RotationSnapshot;
+  pageRef: PageRef;
+}
+
+/** A delete's outcome: the derived copy written and the pages it removed (U-3). */
+export interface DeleteResult {
+  path: string;
+  removed: RemovedPage[];
 }
 
 /** Deletes pages, numbered from 1 as the UI shows them (P2-F3). */
 export const deletePages = (documentId: string, pages: number[]) =>
-  invoke<string>("delete_pages", { documentId, pages });
+  invoke<DeleteResult>("delete_pages", { documentId, pages });
+
+/**
+ * Restores a page's rotation to the snapshot taken before a rotate (C-9 / U-3).
+ *
+ * Absolute rather than a reverse turn: the prior angle may have been inherited from an
+ * ancestor, which the snapshot records as `explicit: false`.
+ */
+export const restoreRotation = (
+  documentId: string,
+  page: number,
+  rotation: RotationSnapshot,
+) => invoke<string>("restore_rotation", { documentId, page, rotation });
+
+/** Re-inserts a deleted page at its prior 1-based index with its prior rotation (U-3). */
+export const restorePage = (
+  documentId: string,
+  index: number,
+  pageRef: PageRef,
+  rotation: RotationSnapshot,
+) => invoke<string>("restore_page", { documentId, index, pageRef, rotation });
 
 /** Moves a page to a new 1-based position (P2-F3 reorder). */
 export const movePage = (documentId: string, from: number, to: number) =>

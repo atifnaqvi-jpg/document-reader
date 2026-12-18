@@ -111,6 +111,8 @@ pub fn run() {
             commands::overwrite_edits,
             commands::rotate_page,
             commands::delete_pages,
+            commands::restore_rotation,
+            commands::restore_page,
             commands::move_page,
             commands::extract_pages,
             commands::split_document,

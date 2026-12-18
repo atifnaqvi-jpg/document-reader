@@ -32,16 +32,14 @@ close) and D-8 (the `<legend>` title spilled out of the dialog's top border, rep
 header inside the padding, and the whole dialog now drags except its controls). **Do not redo any
 of them.**
 
-**`C-9` is the row you work now** (C-9 / U-3, P2.7 — rotate and delete never enter the undo stack).
-**DESIGN RECORDED 2026-12-18 — option (c) (operator ruling): keep the derived copy, record the
-`before` snapshot, so `undo` really restores the previous state.** Read
-`docs/P2.7-U-3-page-op-undo-DESIGN.md` before writing anything — it names the gap, the
-command-signature change (a restore path: set a page's rotation back to the prior value;
-re-insert a deleted page at its index — additive to the return shape), the inherited-`/Rotate`
-trap, the boundaries and the acceptance tests. **Implement only the two commands the row names —
-rotate and delete** (not move/extract/split), and write the acceptance test the plan names —
-*a page rotation is one undo and undo restores the previous rotation* — plus a delete
-counterpart, mutation-checked. The row's own gate is those tests.
+**`C-9 / U-3` is closed** (P2.7 — rotate and delete enter the undo stack; option (c), design
+`docs/P2.7-U-3-page-op-undo-DESIGN.md`). Rotate returns its prior `RotationSnapshot`, delete
+returns the removed-page descriptors, and `restore_rotation` / `restore_page` rewrite the page
+state; `PagesPanel` records one entry per command through `EditorProvider`. Do not reopen it.
+
+**`P3.9.1` is the row you work now** — the `Signer` trait (P12 + Windows store behind one seam).
+Both prerequisites of the 2026-12-16 backlog gate (P3.8 and C-9/U-3) are now `[x]`. Read
+`docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` before starting any P3.9 row.
 
 `P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`) and is
 **not** startable. Do not reopen it.
@@ -52,10 +50,9 @@ There is nothing for an iteration to pick up **outside** these rows:
   `[x]`. Do not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.9 is backlog, gated.** Six rows sit in `IMPLEMENTATION_PLAN.md` §Backlog and are startable
-  only once **P3.8 and C-9/U-3 are both `[x]`** (operator ruling 2026-12-16). P3.8 is `[x]`;
-  C-9/U-3 is the row you work now — so P3.9 stays out of scope until that row is `[x]`. If you
-  find a prerequisite still open, report `NEXT BLOCKED` naming it.
+- **P3.9 is startable now.** Six rows sit in `IMPLEMENTATION_PLAN.md` §Backlog; the 2026-12-16
+  gate required P3.8 and C-9/U-3 to be `[x]`, and both are. Start with `P3.9.1`, named above.
+  If you find a prerequisite still open, report `NEXT BLOCKED` naming it.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
@@ -63,9 +60,9 @@ There is nothing for an iteration to pick up **outside** these rows:
   it.** If you notice a false claim in passing, do not chase it: say so in one line of your report
   and stop.
 
-**When no P3.8 row is startable** (all six `[x]`, or a row is blocked on a ruling it cannot get),
-stop: report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the
-iteration. Do not look for other work.
+**When no row above is startable** (all are `[x]`, or the current one is blocked on a ruling it
+cannot get), stop: report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED`
+and end the iteration. Do not look for other work.
 
 If you cannot tell which programme a task belongs to, stop and ask rather than guessing.
 
@@ -106,8 +103,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1263 passed, 130 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1393 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1267 passed, 130 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1397 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

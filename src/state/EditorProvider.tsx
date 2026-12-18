@@ -120,6 +120,18 @@ interface EditorContextValue {
   error: AppError | null;
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * Records one reversible page operation on the open document's undo stack (C-9 / U-3).
+   *
+   * Page commands write a derived copy and leave the annotation table alone, so the caller
+   * supplies the inverse calls; this puts the entry on the same `docKey` stack, with the
+   * same cap, and refreshes after each replay like every other entry.
+   */
+  recordPageOp: (entry: {
+    label: string;
+    undo: () => Promise<void>;
+    redo: () => Promise<void>;
+  }) => void;
   setActiveTool: (tool: AnnotationKind | null) => void;
   setStyle: (style: ToolStyle) => void;
   setSelectedId: (id: string | null) => void;
@@ -599,6 +611,23 @@ export function EditorProvider({
     [docKey],
   );
 
+  const recordPageOp = useCallback(
+    (entry: { label: string; undo: () => Promise<void>; redo: () => Promise<void> }) => {
+      push(docKey, {
+        label: entry.label,
+        undo: async () => {
+          await entry.undo();
+          await refresh();
+        },
+        redo: async () => {
+          await entry.redo();
+          await refresh();
+        },
+      });
+    },
+    [docKey, push, refresh],
+  );
+
   const create = useCallback(
     async (
       targetPage: number,
@@ -1041,6 +1070,7 @@ export function EditorProvider({
       error,
       canUndo,
       canRedo,
+      recordPageOp,
       setActiveTool,
       setStyle,
       setSelectedId,
@@ -1091,6 +1121,7 @@ export function EditorProvider({
       error,
       canUndo,
       canRedo,
+      recordPageOp,
       setStyle,
       create,
       remove,

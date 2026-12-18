@@ -206,7 +206,10 @@ fn read(relative: &str) -> String {
 /// 2026-12-17 (P3.8.3): 1242 -> **1257**, +15 in both shapes, measured on this host. The 15 are
 /// 6 `editor::ocrgeom` tests, 8 `editor::ocralayer` tests and 1 inherited-rotation test in
 /// `editor::pages`; none is `#[ignore]`d, so `1386 - 129 = 1257` holds.
-pub const PLAIN_PASSED: usize = 1263;
+/// 2026-12-18 (C-9 / U-3): 1263 -> **1267**, +4 plain unit tests in `editor::pages` (rotation
+/// snapshot/restore explicit and inherited, deleted-page restore at its index and an inherited
+/// restore). None is `#[ignore]`d, so `1397 - 130 = 1267` holds.
+pub const PLAIN_PASSED: usize = 1267;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -319,7 +322,9 @@ pub const PLAIN_IGNORED: usize = 130;
 /// `1391 - 130 = 1261` holds.
 /// 2026-12-18 (P3.8.5): 1391 -> **1393**, +2 plain unit tests, no new ignored tests.
 /// `1393 - 130 = 1263` holds.
-pub const INCLUDED_PASSED: usize = 1393;
+/// 2026-12-18 (C-9 / U-3): 1393 -> **1397**, the same +4 plain `editor::pages` tests.
+/// `1397 - 130 = 1267` holds.
+pub const INCLUDED_PASSED: usize = 1397;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -361,7 +366,8 @@ pub const CI_LINUX_IGNORED: usize = 130;
 /// 2026-12-17 (P3.8.3): 1242 -> **1257**, the measured plain count.
 /// 2026-12-18 (P3.8.4): 1257 -> **1261**, the measured plain count.
 /// 2026-12-18 (P3.8.5): 1261 -> **1263**, the measured plain count.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1263;
+/// 2026-12-18 (C-9 / U-3): 1263 -> **1267**, the same +4 plain `editor::pages` tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1267;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -499,7 +505,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1263;
 /// `1391 - 3 - 20 + 3 - 1 = 1370`.
 /// 2026-12-18 (P3.8.5): 1370 -> **1372**, +2 plain unit tests, same accounted-for delta.
 /// `1393 - 3 - 20 + 3 - 1 = 1372`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1372;
+/// 2026-12-18 (C-9 / U-3): 1372 -> **1376**, +4 plain unit tests, same accounted-for delta.
+/// `1397 - 3 - 20 + 3 - 1 = 1376`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1376;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

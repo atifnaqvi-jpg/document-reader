@@ -7,6 +7,7 @@ use tauri::{AppHandle, State};
 
 use crate::db::{annotations, app_state, bookmarks, documents, redactions, search, Db};
 use crate::editor::forms::FormField;
+use crate::editor::pages::{PageRef, RemovedPage, RotationSnapshot};
 use crate::editor::redact::Rect;
 use crate::editor::session::{PasswordStore, SessionPassword};
 use crate::editor::xfdf;
@@ -1389,20 +1390,37 @@ pub fn rotate_page(
     let mut document = load_document(&db, &document_id)?;
     let page_id = page_object_id(&document, page)?;
 
+    let before = crate::editor::pages::rotation_snapshot(&document, page_id)?;
     let rotation = crate::editor::pages::rotate_page(&mut document, page_id, degrees)?;
     let path = write_derived(&db, &document_id, "rotated", &serialize(&document)?)?;
-    Ok(RotateResult { path, rotation })
+    Ok(RotateResult {
+        path,
+        rotation,
+        before,
+    })
 }
 
-/// A rotation's outcome: where it was written, and the page's resulting angle.
+/// A rotation's outcome: where it was written, the resulting angle, and the prior state.
 ///
-/// Both are needed. `/Rotate` accumulates, so the angle is not the one the caller asked
-/// for, and the file it landed in is not the original.
+/// `/Rotate` accumulates, so the new angle is not the one the caller asked for; the file it
+/// landed in is not the original; and undo needs the angle and whether it was stated on the
+/// page itself before the turn (C-9 / U-3).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RotateResult {
     pub path: String,
     pub rotation: i64,
+    /// The page's rotation before this turn, and whether it was the page's own `/Rotate`.
+    pub before: RotationSnapshot,
+}
+
+/// A delete's outcome: the derived copy written, and each removed page's prior state (U-3).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteResult {
+    pub path: String,
+    /// Removed pages in reading order, each enough to put it back where it was.
+    pub removed: Vec<RemovedPage>,
 }
 
 /// Deletes pages, numbered as the UI shows them (1-based).
@@ -1411,7 +1429,7 @@ pub fn delete_pages(
     db: State<'_, Db>,
     document_id: String,
     pages: Vec<u32>,
-) -> Result<String, AppError> {
+) -> Result<DeleteResult, AppError> {
     // I-SG5: deleting pages removes content, which no level permits.
     let path = document_path(&db, &document_id)?;
     refuse_if_certification_forbids(
@@ -1420,8 +1438,61 @@ pub fn delete_pages(
     )?;
     let mut document = load_document(&db, &document_id)?;
 
-    crate::editor::pages::delete_pages(&mut document, &pages)?;
-    write_derived(&db, &document_id, "pages removed", &serialize(&document)?)
+    let removed = crate::editor::pages::delete_pages_recording(&mut document, &pages)?;
+    let path = write_derived(&db, &document_id, "pages removed", &serialize(&document)?)?;
+    Ok(DeleteResult { path, removed })
+}
+
+/// Restores a page's `/Rotate` to the snapshot taken before a rotate (C-9 / U-3).
+///
+/// The restore is absolute, not a reverse turn: a prior angle inherited from an ancestor is
+/// restored by removing the explicit `/Rotate` the turn wrote. Writes a derived copy beside
+/// the original, like the turn itself: the original file is never modified (D-2).
+#[tauri::command]
+pub fn restore_rotation(
+    db: State<'_, Db>,
+    document_id: String,
+    page: u32,
+    rotation: RotationSnapshot,
+) -> Result<String, AppError> {
+    // I-SG5: restoring a rotation rewrites the page tree, which no level permits.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+    let page_id = page_object_id(&document, page)?;
+    crate::editor::pages::restore_rotation(&mut document, page_id, rotation)?;
+    write_derived(
+        &db,
+        &document_id,
+        "rotation restored",
+        &serialize(&document)?,
+    )
+}
+
+/// Re-inserts a deleted page at its prior index with its prior `/Rotate` (C-9 / U-3).
+///
+/// Writes a derived copy beside the original, like the delete itself: the original file is
+/// never modified (D-2).
+#[tauri::command]
+pub fn restore_page(
+    db: State<'_, Db>,
+    document_id: String,
+    index: u32,
+    page_ref: PageRef,
+    rotation: RotationSnapshot,
+) -> Result<String, AppError> {
+    // I-SG5: re-inserting a page rewrites the page tree, which no level permits.
+    let path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let mut document = load_document(&db, &document_id)?;
+    crate::editor::pages::restore_page(&mut document, index, page_ref, rotation)?;
+    write_derived(&db, &document_id, "page restored", &serialize(&document)?)
 }
 
 /// Moves a page to a new 1-based position (P2-F3 reorder).
