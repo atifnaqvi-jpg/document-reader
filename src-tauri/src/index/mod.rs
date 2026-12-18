@@ -118,6 +118,13 @@ pub struct IndexStatus {
     /// Q3). A string rather than a bool so the message can name the language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language_unavailable: Option<String>,
+    /// What happened on each page, in page order (P3.8.5).
+    ///
+    /// Carried here because the summary is dropped by the auto-index path, and the frontend
+    /// evaluates "is this page image-only?" per page rather than from the document totals.
+    /// Absent on records written before this field existed and on statuses with no outcomes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub page_outcomes: Vec<PageOutcome>,
 }
 
 /// AppState key holding [`IndexStatus`] JSON.
@@ -545,6 +552,7 @@ pub fn mark_skipped(
                 image_only_reason: Some(reason.into()),
                 skipped_reason: None,
                 language_unavailable: None,
+                page_outcomes: Vec::new(),
             },
         )
     })
@@ -579,6 +587,7 @@ pub fn mark_complete(
                 image_only_reason: summary.image_only_reason.clone(),
                 skipped_reason: summary.skipped_reason.clone(),
                 language_unavailable: None,
+                page_outcomes: summary.page_outcomes.clone(),
             },
         )
     })
@@ -623,6 +632,7 @@ pub fn mark_failed_because(
                 image_only_reason: None,
                 skipped_reason: reason,
                 language_unavailable: None,
+                page_outcomes: Vec::new(),
             },
         )
     })
@@ -645,6 +655,7 @@ pub fn mark_progress(db: &Db, progress: &IndexProgress) -> Result<(), AppError> 
                 image_only_reason: None,
                 skipped_reason: None,
                 language_unavailable: None,
+                page_outcomes: Vec::new(),
             },
         )
     })
@@ -1068,6 +1079,82 @@ mod tests {
         assert_eq!(status.pages_recognized, 1);
         assert_eq!(status.pages_image_only, 1);
         assert_eq!(status.pages_skipped, 0);
+    }
+
+    #[test]
+    fn per_page_outcomes_reach_the_stored_status() {
+        // P3.8.5: document totals cannot answer "is this page image-only?". The per-page
+        // PageOutcome records already exist in the summary; the stored status (the thing
+        // get_index_status returns and index://status emits) must carry them too.
+        let db = db();
+
+        let summary = run(
+            &db,
+            "doc-1",
+            3,
+            |page| match page {
+                0 => Ok(PageText::Text("layer".to_string())),
+                1 => Ok(PageText::Recognized("read".to_string())),
+                _ => Ok(PageText::ImageOnly {
+                    reason: Some(
+                        "text recognition read 4 word(s) but none reached the 30% confidence \
+                         floor (best 12%)"
+                            .to_string(),
+                    ),
+                }),
+            },
+            || false,
+            |_| {},
+        )
+        .unwrap();
+
+        mark_complete(&db, "doc-1", Some("hash-a"), 3, &summary).unwrap();
+
+        let status = read_status(&db, "doc-1")
+            .unwrap()
+            .expect("a status must be stored");
+        assert_eq!(status.page_outcomes, summary.page_outcomes);
+        assert_eq!(status.page_outcomes.len(), 3, "one outcome per page");
+        assert!(matches!(
+            status.page_outcomes[0],
+            PageOutcome::TextLayer { page: 0 }
+        ));
+        assert!(matches!(
+            status.page_outcomes[1],
+            PageOutcome::Recognised { page: 1 }
+        ));
+        match &status.page_outcomes[2] {
+            PageOutcome::Nothing {
+                page: 2,
+                reason: Some(reason),
+                words_seen: Some(4),
+                best_confidence: Some(12),
+            } => assert!(reason.contains("confidence floor")),
+            other => panic!("page 2 must be the image-only outcome: {other:?}"),
+        }
+
+        // The wire shape the TypeScript mirror reads: camelCase tags, page numbers unchanged.
+        let json = serde_json::to_value(&status).unwrap();
+        assert_eq!(json["pageOutcomes"][0]["outcome"], "textLayer");
+        assert_eq!(json["pageOutcomes"][1]["outcome"], "recognised");
+        assert_eq!(json["pageOutcomes"][2]["outcome"], "nothing");
+        assert_eq!(json["pageOutcomes"][2]["page"], 2);
+    }
+
+    #[test]
+    fn a_stored_status_without_page_outcomes_still_reads() {
+        // Records written before P3.8.5 have no pageOutcomes field. They must still decode, and
+        // a status with no outcomes must not serialize an empty list.
+        let old = r#"{"state":"done","done":2,"total":2,"pagesText":2,
+                      "pagesRecognized":0,"pagesImageOnly":0,"pagesSkipped":0}"#;
+        let status: IndexStatus = serde_json::from_str(old).expect("old status must decode");
+        assert!(status.page_outcomes.is_empty());
+
+        let json = serde_json::to_value(&status).unwrap();
+        assert!(
+            json.get("pageOutcomes").is_none(),
+            "an empty outcome list must be omitted, not sent as []: {json}"
+        );
     }
 
     fn hits(db: &Db, query: &str) -> Vec<crate::model::SearchHit> {

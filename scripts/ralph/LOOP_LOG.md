@@ -5021,3 +5021,41 @@ the library or not -- and then both pins consulted.
     survived the floor/encoding filters.
   - **Next startable: P3.8.5** (per-page image-only state exposed to the frontend). P3.8.6 may
     not start until P3.8.5 is `[x]`.
+
+## Iteration 87 — P3.8.5 (per-page image-only state exposed to the frontend) — green
+- Task: carry the index's per-page `PageOutcome` records into the stored `IndexStatus` (and its
+  frontend TypeScript mirror) so a later selection surface can tell an image-only page from a
+  born-digital one; no UI and no selection menu.
+- Test: `index::tests::per_page_outcomes_reach_the_stored_status` and
+  `index::tests::a_stored_status_without_page_outcomes_still_reads` (red before: yes — the first
+  failed to compile against a status with no `page_outcomes` field; after the field and
+  `mark_complete` copy it passes and pins the camelCase wire tags `textLayer`/`recognised`/
+  `nothing`), plus `src/api/types.test.ts` (red before: yes — `pageOutcome is not a function` /
+  `isImageOnlyPage is not a function`, now 2 passing tests).
+- Files: `docs/P3.8.5-per-page-image-only-DESIGN.md` (new, added to `GOVERNED_DOCS` 18→19),
+  `src-tauri/src/index/mod.rs`, `src/api/types.ts`, `src/api/types.test.ts` (new),
+  `src-tauri/tests/docs_citations.rs`, `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `README.md`, `docs/P3-GAP-ANALYSIS.md`,
+  `scripts/ralph/LOOP_LOG.md`.
+- Gate: cargo fmt --check clean; cargo test **1263 passed / 130 ignored**; cargo test --
+  --include-ignored **1393 passed / 0 ignored** (with `OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata`
+  and `OCR_EXE=/usr/bin/tesseract` so the engine-gated OCR tests run); clippy clean with
+  `-D warnings`; tsc --noEmit clean; vitest **448 passed (49 files)**. Counts moved +2 in both
+  cargo shapes, measured not incremented (1261/130/1391 → 1263/130/1393); Windows floor
+  re-derived `1393 - 3 - 20 + 3 - 1 = 1372`; `docs/P3-GAP-ANALYSIS.md` vitest-file count 48→49.
+- Wire shape: `IndexStatus.page_outcomes` is `#[serde(default, skip_serializing_if = "Vec::is_empty")]`,
+  filled only by `mark_complete` from `summary.page_outcomes`; progress/failed/skipped statuses
+  carry an empty list (omitted on the wire). TS adds the `PageOutcome` union, optional
+  `pageOutcomes` on `IndexStatus`/`IndexSummary`, and pure `pageOutcome`/`isImageOnlyPage`
+  helpers where an unknown page returns `false` (unknown is not image-only).
+- Commit: pending — recorded in the follow-up log commit.
+- Learned:
+  - `PROMPT.md` and the plan's row precondition guard (`the_prompt_does_not_order_work_the_plan_has_closed`)
+    move together: the prompt now points at P3.8.6 and the guard's precondition row is P3.8.6 `[ ]`.
+  - The frontend test file count in `docs/P3-GAP-ANALYSIS.md` is derived and guarded; a new
+    `.test.ts` file requires updating 48→49 there.
+  - **Next startable: P3.8.6** (S5.1 "Recognize text" in the selection menu, then S5.2 anchored
+    to the selection). It may now use `isImageOnlyPage` / `pageOutcomes`. P3.9 remains blocked on
+    P3.8 and C-9/U-3.

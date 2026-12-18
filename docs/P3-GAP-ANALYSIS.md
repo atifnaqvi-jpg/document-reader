@@ -31,8 +31,8 @@ re-verified since.
   (ruling Q9). The highest published tag is `v1.6.1`. The phase order after the shell is P3.7
   (the shell defects the hand test found) and then P3.8, the selectable-text layer
   (`docs/P3-PLAN.md` §1).
-- **Test posture:** **1261** plain / **130** ignored, and **1391** with `--include-ignored` (the
-  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **48**
+- **Test posture:** **1263** plain / **130** ignored, and **1393** with `--include-ignored` (the
+  Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **49**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
 - **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed

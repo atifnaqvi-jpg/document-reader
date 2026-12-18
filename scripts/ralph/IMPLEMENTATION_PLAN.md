@@ -2464,9 +2464,19 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
   remain FTS-only (recorded boundary). Tests: 4 plain units (layer copy/source untouched, source
   refusal, same word list, layer pointer) and the PDFium-and-engine-gated
   `a_scanned_page_is_written_into_a_searchable_copy_and_indexed_from_the_same_words`.
-- **[ ] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level
+- **[x] P3.8.5** **Per-page image-only state exposed to the frontend** — today only document-level
   counts exist (`IndexStatus.pagesImageOnly`), so "selecting text on an image-only page" cannot be
   evaluated per page.
+  **Done (iteration 87, 2026-12-18).** Design note
+  `docs/P3.8.5-per-page-image-only-DESIGN.md` (governed: added to `GOVERNED_DOCS`). The stored
+  `IndexStatus` now carries `page_outcomes` (copied from the summary by `mark_complete`; empty on
+  progress/failed/skipped statuses and omitted when empty), so `get_index_status` and the
+  `index://status` event expose the per-page `PageOutcome` records to the frontend without a
+  second derived list. The TS mirror adds the `PageOutcome` union, optional `pageOutcomes` on
+  `IndexStatus`/`IndexSummary`, and the pure helpers `pageOutcome` and `isImageOnlyPage` (unknown
+  is not image-only). Tests: `per_page_outcomes_reach_the_stored_status` (wire tags checked),
+  `a_stored_status_without_page_outcomes_still_reads`, and `src/api/types.test.ts`. No UI and no
+  selection menu.
 - **[ ] P3.8.6** **S5.1 itself** — "Recognize text" in the selection menu, on the surface that
   now exists. Then **S5.2**, the menu anchored to the selection.
 
@@ -2474,18 +2484,17 @@ highlight recognised text on the page in this release"* (`docs/RELEASE-NOTES.md`
 the only startable row.** Each row is a design note first, code second — a later row may not be
 started while its predecessor is `[ ]`.
 
-**P3.8.1–P3.8.4 are DONE; P3.8.5 is the next row.** P3.8.1 recorded the replacement statement
+**P3.8.1–P3.8.5 are DONE; P3.8.6 is the next row.** P3.8.1 recorded the replacement statement
 (`docs/P3.8.1-statement-DESIGN.md` §2, updated `docs/RELEASE-NOTES.md`); P3.8.2 recorded the
 pixel→PDF mapping (`docs/P3.8.2-coordinate-mapping-DESIGN.md`); P3.8.3 chose the real PDF text
 layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row mapping
 (`editor/ocrgeom.rs`) and the inheritable `/Rotate` fix; P3.8.4 wired recognition to the layer
 (`docs/P3.8.4-recognition-layer-DESIGN.md`) so the same word list feeds FTS and a searchable
-copy. That wording is what P3.8.5–P3.8.6 quote.
+copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
+(`docs/P3.8.5-per-page-image-only-DESIGN.md`). That wording is what P3.8.6 quotes.
 
-**Do not start P3.8.6 until P3.8.5 is `[x]`.** P3.8.5 exposes per-page image-only state to the
-frontend, so the selection surface can tell an image-only page from a text page; the per-page
-outcomes already recorded in `PageOutcome` are where it comes from. Read all four notes before
-writing it.
+**P3.8.6 — S5.1 itself — is now startable.** Read all five notes before writing it; do not write
+a selection menu or other UI before reading P3.8.1 §2's wording and P3.8.5's per-page API.
 
 ## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
 

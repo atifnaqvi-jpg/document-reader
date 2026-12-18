@@ -312,6 +312,18 @@ export interface AppError {
 
 export type IndexState = "running" | "done" | "failed";
 
+/** One page's index outcome (P3.8.5), mirroring `index::PageOutcome`. */
+export type PageOutcome =
+  | { outcome: "textLayer"; page: number }
+  | { outcome: "recognised"; page: number }
+  | {
+      outcome: "nothing";
+      page: number;
+      reason?: string;
+      wordsSeen?: number;
+      bestConfidence?: number;
+    };
+
 /** Mirrors `index::IndexStatus` (P1-D6). Read back after a remount, not just on event. */
 export interface IndexStatus {
   state: IndexState;
@@ -337,6 +349,33 @@ export interface IndexStatus {
   skippedReason?: string | null;
   /** Set when recognition could not run because the document's language is not bundled (Q3). */
   languageUnavailable?: string | null;
+  /**
+   * What happened on each page, in page order (P3.8.5). Absent on records written before this
+   * field existed and on statuses with no page outcomes; an unknown page is not image-only.
+   */
+  pageOutcomes?: PageOutcome[];
+}
+
+/**
+ * The outcome recorded for one page (0-based, the same index search hits use), or null when the
+ * status has no outcome for it (an older record, a running or failed run, a skipped page).
+ */
+export function pageOutcome(
+  status: Pick<IndexStatus, "pageOutcomes"> | null,
+  page: number,
+): PageOutcome | null {
+  return status?.pageOutcomes?.find((outcome) => outcome.page === page) ?? null;
+}
+
+/**
+ * True only when the index recorded that this page had no text layer and nothing recognisable
+ * (P3.8.5). Unknown is not image-only: an absent outcome returns false.
+ */
+export function isImageOnlyPage(
+  status: Pick<IndexStatus, "pageOutcomes"> | null,
+  page: number,
+): boolean {
+  return pageOutcome(status, page)?.outcome === "nothing";
 }
 
 /** Payload of the `index://progress` event. */
@@ -361,6 +400,8 @@ export interface IndexSummary {
    * search result instead of letting the user conclude search is broken.
    */
   pagesImageOnly: number;
+  /** One record per page, in page order (P3.8.5). Absent when no page was processed. */
+  pageOutcomes?: PageOutcome[];
   cancelled: boolean;
 }
 
