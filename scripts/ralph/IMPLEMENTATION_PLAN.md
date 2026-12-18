@@ -2540,16 +2540,26 @@ finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[ ] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
-  **Observed in the tree at `4b01b04`:** `runDerived` (`src/components/EditorPane.tsx:217`) takes a
-  `label`, discards it (`void label`, `:229`) and never calls `push`; rotate (`:355`) and delete
-  (`:366`) are in-place edits the UI treats as derived-file exports, so they are saved as **new
-  files** and never enter history. A user who rotates a page cannot undo it.
+  **DESIGN RECORDED 2026-12-18 — option (c), operator ruling: keep the derived copy, record the
+  `before` snapshot, so `undo` really restores the previous state.** The design note is
+  `docs/P2.7-U-3-page-op-undo-DESIGN.md` (governed: added to `GOVERNED_DOCS` in
+  `docs_citations.rs`). It states the gap (from the tree at `25e501c`): `runDerived` in
+  `src/components/PagesPanel.tsx` calls `rotatePage`/`deletePages` and never calls `push`; both
+  are derived-file operations (`write_derived` writes a NEW file); the undo stack entries mutate
+  the open document. It also states the command-signature change (a restore path: set rotation
+  back to the prior value, re-insert a deleted page at its index — additive to the return
+  shape), the inherited-`/Rotate` trap (undo by re-rotating is not the same as restoring an
+  inherited prior value; the snapshot records present-vs-inherited and the restore can remove
+  an explicit 0), and the boundaries (rotate and delete only; the copy is not deleted; no new
+  UI; certification refusal unchanged).
+  **Acceptance the implementation owes:** *a page rotation is one undo and undo restores the
+  previous rotation* (the plan's own words; the test does not exist yet), plus a delete
+  counterpart — both mutation-checked.
   **Why it is not a one-line fix:** undo needs a *before* snapshot of the page tree, and the page
-  commands do not return one — this is a **command-signature change**, so it needs its own design
-  note (`docs/P2.7-TEXT-EDITING-PARITY-PLAN.md`, "U-3") and its own gate.
-  **Ruled 2026-12-14 (user): fix separately, and keep it on the plan** — i.e. it is recorded here
-  so it cannot be lost, and it is **not** picked up by the P3.6 loop, which would otherwise
-  reinterpret a P2.7 row as P3.6 work.
+  commands do not return one — a **command-signature change**, which is why it has its own
+  design note; it also has its own gate (the U-3 acceptance tests).
+  **Ruled 2026-12-14 (user): fix separately, and keep it on the plan.** **Now startable
+  (2026-12-18, operator: "can we start C-9 / U-3"): this row is the loop's current work.**
 
 - **[x] L-1 (loop infrastructure)** **The loop's own instruction files stated gate counts the tree
   denied.** `scripts/ralph/PROMPT.md` — injected verbatim as every iteration's initial message
