@@ -6,6 +6,7 @@ pub mod cms;
 pub mod editpolicy;
 pub mod identity;
 pub mod pfx;
+pub mod report;
 pub mod revocation;
 pub mod sign;
 pub mod signer;

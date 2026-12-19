@@ -674,6 +674,15 @@ export const getSigningCeremony = (documentId: string) =>
   invoke<SigningCeremony>("signing_ceremony", { documentId });
 
 /**
+ * Writes the printable verification report to a path the user chose (P3.9.4).
+ *
+ * The report is a file the user saves, not a new pane: the save dialog supplies the destination
+ * and the backend builds the PDF from the badge's evidence and the persisted audit trail.
+ */
+export const saveVerificationReport = (documentId: string, path: string) =>
+  invoke<null>("save_verification_report", { documentId, path });
+
+/**
  * Begin or update a signing ceremony, persisting the non-secret draft across panel closings
  * (P3.9.2). The password is never part of this call.
  */

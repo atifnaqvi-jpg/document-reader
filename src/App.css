@@ -768,6 +768,7 @@ button:disabled {
 }
 
 .ceremony-panel__sealed,
+.ceremony-panel__report,
 .ceremony-panel__error {
   margin: 0;
   font-size: 0.85em;

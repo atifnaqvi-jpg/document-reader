@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 use tauri::{AppHandle, State};
 
+use crate::db::audit::{self as audits, AuditEntry};
 use crate::db::ceremony::{self as ceremonies, CeremonyDraft, CeremonyState, SigningCeremony};
 use crate::db::{annotations, app_state, bookmarks, documents, redactions, search, Db};
 use crate::editor::forms::FormField;
@@ -2512,6 +2513,79 @@ pub async fn signature_badge(
     let mut rendered = badge_for(assessment);
     rendered.ceremony = ceremony.state.code();
     Ok(rendered)
+}
+
+/// Build the printable verification report from the badge's evidence and the audit trail (P3.9.4).
+///
+/// Split from the command so the report's contents are testable without a filesystem: the command
+/// only reads the document, gathers the evidence and writes the bytes the user's save dialog
+/// chose.
+pub fn build_verification_report(
+    document_title: &str,
+    badge: &SignatureBadge,
+    ceremony: &SigningCeremony,
+    entries: &[AuditEntry],
+    generated_at: i64,
+) -> Result<Vec<u8>, AppError> {
+    let content = crate::editor::signature::report::ReportContent {
+        document: document_title.to_string(),
+        generated_at,
+        badge: badge.badge.to_string(),
+        badge_lines: badge.lines.iter().map(|line| line.to_string()).collect(),
+        reason: badge.reason.clone(),
+        certification_level: badge.certification_level,
+        ceremony: ceremony.state.code().to_string(),
+        signed_path: ceremony.signed_path.clone(),
+        entries: entries
+            .iter()
+            .map(|entry| crate::editor::signature::report::ReportEntry {
+                step: entry.step.code().to_string(),
+                detail: entry.detail.clone(),
+                at: entry.at,
+            })
+            .collect(),
+    };
+    crate::editor::signature::report::build(&content)
+}
+
+/// Write a document's verification report to a path the user chose (P3.9.4).
+pub fn write_verification_report(
+    db: &Db,
+    document_id: &str,
+    path: &str,
+    generated_at: i64,
+) -> Result<(), AppError> {
+    let entry = db
+        .with(|connection| documents::get(connection, document_id))?
+        .ok_or_else(|| AppError::Other(format!("document not found: {document_id}")))?;
+    let bytes = std::fs::read(&entry.path)
+        .map_err(|error| AppError::Other(format!("could not read {}: {error}", entry.path)))?;
+
+    let (assessment, ceremony, entries) = db.with(|connection| {
+        let assessment = crate::editor::signature::store::assess(connection, &bytes, generated_at)?;
+        let ceremony = ceremonies::get(connection, document_id)?;
+        let entries = audits::list(connection, document_id)?;
+        Ok((assessment, ceremony, entries))
+    })?;
+
+    let rendered = badge_for(assessment);
+    let title = entry.meta.title.as_deref().unwrap_or(&entry.path);
+    let report = build_verification_report(title, &rendered, &ceremony, &entries, generated_at)?;
+    std::fs::write(path, report)
+        .map_err(|error| AppError::Other(format!("could not write {path}: {error}")))
+}
+
+/// Save the printable verification report for a document (P3.9.4).
+///
+/// The destination comes from the frontend's save dialog, exactly as `save_xfdf` does: the command
+/// cannot invent a path the user did not pick.
+#[tauri::command]
+pub fn save_verification_report(
+    db: State<'_, Db>,
+    document_id: String,
+    path: String,
+) -> Result<(), AppError> {
+    write_verification_report(&db, &document_id, &path, now())
 }
 
 /// The local signing-ceremony state for a document (P3.9.2).

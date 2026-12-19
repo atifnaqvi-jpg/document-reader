@@ -13,10 +13,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   beginSigningCeremony,
   getSigningCeremony,
   rejectSigningCeremony,
+  saveVerificationReport,
   toAppError,
 } from "../api/invoke";
 import type { CeremonyDraft, SigningCeremony } from "../api/types";
@@ -55,6 +57,7 @@ export function SigningCeremonyPanel({
   const [ceremony, setCeremony] = useState<SigningCeremony | null>(null);
   const [draft, setDraft] = useState<CeremonyDraft>({});
   const [error, setError] = useState<string | null>(null);
+  const [reportPath, setReportPath] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const draftRef = useRef<CeremonyDraft>({});
   const timerRef = useRef<number | null>(null);
@@ -151,6 +154,22 @@ export function SigningCeremonyPanel({
     }
   };
 
+  const saveReport = async () => {
+    setError(null);
+    setReportPath(null);
+    try {
+      const target = await saveFileDialog({
+        defaultPath: "verification-report.pdf",
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (typeof target !== "string") return;
+      await saveVerificationReport(documentId, target);
+      setReportPath(target);
+    } catch (failure: unknown) {
+      setError(toAppError(failure).message);
+    }
+  };
+
   const state = ceremony?.state ?? "unsigned";
   const hasIdentity =
     draft.storeCertificateDerHex != null || draft.pfxPath != null;
@@ -222,9 +241,18 @@ export function SigningCeremonyPanel({
         </p>
       ) : null}
 
+      {reportPath ? (
+        <p className="ceremony-panel__report" role="status">
+          Verification report saved: <span className="path">{reportPath}</span>
+        </p>
+      ) : null}
+
       <div className="ceremony-panel__actions">
         <button type="button" onClick={openConfirm}>
           Sign…
+        </button>
+        <button type="button" onClick={() => void saveReport()}>
+          Save verification report…
         </button>
         {state !== "sealed" && state !== "rejected" ? (
           <button type="button" onClick={() => void reject()}>

@@ -31,7 +31,7 @@ re-verified since.
   (ruling Q9). The highest published tag is `v1.6.1`. The phase order after the shell is P3.7
   (the shell defects the hand test found) and then P3.8, the selectable-text layer
   (`docs/P3-PLAN.md` §1).
-- **Test posture:** **1283** plain / **130** ignored, and **1413** with `--include-ignored` (the
+- **Test posture:** **1287** plain / **130** ignored, and **1417** with `--include-ignored` (the
   Linux job pins 130 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **52**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
@@ -140,7 +140,7 @@ veraPDF would serve PDF/UA-style checks when standards work happens.
 | Create/Export PDF (Office, HTML2PDF) | Missing; heavy worker work; optional-later |
 | Scan & OCR | **Have** (1.6.0, P3.5) — automatic at import behind `TextExtractor`, on-device tesseract 5.3.0, with a text layer read first and recognition only when that is empty. 1.6.1 made the recognised words findable by search |
 | Protect / Redact | **Have** (1.2.0, P3.2) — one tool, two panels: *Protect…* writes a password/permission copy, *Redact* marks and applies true content removal |
-| Certificates | **Have** (1.2.0, P3.2), with one gap named rather than glossed: signing from a **PFX** (import a `.pfx`/`.p12` and its password), offline verification, the four-state badge, and certification (DocMDP). The **Windows store is read and listed** (`editor/signature/winstore.rs`, `identity.rs`) and a certificate whose private key the store holds is shown as `can_sign`; **P3.9.1 put the store-held key behind the `Signer` seam** (`StoreSigner` signs through CNG/CryptoAPI without exporting the key), and **P3.9.2 made store certificates selectable** in the signing ceremony panel and Sign dialog, with the ceremony state persisted locally (`unsigned` / `partially-signed` / `sealed` / `rejected`); **P3.9.3 added the append-only local audit trail** (`CeremonyAudit`, SQLite triggers refuse UPDATE/DELETE, no UI edit path) |
+| Certificates | **Have** (1.2.0, P3.2), with one gap named rather than glossed: signing from a **PFX** (import a `.pfx`/`.p12` and its password), offline verification, the four-state badge, and certification (DocMDP). The **Windows store is read and listed** (`editor/signature/winstore.rs`, `identity.rs`) and a certificate whose private key the store holds is shown as `can_sign`; **P3.9.1 put the store-held key behind the `Signer` seam** (`StoreSigner` signs through CNG/CryptoAPI without exporting the key), and **P3.9.2 made store certificates selectable** in the signing ceremony panel and Sign dialog, with the ceremony state persisted locally (`unsigned` / `partially-signed` / `sealed` / `rejected`); **P3.9.3 added the append-only local audit trail** (`CeremonyAudit`, SQLite triggers refuse UPDATE/DELETE, no UI edit path); **P3.9.4 added the printable verification report** (badge evidence, ceremony state, audit trail with timestamps, and the badge's limits) |
 | Index/Catalog | Divergent (D-8): the library's FTS5 index serves the local scale better |
 | Print Production / PDF Standards | Missing; optional-later (veraPDF) |
 | Compare Files | Missing; optional-later |

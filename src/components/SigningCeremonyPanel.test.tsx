@@ -14,11 +14,18 @@ import { installFakeBackend, type FakeBackend } from "../test/tauri";
 import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
 import type { SigningCeremony } from "../api/types";
 
+const savedPath = vi.hoisted(() => ({ path: null as string | null }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(async () => null),
+  save: vi.fn(async () => savedPath.path),
+}));
+
 let backend: FakeBackend | null = null;
 
 afterEach(() => {
   backend?.teardown();
   backend = null;
+  savedPath.path = null;
   vi.restoreAllMocks();
 });
 
@@ -208,5 +215,23 @@ describe("P3.9.2: the signing ceremony panel", () => {
     expect(await screen.findByText("sealed")).toBeInTheDocument();
     expect(screen.getByText("/tmp/doc (signed).pdf")).toBeInTheDocument();
     await waitFor(() => expect(onSigned).toHaveBeenCalled());
+  });
+
+  it("saves the verification report to the path the user chose", async () => {
+    savedPath.path = "/tmp/verification-report.pdf";
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ceremony());
+    backend.on("save_verification_report", () => null);
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+    await screen.findByText("unsigned");
+    fireEvent.click(screen.getByRole("button", { name: "Save verification report…" }));
+
+    await waitFor(() =>
+      expect(backend!.callsTo("save_verification_report")).toEqual([
+        { documentId: "doc-1", path: "/tmp/verification-report.pdf" },
+      ]),
+    );
+    expect(await screen.findByText("/tmp/verification-report.pdf")).toBeInTheDocument();
   });
 });

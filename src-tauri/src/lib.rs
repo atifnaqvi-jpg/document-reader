@@ -132,6 +132,7 @@ pub fn run() {
             commands::protect_document,
             commands::forget_password,
             commands::signature_badge,
+            commands::save_verification_report,
             commands::signing_ceremony,
             commands::begin_signing_ceremony,
             commands::reject_signing_ceremony,
