@@ -5221,7 +5221,7 @@ the library or not -- and then both pins consulted.
   **458 passed (51 files)**. Counts moved +3 plain / +3 included / +2 Windows floor:
   `PLAIN_PASSED`/`CI_LINUX_PASSED_FLOOR` 1267→1270, `INCLUDED_PASSED` 1397→1400, Windows floor
   1376→1378 (`1400 - 3 - 20 + 3 - 1 - 1`, the last `- 1` is the `cfg(not(windows))` store test).
-- Commit: pending (recorded in the follow-up log commit)
+- Commit: `e312c46` (code + guards + pins; this hash recorded in the follow-up log commit). `scripts/ralph/gate.sh` ran green on `e312c46`: plain 1270/130, include-ignored 1400/0.
 - Learned:
   - The CMS crate's `SignerInfoBuilder` discards a signing key's own error when `try_sign` fails;
     `TransportSigner` keeps the transport's `AppError` in a `RefCell` slot so a store key that
