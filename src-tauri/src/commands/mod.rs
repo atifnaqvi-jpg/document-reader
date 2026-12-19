@@ -2537,6 +2537,7 @@ pub fn build_verification_report(
         certification_level: badge.certification_level,
         ceremony: ceremony.state.code().to_string(),
         signed_path: ceremony.signed_path.clone(),
+        last_failure: ceremony.last_failure.clone(),
         entries: entries
             .iter()
             .map(|entry| crate::editor::signature::report::ReportEntry {
@@ -2792,6 +2793,35 @@ pub async fn list_signing_certificates() -> Result<SigningCertificates, AppError
     })
 }
 
+/// Finish a signing attempt: seal the ceremony on success, record a partial failure otherwise.
+///
+/// Split from the commands so the post-sign bookkeeping is testable without a Tauri app handle
+/// (P3.9.6). A failure leaves the ceremony `partially-signed`, records the non-secret reason and
+/// appends a `failed` audit step; the original error is returned even if recording fails.
+pub fn finish_signing(
+    db: &Db,
+    document_id: &str,
+    outcome: Result<crate::editor::signature::sign::SignOutcome, AppError>,
+    now_value: i64,
+) -> Result<crate::editor::signature::sign::SignOutcome, AppError> {
+    match outcome {
+        Ok(outcome) => {
+            let signed_path = outcome.path.clone();
+            db.with(|connection| {
+                ceremonies::seal(connection, document_id, &signed_path, now_value)
+            })?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            let message = error.to_string();
+            let _ = db.with(|connection| {
+                ceremonies::record_failure(connection, document_id, &message, now_value)
+            });
+            Err(error)
+        }
+    }
+}
+
 /// Sign a document's saved file with a PKCS#12 identity (P3.2 SCOPE-C).
 ///
 /// Inputs are the PFX path and its password, not a stored identity: nothing about a private key is
@@ -2853,12 +2883,9 @@ pub async fn sign_document(
         crate::editor::signature::sign::sign_save_with(Path::new(&source), identity, options)
     })
     .await
-    .map_err(|error| AppError::Other(format!("sign task failed: {error}")))??;
+    .map_err(|error| AppError::Other(format!("sign task failed: {error}")))?;
 
-    let signed_path = outcome.path.clone();
-    db.with(|connection| ceremonies::seal(connection, &document_id, &signed_path, now()))?;
-
-    Ok(outcome)
+    finish_signing(&db, &document_id, outcome, now())
 }
 
 /// Sign a document's saved file with a certificate held in the Windows certificate store
@@ -2901,12 +2928,9 @@ pub async fn sign_document_with_store_certificate(
         crate::editor::signature::sign::sign_save_with(Path::new(&source), &signer, options)
     })
     .await
-    .map_err(|error| AppError::Other(format!("sign task failed: {error}")))??;
+    .map_err(|error| AppError::Other(format!("sign task failed: {error}")))?;
 
-    let signed_path = outcome.path.clone();
-    db.with(|connection| ceremonies::seal(connection, &document_id, &signed_path, now()))?;
-
-    Ok(outcome)
+    finish_signing(&db, &document_id, outcome, now())
 }
 
 /// Drops a document's remembered password (P2.4 T10), called when the document closes.

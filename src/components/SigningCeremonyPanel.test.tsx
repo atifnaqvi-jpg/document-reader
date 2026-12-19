@@ -39,6 +39,7 @@ function ceremony(overrides: Partial<SigningCeremony> = {}): SigningCeremony {
     reason: null,
     location: null,
     signedPath: null,
+    lastFailure: null,
     updatedAt: 0,
     ...overrides,
   };
@@ -298,5 +299,50 @@ describe("P3.9.2: the signing ceremony panel", () => {
       ]),
     );
     expect(await screen.findByText("/tmp/verification-report.pdf")).toBeInTheDocument();
+  });
+
+  it("says the ceremony stopped partway and why when signing fails", async () => {
+    const failure = "the PFX password did not open this identity";
+    let stored = ceremony({
+      state: "partially-signed",
+      pfxPath: "/tmp/signer.pfx",
+    });
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ({ ...stored }));
+    backend.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+    backend.on("list_signature_fields", () => []);
+    backend.on("begin_signing_ceremony", (args: Record<string, unknown>) => {
+      stored = {
+        ...stored,
+        state: "partially-signed",
+        pfxPath: (args.pfxPath as string | null) ?? null,
+        storeCertificateDerHex: (args.storeCertificateDerHex as string | null) ?? null,
+        certificationLevel: (args.certificationLevel as number | null) ?? null,
+        reason: (args.reason as string | null) ?? null,
+        location: (args.location as string | null) ?? null,
+        updatedAt: 1,
+      };
+      return { ...stored };
+    });
+    backend.on("sign_document", () => {
+      stored = { ...stored, lastFailure: failure, updatedAt: 2 };
+      throw { code: "SIGNATURE_BUILD_FAILED", message: failure };
+    });
+    stubTrust(backend);
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+    await screen.findByText("partially signed");
+    fireEvent.click(screen.getByRole("button", { name: "Sign…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign document" });
+    fireEvent.change(within(dialog).getByLabelText(/Password for the private key/), {
+      target: { value: "wrong" },
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign" }));
+
+    const panel = await screen.findByRole("region", { name: "Signing ceremony" });
+    expect(
+      await within(panel).findByText(new RegExp(`stopped partway: ${failure}`)),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("partially signed")).toBeInTheDocument();
   });
 });

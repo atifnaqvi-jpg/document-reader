@@ -75,6 +75,7 @@ pub struct SigningCeremony {
     pub reason: Option<String>,
     pub location: Option<String>,
     pub signed_path: Option<String>,
+    pub last_failure: Option<String>,
     pub updated_at: i64,
 }
 
@@ -89,6 +90,7 @@ impl SigningCeremony {
             reason: None,
             location: None,
             signed_path: None,
+            last_failure: None,
             updated_at: 0,
         }
     }
@@ -99,7 +101,7 @@ pub fn get(connection: &Connection, document_id: &str) -> Result<SigningCeremony
     let row = connection
         .query_row(
             "SELECT document_id, state, pfx_path, store_certificate_der_hex,
-                    certification_level, reason, location, signed_path, updated_at
+                    certification_level, reason, location, signed_path, last_failure, updated_at
                FROM SigningCeremony WHERE document_id = ?1",
             params![document_id],
             |row| {
@@ -112,7 +114,8 @@ pub fn get(connection: &Connection, document_id: &str) -> Result<SigningCeremony
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
-                    row.get::<_, i64>(8)?,
+                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, i64>(9)?,
                 ))
             },
         )
@@ -127,6 +130,7 @@ pub fn get(connection: &Connection, document_id: &str) -> Result<SigningCeremony
         reason,
         location,
         signed_path,
+        last_failure,
         updated_at,
     )) = row
     else {
@@ -142,6 +146,7 @@ pub fn get(connection: &Connection, document_id: &str) -> Result<SigningCeremony
         reason,
         location,
         signed_path,
+        last_failure,
         updated_at,
     })
 }
@@ -177,12 +182,18 @@ pub fn begin(
         draft.pfx_path.as_deref(),
         draft.store_certificate_der_hex.as_deref(),
     );
+    // A draft edit while partially signed must not erase why the last attempt stopped; a fresh
+    // attempt after sealing or rejecting starts clean.
+    let carried_failure = match previous.state {
+        CeremonyState::PartiallySigned => previous.last_failure.clone(),
+        _ => None,
+    };
 
     connection.execute(
         "INSERT INTO SigningCeremony
             (document_id, state, pfx_path, store_certificate_der_hex, certification_level,
-             reason, location, signed_path, updated_at)
-         VALUES (?1, 'partially-signed', ?2, ?3, ?4, ?5, ?6, NULL, ?7)
+             reason, location, signed_path, last_failure, updated_at)
+         VALUES (?1, 'partially-signed', ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)
          ON CONFLICT(document_id) DO UPDATE SET
             state = excluded.state,
             pfx_path = excluded.pfx_path,
@@ -191,6 +202,7 @@ pub fn begin(
             reason = excluded.reason,
             location = excluded.location,
             signed_path = NULL,
+            last_failure = excluded.last_failure,
             updated_at = excluded.updated_at",
         params![
             document_id,
@@ -199,6 +211,7 @@ pub fn begin(
             draft.certification_level,
             reason,
             location,
+            carried_failure,
             now,
         ],
     )?;
@@ -243,11 +256,12 @@ pub fn seal(
     now: i64,
 ) -> Result<SigningCeremony, AppError> {
     connection.execute(
-        "INSERT INTO SigningCeremony (document_id, state, signed_path, updated_at)
-         VALUES (?1, 'sealed', ?2, ?3)
+        "INSERT INTO SigningCeremony (document_id, state, signed_path, last_failure, updated_at)
+         VALUES (?1, 'sealed', ?2, NULL, ?3)
          ON CONFLICT(document_id) DO UPDATE SET
             state = excluded.state,
             signed_path = excluded.signed_path,
+            last_failure = NULL,
             updated_at = excluded.updated_at",
         params![document_id, signed_path, now],
     )?;
@@ -278,14 +292,53 @@ pub fn reject(
         ));
     }
     connection.execute(
-        "INSERT INTO SigningCeremony (document_id, state, updated_at)
-         VALUES (?1, 'rejected', ?2)
+        "INSERT INTO SigningCeremony (document_id, state, last_failure, updated_at)
+         VALUES (?1, 'rejected', NULL, ?2)
          ON CONFLICT(document_id) DO UPDATE SET
             state = excluded.state,
+            last_failure = NULL,
             updated_at = excluded.updated_at",
         params![document_id, now],
     )?;
     audit::append(connection, document_id, AuditStep::Rejected, None, now)?;
+    get(connection, document_id)
+}
+
+/// Record that a signing attempt stopped halfway without sealing (P3.9.6).
+///
+/// The ceremony stays `partially-signed` (or keeps a sealed/rejected state it already had), the
+/// non-secret reason is persisted for the panel and the report, and the append-only audit trail
+/// gets a `failed` row. A failed attempt never marks a signature field signed.
+pub fn record_failure(
+    connection: &Connection,
+    document_id: &str,
+    reason: &str,
+    now: i64,
+) -> Result<SigningCeremony, AppError> {
+    let current = get(connection, document_id)?;
+    let detail = normalise(Some(reason.to_string()))
+        .unwrap_or_else(|| "signing did not complete".to_string());
+    let state = match current.state {
+        CeremonyState::Unsigned | CeremonyState::PartiallySigned => CeremonyState::PartiallySigned,
+        CeremonyState::Sealed => CeremonyState::Sealed,
+        CeremonyState::Rejected => CeremonyState::Rejected,
+    };
+    connection.execute(
+        "INSERT INTO SigningCeremony (document_id, state, last_failure, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(document_id) DO UPDATE SET
+            state = excluded.state,
+            last_failure = excluded.last_failure,
+            updated_at = excluded.updated_at",
+        params![document_id, state.code(), detail.as_str(), now],
+    )?;
+    audit::append(
+        connection,
+        document_id,
+        AuditStep::Failed,
+        Some(detail),
+        now,
+    )?;
     get(connection, document_id)
 }
 

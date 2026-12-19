@@ -271,6 +271,12 @@ export function SigningCeremonyPanel({
           recorded as its own state.
         </p>
       ) : null}
+      {state === "partially-signed" && ceremony?.lastFailure ? (
+        <p className="ceremony-panel__failure" role="status">
+          The ceremony stopped partway: {ceremony.lastFailure}. The document was not signed and
+          its unsigned signature fields remain unsigned.
+        </p>
+      ) : null}
       {state === "partially-signed" && !hasIdentity ? (
         <p className="muted">
           In progress. Choose an identity in the confirm-seal step to continue.
@@ -353,6 +359,9 @@ export function SigningCeremonyPanel({
             onSigned?.();
           }}
           onTrustChanged={() => onSigned?.()}
+          onFailed={() => {
+            void refresh();
+          }}
         />
       ) : null}
     </section>

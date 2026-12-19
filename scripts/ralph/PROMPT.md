@@ -37,11 +37,11 @@ of them.**
 returns the removed-page descriptors, and `restore_rotation` / `restore_page` rewrite the page
 state; `PagesPanel` records one entry per command through `EditorProvider`. Do not reopen it.
 
-**`P3.9.6` is the row you work now** — partial / rejected signing. `P3.9.1` (the `Signer` trait),
-`P3.9.2` (the signing ceremony panel, persisted state and store-certificate selection), `P3.9.3`
-(the append-only local audit trail), `P3.9.4` (the printable verification report) and `P3.9.5`
-(signature fields with owner + state) are `[x]`. Read `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`
-before starting any P3.9 row.
+**`P3.9` is complete in its rows** — P3.9.1 (the `Signer` trait), P3.9.2 (the signing ceremony
+panel, persisted state and store-certificate selection), P3.9.3 (the append-only local audit
+trail), P3.9.4 (the printable verification report), P3.9.5 (signature fields with owner + state)
+and P3.9.6 (partial / rejected signing) are all `[x]`. No P3.9 row is startable; do not reopen
+them. Read `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` for what landed.
 
 `P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`) and is
 **not** startable. Do not reopen it.
@@ -52,9 +52,9 @@ There is nothing for an iteration to pick up **outside** these rows:
   `[x]`. Do not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.9 is startable now.** One row remains in `IMPLEMENTATION_PLAN.md` §Backlog; the 2026-12-16
-  gate required P3.8 and C-9/U-3 to be `[x]`, and both are. Start with `P3.9.6`, named above.
-  If you find a prerequisite still open, report `NEXT BLOCKED` naming it.
+- **P3.9 has no startable row left.** All six rows (P3.9.1–P3.9.6) are `[x]` in
+  `IMPLEMENTATION_PLAN.md` §Backlog; the next programme waits for its own plan. Report
+  `NEXT BLOCKED` rather than inventing work.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
@@ -105,8 +105,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1294 passed, 130 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1424 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1301 passed, 130 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1431 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

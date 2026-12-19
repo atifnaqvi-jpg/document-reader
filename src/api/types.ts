@@ -727,6 +727,8 @@ export interface SigningCeremony {
   reason: string | null;
   location: string | null;
   signedPath: string | null;
+  /** Why the last signing attempt stopped partway, if it failed (P3.9.6). */
+  lastFailure: string | null;
   updatedAt: number;
 }
 

@@ -41,6 +41,7 @@ pub struct ReportContent {
     pub certification_level: Option<u8>,
     pub ceremony: String,
     pub signed_path: Option<String>,
+    pub last_failure: Option<String>,
     pub entries: Vec<ReportEntry>,
 }
 
@@ -80,8 +81,25 @@ pub fn build(content: &ReportContent) -> Result<Vec<u8>, AppError> {
         push(false, &format!("Certification level: P={level}"));
     }
     push(false, &format!("Ceremony: {}", content.ceremony));
+    match content.ceremony.as_str() {
+        "partially-signed" => push(
+            false,
+            "The ceremony stopped partway: it has not sealed, so this document carries no \
+             signature from it and its unsigned signature fields remain unsigned.",
+        ),
+        "rejected" => push(
+            false,
+            "The ceremony was rejected: the document file was not changed.",
+        ),
+        _ => {}
+    }
     if let Some(path) = content.signed_path.as_deref() {
         push(false, &format!("Sealed copy: {path}"));
+    }
+    if let Some(reason) = content.last_failure.as_deref() {
+        if !reason.trim().is_empty() {
+            push(false, &format!("Last signing attempt failed: {reason}"));
+        }
     }
     if !content.reason.trim().is_empty() {
         push(false, &format!("Reason: {}", content.reason));

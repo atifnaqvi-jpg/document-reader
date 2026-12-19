@@ -69,6 +69,7 @@ export function SignDialog({
   onClose,
   onSigned,
   onTrustChanged,
+  onFailed,
   initial,
   onDraftChange,
 }: {
@@ -84,6 +85,8 @@ export function SignDialog({
   onTrustChanged: () => void;
   /** Called once a file has actually been written, so the badge can re-read it. */
   onSigned: () => void;
+  /** Called after a failed attempt so the ceremony panel re-reads its partial state (P3.9.6). */
+  onFailed?: () => void;
   /** The draft carried by the ceremony panel, so closing and reopening resumes it (P3.9.2). */
   initial?: CeremonyDraft;
   /** Reports non-secret draft changes so the ceremony can be persisted between openings. */
@@ -216,6 +219,7 @@ export function SignDialog({
       onSigned();
     } catch (error: unknown) {
       setResult({ kind: "error", message: toAppError(error).message });
+      onFailed?.();
     } finally {
       setPassword("");
       setBusy(false);
@@ -225,6 +229,7 @@ export function SignDialog({
     documentId,
     identityKind,
     location,
+    onFailed,
     onSigned,
     password,
     pfxPath,

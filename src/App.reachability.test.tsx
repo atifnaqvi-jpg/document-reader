@@ -103,6 +103,7 @@ function shellWithDocument(): FakeBackend {
     reason: null,
     location: null,
     signedPath: null,
+    lastFailure: null,
     updatedAt: 0,
   }));
   fake.on("list_trust_anchors", () => []);

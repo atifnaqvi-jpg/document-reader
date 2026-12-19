@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS SigningCeremony (
   reason                       TEXT,
   location                     TEXT,
   signed_path                  TEXT,
+  last_failure                 TEXT,
   updated_at                   INTEGER NOT NULL
 );
 
@@ -172,6 +173,7 @@ pub fn apply(connection: &Connection) -> Result<(), AppError> {
     // ADD COLUMN` has no `IF NOT EXISTS`, so a duplicate-column error is the expected case
     // and must not fail setup; anything else is a real problem and is surfaced.
     add_column_if_missing(connection, "Document", "encrypted", "INTEGER DEFAULT 0")?;
+    add_column_if_missing(connection, "SigningCeremony", "last_failure", "TEXT")?;
     Ok(())
 }
 

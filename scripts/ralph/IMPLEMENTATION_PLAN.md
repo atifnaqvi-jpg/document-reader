@@ -2503,8 +2503,8 @@ layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row 
 copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
 (`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
 selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
-installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1, P3.9.2 and
-P3.9.3, P3.9.4 and P3.9.5 have landed, and P3.9.6 is the next startable row.
+installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1, P3.9.2,
+P3.9.3, P3.9.4, P3.9.5 and P3.9.6 have landed; no P3.9 row is startable.
 
 ## Backlog — P3.9 (gate cleared: P3.8 and C-9/U-3 are `[x]`; ruled 2026-12-16)
 
@@ -2537,7 +2537,7 @@ the gate above clears:
 - **[x] P3.9.3** the audit trail (append-only, local). **Landed 2026-12-19:** `db/audit.rs` and the `CeremonyAudit` table, with SQLite triggers refusing UPDATE and DELETE; `ceremony::begin`/`seal`/`reject` append `opened`, `identity-chosen`, `level-chosen`, `signed` and `rejected`, and `record_verification` appends a changed verification verdict from `signature_badge`. Every step carries its timestamp, survives a close/reopen, and has no UI mutation path (no audit IPC call or mutating command). Next row: P3.9.4.
 - **[x] P3.9.4** the verification report (printable, states the badge's limits). **Landed 2026-12-19:** `editor/signature/report.rs` builds a printable PDF from the badge's evidence lines, the ceremony state and the persisted audit trail, with a fixed limits section (local anchor only, no revocation data fetched, not a timestamped proof); `save_verification_report` writes it to a user-chosen path and the signing ceremony panel offers the save button. Next row: P3.9.5.
 - **[x] P3.9.5** signature fields (owner + state). **Landed 2026-12-19:** `db/signature_field.rs` and the `SignatureField` table store a field's owner and `unsigned` / `signed` state across a reopen; `list_signature_fields` and `add_signature_field` expose them to the signing ceremony panel, which lists fields and adds one by owner; sealing the ceremony marks the document's unsigned fields signed and rejecting leaves them unsigned. Next row: P3.9.6.
-- **[ ] P3.9.6** partial / rejected signing.
+- **[x] P3.9.6** partial / rejected signing. **Landed 2026-12-19:** a failed signing attempt is a persisted partial state: `commands::finish_signing` seals on success and calls `ceremony::record_failure` on error (both sign commands use it); `CeremonyAudit` gains a `failed` step with the non-secret reason; `SigningCeremony` gains `last_failure` (additive column migration) and stays `partially-signed` (or preserves an existing sealed/rejected state), with signature fields left unsigned and no partial signed PDF on disk; sealing or rejecting clears the transient reason while keeping the audit row; the verification report states a stopped or rejected ceremony and the last failure; the ceremony panel shows the failure and re-reads after a failed attempt. No P3.9 row remains.
 
 **The plan-of-record for P3.9 is `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`** (licence/runtime check,
 what DocuPro already has, the UX conformance rules, and the out-of-scope list). Read it before

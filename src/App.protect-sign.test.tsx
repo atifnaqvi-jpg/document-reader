@@ -105,6 +105,7 @@ function shellWithDocument(): FakeBackend {
     reason: null,
     location: null,
     signedPath: null,
+    lastFailure: null,
     updatedAt: 0,
   }));
   fake.on("begin_signing_ceremony", (args: Record<string, unknown>) => ({
@@ -116,6 +117,7 @@ function shellWithDocument(): FakeBackend {
     reason: args.reason ?? null,
     location: args.location ?? null,
     signedPath: null,
+    lastFailure: null,
     updatedAt: 1,
   }));
   fake.on("list_trust_anchors", () => []);

@@ -66,6 +66,7 @@ fn unsigned_ceremony() -> SigningCeremony {
         reason: None,
         location: None,
         signed_path: None,
+        last_failure: None,
         updated_at: 0,
     }
 }
@@ -336,6 +337,75 @@ fn writing_the_report_lands_a_pdf_on_disk_from_the_persisted_trail() {
         assert!(
             text.contains(expected),
             "the written report must carry `{expected}`; extracted text was:\n{text}"
+        );
+    }
+}
+
+#[test]
+fn a_stopped_or_rejected_ceremony_says_so_in_the_report() {
+    let entries = vec![
+        AuditEntry {
+            id: 1,
+            document_id: "doc-1".to_string(),
+            step: AuditStep::Opened,
+            detail: None,
+            at: 100,
+        },
+        AuditEntry {
+            id: 2,
+            document_id: "doc-1".to_string(),
+            step: AuditStep::Failed,
+            detail: Some("the store key refused the signature".to_string()),
+            at: 200,
+        },
+    ];
+    let partial = SigningCeremony {
+        state: CeremonyState::PartiallySigned,
+        last_failure: Some("the store key refused the signature".to_string()),
+        ..unsigned_ceremony()
+    };
+    let bytes = build_verification_report(
+        "doc.pdf",
+        &badge_for(None),
+        &partial,
+        &entries,
+        1_700_000_000,
+    )
+    .expect("build partial report");
+    let text = extract_text(&bytes);
+    for expected in [
+        "Ceremony: partially-signed",
+        "The ceremony stopped partway",
+        "Last signing attempt failed: the store key refused the signature",
+        "1970-01-01T00:03:20Z failed: the store key refused the signature",
+    ] {
+        assert!(
+            text.contains(expected),
+            "a partially-signed report must carry `{expected}`; extracted text was:\n{text}"
+        );
+    }
+
+    let rejected = SigningCeremony {
+        state: CeremonyState::Rejected,
+        last_failure: None,
+        ..unsigned_ceremony()
+    };
+    let bytes = build_verification_report(
+        "doc.pdf",
+        &badge_for(None),
+        &rejected,
+        &entries,
+        1_700_000_000,
+    )
+    .expect("build rejected report");
+    let text = extract_text(&bytes);
+    for expected in [
+        "Ceremony: rejected",
+        "The ceremony was rejected: the document file was not changed.",
+    ] {
+        assert!(
+            text.contains(expected),
+            "a rejected report must carry `{expected}`; extracted text was:\n{text}"
         );
     }
 }

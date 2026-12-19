@@ -23,6 +23,7 @@ pub enum AuditStep {
     Signed,
     Verified,
     Rejected,
+    Failed,
 }
 
 impl AuditStep {
@@ -36,6 +37,7 @@ impl AuditStep {
             AuditStep::Signed => "signed",
             AuditStep::Verified => "verified",
             AuditStep::Rejected => "rejected",
+            AuditStep::Failed => "failed",
         }
     }
 
@@ -47,6 +49,7 @@ impl AuditStep {
             "signed" => Ok(AuditStep::Signed),
             "verified" => Ok(AuditStep::Verified),
             "rejected" => Ok(AuditStep::Rejected),
+            "failed" => Ok(AuditStep::Failed),
             other => Err(AppError::Other(format!(
                 "stored signing audit step `{other}` is not one of the known steps"
             ))),
