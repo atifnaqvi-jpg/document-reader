@@ -787,6 +787,38 @@ button:disabled {
   gap: 6px;
 }
 
+.ceremony-panel__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85em;
+}
+
+.ceremony-panel__fields h4 {
+  margin: 0;
+  font-size: 0.95em;
+}
+
+.ceremony-panel__fields ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.ceremony-panel__field-state {
+  color: var(--text-muted, #57606a);
+}
+
+.ceremony-panel__field-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ceremony-panel__field-form input {
+  flex: 1;
+  min-width: 0;
+}
+
 .editor-confirm .path,
 .editor-saved .path {
   font-family: ui-monospace, monospace;

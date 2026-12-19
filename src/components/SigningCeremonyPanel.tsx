@@ -12,16 +12,18 @@
  * file (Q2a).
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import {
+  addSignatureField,
   beginSigningCeremony,
   getSigningCeremony,
+  listSignatureFields,
   rejectSigningCeremony,
   saveVerificationReport,
   toAppError,
 } from "../api/invoke";
-import type { CeremonyDraft, SigningCeremony } from "../api/types";
+import type { CeremonyDraft, SignatureField, SigningCeremony } from "../api/types";
 import { SignDialog } from "./SignDialog";
 
 /** Human wording for each persisted state; `data-state` carries the wire value. */
@@ -30,6 +32,12 @@ export const CEREMONY_LABELS: Record<SigningCeremony["state"], string> = {
   "partially-signed": "partially signed",
   sealed: "sealed",
   rejected: "rejected",
+};
+
+/** Human wording for each signature-field state; `data-state` carries the wire value. */
+export const SIGNATURE_FIELD_LABELS: Record<SignatureField["state"], string> = {
+  unsigned: "unsigned",
+  signed: "signed",
 };
 
 /** The draft fields a persisted ceremony resumes. */
@@ -56,19 +64,24 @@ export function SigningCeremonyPanel({
 }) {
   const [ceremony, setCeremony] = useState<SigningCeremony | null>(null);
   const [draft, setDraft] = useState<CeremonyDraft>({});
+  const [fields, setFields] = useState<SignatureField[] | null>(null);
+  const [fieldOwner, setFieldOwner] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reportPath, setReportPath] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const draftRef = useRef<CeremonyDraft>({});
   const timerRef = useRef<number | null>(null);
+  const fieldsHeadingId = useId();
+  const fieldOwnerId = useId();
 
   const refresh = useCallback(() => {
-    return getSigningCeremony(documentId)
-      .then((value) => {
+    return Promise.all([getSigningCeremony(documentId), listSignatureFields(documentId)])
+      .then(([value, listed]) => {
         setCeremony(value);
         const resumed = draftFromCeremony(value);
         draftRef.current = resumed;
         setDraft(resumed);
+        setFields(listed);
       })
       .catch((failure: unknown) => {
         setError(toAppError(failure).message);
@@ -85,6 +98,21 @@ export function SigningCeremonyPanel({
         const resumed = draftFromCeremony(value);
         draftRef.current = resumed;
         setDraft(resumed);
+      })
+      .catch((failure: unknown) => {
+        if (live) setError(toAppError(failure).message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [documentId, signedTick]);
+
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => listSignatureFields(documentId))
+      .then((listed) => {
+        if (live) setFields(listed);
       })
       .catch((failure: unknown) => {
         if (live) setError(toAppError(failure).message);
@@ -170,6 +198,20 @@ export function SigningCeremonyPanel({
     }
   };
 
+  const submitField = async (event: FormEvent) => {
+    event.preventDefault();
+    const owner = fieldOwner.trim();
+    if (!owner) return;
+    setError(null);
+    try {
+      const added = await addSignatureField(documentId, owner);
+      setFields((current) => [...(current ?? []), added]);
+      setFieldOwner("");
+    } catch (failure: unknown) {
+      setError(toAppError(failure).message);
+    }
+  };
+
   const state = ceremony?.state ?? "unsigned";
   const hasIdentity =
     draft.storeCertificateDerHex != null || draft.pfxPath != null;
@@ -234,6 +276,37 @@ export function SigningCeremonyPanel({
           In progress. Choose an identity in the confirm-seal step to continue.
         </p>
       ) : null}
+
+      <div className="ceremony-panel__fields" aria-labelledby={fieldsHeadingId}>
+        <h4 id={fieldsHeadingId}>Signature fields</h4>
+        {fields === null ? (
+          <p role="status">Reading signature fields…</p>
+        ) : fields.length === 0 ? (
+          <p className="muted">No signature fields yet.</p>
+        ) : (
+          <ul aria-label="Signature fields">
+            {fields.map((field) => (
+              <li key={field.id} data-state={field.state}>
+                <span className="ceremony-panel__field-owner">{field.owner}</span>{" "}
+                <span className="ceremony-panel__field-state">
+                  {SIGNATURE_FIELD_LABELS[field.state]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="ceremony-panel__field-form" onSubmit={(event) => void submitField(event)}>
+          <label htmlFor={fieldOwnerId}>Field owner</label>
+          <input
+            id={fieldOwnerId}
+            value={fieldOwner}
+            onChange={(event) => setFieldOwner(event.target.value)}
+          />
+          <button type="submit" disabled={fieldOwner.trim() === ""}>
+            Add field
+          </button>
+        </form>
+      </div>
 
       {error ? (
         <p className="ceremony-panel__error" role="alert">

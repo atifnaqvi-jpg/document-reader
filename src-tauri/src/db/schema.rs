@@ -151,6 +151,19 @@ BEFORE DELETE ON CeremonyAudit
 BEGIN
   SELECT RAISE(ABORT, 'the signing audit trail is append-only');
 END;
+
+-- P3.9.5: signature fields, each with an owner and a state. A field says which signer it belongs
+-- to rather than leaving a signature as an unowned blob on a page.
+CREATE TABLE IF NOT EXISTS SignatureField (
+  id          TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES Document(id) ON DELETE CASCADE,
+  owner       TEXT NOT NULL,
+  state       TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  signed_at   INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_signature_field_document ON SignatureField(document_id);
 "#;
 
 pub fn apply(connection: &Connection) -> Result<(), AppError> {

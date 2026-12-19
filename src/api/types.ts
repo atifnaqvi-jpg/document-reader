@@ -739,6 +739,22 @@ export interface CeremonyDraft {
   location?: string | null;
 }
 
+/** The two states a signature field can be in (P3.9.5). */
+export type SignatureFieldState = "unsigned" | "signed";
+
+/**
+ * A signature field: an owner and a state, so a document can say whose signature a field holds
+ * rather than leaving it an unowned blob on a page (P3.9.5).
+ */
+export interface SignatureField {
+  id: string;
+  documentId: string;
+  owner: string;
+  state: SignatureFieldState;
+  createdAt: number;
+  signedAt: number | null;
+}
+
 /** What signing with a Windows-store certificate needs (P3.9.2). */
 export interface StoreSignRequest {
   documentId: string;

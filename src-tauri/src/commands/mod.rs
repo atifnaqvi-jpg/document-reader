@@ -7,6 +7,7 @@ use tauri::{AppHandle, State};
 
 use crate::db::audit::{self as audits, AuditEntry};
 use crate::db::ceremony::{self as ceremonies, CeremonyDraft, CeremonyState, SigningCeremony};
+use crate::db::signature_field::{self, SignatureField};
 use crate::db::{annotations, app_state, bookmarks, documents, redactions, search, Db};
 use crate::editor::forms::FormField;
 use crate::editor::pages::{PageRef, RemovedPage, RotationSnapshot};
@@ -2638,6 +2639,29 @@ pub fn reject_signing_ceremony(
 ) -> Result<SigningCeremony, AppError> {
     let _ = document_path(&db, &document_id)?;
     db.with(|connection| ceremonies::reject(connection, &document_id, now()))
+}
+
+/// The signature fields of a document, each with its owner and state (P3.9.5).
+#[tauri::command]
+pub fn list_signature_fields(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<Vec<SignatureField>, AppError> {
+    let _ = document_path(&db, &document_id)?;
+    db.with(|connection| signature_field::list(connection, &document_id))
+}
+
+/// Add a signature field owned by the named signer (P3.9.5).
+///
+/// The field starts unsigned; sealing the document's ceremony moves it to signed.
+#[tauri::command]
+pub fn add_signature_field(
+    db: State<'_, Db>,
+    document_id: String,
+    owner: String,
+) -> Result<SignatureField, AppError> {
+    let _ = document_path(&db, &document_id)?;
+    db.with(|connection| signature_field::add(connection, &document_id, &owner, now()))
 }
 
 /// One selectable signing certificate, as the picker needs it (P3.2 D-SG5).

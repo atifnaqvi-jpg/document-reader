@@ -22,6 +22,7 @@ import type {
   RenderedPage,
   SearchHit,
   SignatureBadge,
+  SignatureField,
   SigningCeremony,
   SigningCertificates,
   SignOutcome,
@@ -705,6 +706,19 @@ export const beginSigningCeremony = (
  */
 export const rejectSigningCeremony = (documentId: string) =>
   invoke<SigningCeremony>("reject_signing_ceremony", { documentId });
+
+/**
+ * The document's signature fields, each with its owner and state (P3.9.5).
+ */
+export const listSignatureFields = (documentId: string) =>
+  invoke<SignatureField[]>("list_signature_fields", { documentId });
+
+/**
+ * Add a signature field owned by the named signer (P3.9.5). It starts unsigned; sealing the
+ * ceremony marks the document's fields signed.
+ */
+export const addSignatureField = (documentId: string, owner: string) =>
+  invoke<SignatureField>("add_signature_field", { documentId, owner });
 
 /**
  * Sign with a certificate held in the Windows certificate store (P3.9.2). The private key never

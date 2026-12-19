@@ -2504,7 +2504,7 @@ copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the 
 (`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
 selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
 installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1, P3.9.2 and
-P3.9.3 and P3.9.4 have landed, and P3.9.5 is the next startable row.
+P3.9.3, P3.9.4 and P3.9.5 have landed, and P3.9.6 is the next startable row.
 
 ## Backlog — P3.9 (gate cleared: P3.8 and C-9/U-3 are `[x]`; ruled 2026-12-16)
 
@@ -2536,7 +2536,7 @@ the gate above clears:
   rejecting records a state and leaves the file untouched. Next row: P3.9.3.
 - **[x] P3.9.3** the audit trail (append-only, local). **Landed 2026-12-19:** `db/audit.rs` and the `CeremonyAudit` table, with SQLite triggers refusing UPDATE and DELETE; `ceremony::begin`/`seal`/`reject` append `opened`, `identity-chosen`, `level-chosen`, `signed` and `rejected`, and `record_verification` appends a changed verification verdict from `signature_badge`. Every step carries its timestamp, survives a close/reopen, and has no UI mutation path (no audit IPC call or mutating command). Next row: P3.9.4.
 - **[x] P3.9.4** the verification report (printable, states the badge's limits). **Landed 2026-12-19:** `editor/signature/report.rs` builds a printable PDF from the badge's evidence lines, the ceremony state and the persisted audit trail, with a fixed limits section (local anchor only, no revocation data fetched, not a timestamped proof); `save_verification_report` writes it to a user-chosen path and the signing ceremony panel offers the save button. Next row: P3.9.5.
-- **[ ] P3.9.5** signature fields (owner + state).
+- **[x] P3.9.5** signature fields (owner + state). **Landed 2026-12-19:** `db/signature_field.rs` and the `SignatureField` table store a field's owner and `unsigned` / `signed` state across a reopen; `list_signature_fields` and `add_signature_field` expose them to the signing ceremony panel, which lists fields and adds one by owner; sealing the ceremony marks the document's unsigned fields signed and rejecting leaves them unsigned. Next row: P3.9.6.
 - **[ ] P3.9.6** partial / rejected signing.
 
 **The plan-of-record for P3.9 is `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`** (licence/runtime check,

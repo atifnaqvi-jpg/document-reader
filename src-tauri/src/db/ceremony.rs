@@ -14,6 +14,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::db::audit::{self, AuditStep};
+use crate::db::signature_field;
 use crate::model::AppError;
 
 /// The four states a signing ceremony can be in.
@@ -250,6 +251,9 @@ pub fn seal(
             updated_at = excluded.updated_at",
         params![document_id, signed_path, now],
     )?;
+    // Multi-signer routing is out of scope for v1, so the ceremony's sealed signature fills the
+    // document's signature fields. Rejecting does not: it never reaches this point.
+    signature_field::mark_all_signed(connection, document_id, now)?;
     audit::append(
         connection,
         document_id,

@@ -12,7 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFakeBackend, type FakeBackend } from "../test/tauri";
 import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
-import type { SigningCeremony } from "../api/types";
+import type { SignatureField, SigningCeremony } from "../api/types";
 
 const savedPath = vi.hoisted(() => ({ path: null as string | null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -64,6 +64,18 @@ function stubTrust(fake: FakeBackend) {
   fake.on("list_trust_crls", () => []);
 }
 
+function signatureField(overrides: Partial<SignatureField> = {}): SignatureField {
+  return {
+    id: "field-1",
+    documentId: "doc-1",
+    owner: "Ada Lovelace",
+    state: "unsigned",
+    createdAt: 1,
+    signedAt: null,
+    ...overrides,
+  };
+}
+
 describe("P3.9.2: the signing ceremony panel", () => {
   it("resumes a persisted mid-ceremony state and prefills the confirm-seal dialog", async () => {
     backend = installFakeBackend();
@@ -77,6 +89,7 @@ describe("P3.9.2: the signing ceremony panel", () => {
       }),
     );
     backend.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+    backend.on("list_signature_fields", () => []);
     backend.on("begin_signing_ceremony", () =>
       ceremony({
         state: "partially-signed",
@@ -118,6 +131,7 @@ describe("P3.9.2: the signing ceremony panel", () => {
     backend = installFakeBackend();
     backend.on("signing_ceremony", () => ({ ...stored }));
     backend.on("list_signing_certificates", () => ({ certificates: [certificate()], skipped: [] }));
+    backend.on("list_signature_fields", () => []);
     backend.on("begin_signing_ceremony", (args: Record<string, unknown>) => {
       stored = ceremony({
         state: "partially-signed",
@@ -161,6 +175,7 @@ describe("P3.9.2: the signing ceremony panel", () => {
       return { ...stored };
     });
     backend.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+    backend.on("list_signature_fields", () => []);
     stubTrust(backend);
 
     render(<SigningCeremonyPanel documentId="doc-1" />);
@@ -182,6 +197,8 @@ describe("P3.9.2: the signing ceremony panel", () => {
     backend = installFakeBackend();
     backend.on("signing_ceremony", () => ({ ...stored }));
     backend.on("list_signing_certificates", () => ({ certificates: [certificate()], skipped: [] }));
+    let field = signatureField();
+    backend.on("list_signature_fields", () => [{ ...field }]);
     backend.on("sign_document_with_store_certificate", () => {
       stored = {
         ...stored,
@@ -189,6 +206,7 @@ describe("P3.9.2: the signing ceremony panel", () => {
         signedPath: "/tmp/doc (signed).pdf",
         updatedAt: 3,
       };
+      field = signatureField({ state: "signed", signedAt: 3 });
       return {
         path: "/tmp/doc (signed).pdf",
         byteRange: [0, 1, 2, 3],
@@ -215,12 +233,59 @@ describe("P3.9.2: the signing ceremony panel", () => {
     expect(await screen.findByText("sealed")).toBeInTheDocument();
     expect(screen.getByText("/tmp/doc (signed).pdf")).toBeInTheDocument();
     await waitFor(() => expect(onSigned).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole("listitem")).toHaveAttribute("data-state", "signed"),
+    );
+  });
+
+  it("lists signature fields with their owner and state and adds a new field", async () => {
+    let stored = [
+      signatureField({ id: "f1", owner: "Ada Lovelace", state: "signed", signedAt: 5 }),
+      signatureField({ id: "f2", owner: "Grace Hopper" }),
+    ];
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ceremony({ state: "partially-signed" }));
+    backend.on("list_signature_fields", () => stored.map((field) => ({ ...field })));
+    backend.on("add_signature_field", (args: Record<string, unknown>) => {
+      const added = signatureField({
+        id: "f3",
+        owner: args.owner as string,
+        createdAt: 3,
+      });
+      stored = [...stored, added];
+      return { ...added };
+    });
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+    const panel = await screen.findByRole("region", { name: "Signing ceremony" });
+    const list = await within(panel).findByRole("list", { name: "Signature fields" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Ada Lovelace");
+    expect(rows[0]).toHaveTextContent("signed");
+    expect(rows[0]).toHaveAttribute("data-state", "signed");
+    expect(rows[1]).toHaveTextContent("Grace Hopper");
+    expect(rows[1]).toHaveTextContent("unsigned");
+    expect(rows[1]).toHaveAttribute("data-state", "unsigned");
+
+    fireEvent.change(within(panel).getByLabelText("Field owner"), {
+      target: { value: "  Alan Turing  " },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add field" }));
+    await waitFor(() =>
+      expect(backend!.callsTo("add_signature_field")).toEqual([
+        { documentId: "doc-1", owner: "Alan Turing" },
+      ]),
+    );
+    const added = await within(panel).findByText("Alan Turing");
+    expect(added.closest("li")).toHaveAttribute("data-state", "unsigned");
   });
 
   it("saves the verification report to the path the user chose", async () => {
     savedPath.path = "/tmp/verification-report.pdf";
     backend = installFakeBackend();
     backend.on("signing_ceremony", () => ceremony());
+    backend.on("list_signature_fields", () => []);
     backend.on("save_verification_report", () => null);
 
     render(<SigningCeremonyPanel documentId="doc-1" />);

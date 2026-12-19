@@ -13,6 +13,7 @@ pub mod documents;
 pub mod redactions;
 pub mod schema;
 pub mod search;
+pub mod signature_field;
 
 /// Single connection, guarded by a mutex, managed as Tauri state.
 /// Commands never touch `rusqlite` directly — they go through the modules here.

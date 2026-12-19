@@ -136,6 +136,8 @@ pub fn run() {
             commands::signing_ceremony,
             commands::begin_signing_ceremony,
             commands::reject_signing_ceremony,
+            commands::list_signature_fields,
+            commands::add_signature_field,
             commands::list_signing_certificates,
             commands::sign_document,
             commands::sign_document_with_store_certificate,

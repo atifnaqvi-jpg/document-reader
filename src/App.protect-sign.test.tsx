@@ -95,6 +95,7 @@ function shellWithDocument(): FakeBackend {
     certificationLevel: null,
   }));
   fake.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+  fake.on("list_signature_fields", () => []);
   fake.on("signing_ceremony", () => ({
     documentId: "maastricht",
     state: "unsigned",
