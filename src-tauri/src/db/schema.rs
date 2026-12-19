@@ -126,6 +126,31 @@ CREATE TABLE IF NOT EXISTS SigningCeremony (
   signed_path                  TEXT,
   updated_at                   INTEGER NOT NULL
 );
+
+-- P3.9.3: the local, append-only audit trail of signing-ceremony steps. No foreign key to
+-- Document: removing a library row must not cascade-erase the evidence of what was signed.
+-- The two triggers make UPDATE and DELETE fail at the database, not merely absent from the API.
+CREATE TABLE IF NOT EXISTS CeremonyAudit (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  document_id TEXT NOT NULL,
+  step        TEXT NOT NULL,
+  detail      TEXT,
+  at          INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ceremony_audit_document ON CeremonyAudit(document_id, id);
+
+CREATE TRIGGER IF NOT EXISTS CeremonyAudit_is_append_only_update
+BEFORE UPDATE ON CeremonyAudit
+BEGIN
+  SELECT RAISE(ABORT, 'the signing audit trail is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS CeremonyAudit_is_append_only_delete
+BEFORE DELETE ON CeremonyAudit
+BEGIN
+  SELECT RAISE(ABORT, 'the signing audit trail is append-only');
+END;
 "#;
 
 pub fn apply(connection: &Connection) -> Result<(), AppError> {

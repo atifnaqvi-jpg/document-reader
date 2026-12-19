@@ -2502,7 +2502,13 @@ pub async fn signature_badge(
     let assessment = db
         .with(|connection| crate::editor::signature::store::assess(connection, &bytes, now_unix))?;
 
+    let verdict = assessment.as_ref().map(|value| value.badge.code());
     let ceremony = db.with(|connection| ceremonies::get(connection, &document_id))?;
+    if let Some(verdict) = verdict {
+        db.with(|connection| {
+            ceremonies::record_verification(connection, &document_id, verdict, now_unix)
+        })?;
+    }
     let mut rendered = badge_for(assessment);
     rendered.ceremony = ceremony.state.code();
     Ok(rendered)

@@ -215,7 +215,10 @@ fn read(relative: &str) -> String {
 /// 2026-12-19 (P3.9.2): 1270 -> **1278**, +8 in `tests/signing_ceremony.rs`: persisted state,
 /// reopen mid-ceremony, seal, rejection leaving the file untouched, sealed-not-rejected, restart,
 /// the badge default and state-code round-trip. None is `#[ignore]`d, so `1408 - 130 = 1278`.
-pub const PLAIN_PASSED: usize = 1278;
+/// 2026-12-19 (P3.9.3): 1278 -> **1283**, +5 in `tests/signing_ceremony.rs`: ordered steps with
+/// timestamps, survival across a reopen, append-only triggers, no duplicate steps, and the
+/// UI-edit guard. None is `#[ignore]`d, so `1413 - 130 = 1283` holds.
+pub const PLAIN_PASSED: usize = 1283;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -334,7 +337,9 @@ pub const PLAIN_IGNORED: usize = 130;
 /// none `#[ignore]`d). `1400 - 130 = 1270` holds.
 /// 2026-12-19 (P3.9.2): 1400 -> **1408**, the same +8 `tests/signing_ceremony.rs` tests (all
 /// plain, none `#[ignore]`d). `1408 - 130 = 1278` holds.
-pub const INCLUDED_PASSED: usize = 1408;
+/// 2026-12-19 (P3.9.3): 1408 -> **1413**, the same +5 `tests/signing_ceremony.rs` tests (all
+/// plain, none `#[ignore]`d). `1413 - 130 = 1283` holds.
+pub const INCLUDED_PASSED: usize = 1413;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -379,7 +384,8 @@ pub const CI_LINUX_IGNORED: usize = 130;
 /// 2026-12-18 (C-9 / U-3): 1263 -> **1267**, the same +4 plain `editor::pages` tests.
 /// 2026-12-18 (P3.9.1): 1267 -> **1270**, the same +3 `tests/sign_save.rs` tests.
 /// 2026-12-19 (P3.9.2): 1270 -> **1278**, the same +8 `tests/signing_ceremony.rs` tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1278;
+/// 2026-12-19 (P3.9.3): 1278 -> **1283**, the same +5 `tests/signing_ceremony.rs` tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1283;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -523,7 +529,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1278;
 /// `cfg(not(windows))` and subtracts one. `1400 - 3 - 20 + 3 - 1 - 1 = 1378`.
 /// 2026-12-19 (P3.9.2): 1378 -> **1386**, the same +8 cross-platform `tests/signing_ceremony.rs`
 /// tests. `1408 - 3 - 20 + 3 - 1 - 1 = 1386`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1386;
+/// 2026-12-19 (P3.9.3): 1386 -> **1391**, the same +5 cross-platform
+/// `tests/signing_ceremony.rs` tests. `1413 - 3 - 20 + 3 - 1 - 1 = 1391`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1391;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

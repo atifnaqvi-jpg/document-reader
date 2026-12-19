@@ -6,6 +6,7 @@ use crate::model::AppError;
 
 pub mod annotations;
 pub mod app_state;
+pub mod audit;
 pub mod bookmarks;
 pub mod ceremony;
 pub mod documents;

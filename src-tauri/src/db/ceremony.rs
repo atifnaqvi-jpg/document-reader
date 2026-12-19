@@ -13,6 +13,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use crate::db::audit::{self, AuditStep};
 use crate::model::AppError;
 
 /// The four states a signing ceremony can be in.
@@ -166,6 +167,15 @@ pub fn begin(
 
     let reason = normalise(draft.reason);
     let location = normalise(draft.location);
+    let previous = get(connection, document_id)?;
+    let previous_identity = identity_key(
+        previous.pfx_path.as_deref(),
+        previous.store_certificate_der_hex.as_deref(),
+    );
+    let new_identity = identity_key(
+        draft.pfx_path.as_deref(),
+        draft.store_certificate_der_hex.as_deref(),
+    );
 
     connection.execute(
         "INSERT INTO SigningCeremony
@@ -191,6 +201,36 @@ pub fn begin(
             now,
         ],
     )?;
+
+    if previous.state != CeremonyState::PartiallySigned {
+        audit::append(connection, document_id, AuditStep::Opened, None, now)?;
+    }
+    if new_identity.is_some() && new_identity != previous_identity {
+        let detail = new_identity.as_deref().map(identity_detail);
+        audit::append(
+            connection,
+            document_id,
+            AuditStep::IdentityChosen,
+            detail,
+            now,
+        )?;
+    }
+    if draft.certification_level != previous.certification_level
+        && (draft.certification_level.is_some() || previous.certification_level.is_some())
+    {
+        let detail = match draft.certification_level {
+            Some(level) => format!("certification P={level}"),
+            None => "approval signature".to_string(),
+        };
+        audit::append(
+            connection,
+            document_id,
+            AuditStep::LevelChosen,
+            Some(detail),
+            now,
+        )?;
+    }
+
     get(connection, document_id)
 }
 
@@ -209,6 +249,13 @@ pub fn seal(
             signed_path = excluded.signed_path,
             updated_at = excluded.updated_at",
         params![document_id, signed_path, now],
+    )?;
+    audit::append(
+        connection,
+        document_id,
+        AuditStep::Signed,
+        Some(signed_path.to_string()),
+        now,
     )?;
     get(connection, document_id)
 }
@@ -234,7 +281,62 @@ pub fn reject(
             updated_at = excluded.updated_at",
         params![document_id, now],
     )?;
+    audit::append(connection, document_id, AuditStep::Rejected, None, now)?;
     get(connection, document_id)
+}
+
+/// Record a verification verdict as a ceremony step.
+///
+/// The badge re-reads on every mount and after each save, so the same verdict read again is not
+/// a new step. Only a verdict that differs from the last recorded verification is appended, and
+/// it returns whether a row was appended.
+pub fn record_verification(
+    connection: &Connection,
+    document_id: &str,
+    verdict: &str,
+    now: i64,
+) -> Result<bool, AppError> {
+    let last: Option<Option<String>> = connection
+        .query_row(
+            "SELECT detail FROM CeremonyAudit
+              WHERE document_id = ?1 AND step = ?2
+              ORDER BY id DESC LIMIT 1",
+            params![document_id, AuditStep::Verified.code()],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()?;
+    if last.flatten().as_deref() == Some(verdict) {
+        return Ok(false);
+    }
+    audit::append(
+        connection,
+        document_id,
+        AuditStep::Verified,
+        Some(verdict.to_string()),
+        now,
+    )?;
+    Ok(true)
+}
+
+/// The non-secret identity key used to detect whether the chosen identity changed.
+fn identity_key(pfx_path: Option<&str>, store_certificate_der_hex: Option<&str>) -> Option<String> {
+    match (store_certificate_der_hex, pfx_path) {
+        (Some(der), _) => Some(format!("store:{der}")),
+        (None, Some(path)) => Some(format!("pkcs12:{path}")),
+        (None, None) => None,
+    }
+}
+
+/// A readable label for an identity key, without any secret and without a full DER dump.
+fn identity_detail(key: &str) -> String {
+    if let Some(der) = key.strip_prefix("store:") {
+        let prefix: String = der.chars().take(16).collect();
+        format!("Windows certificate store {prefix}")
+    } else if let Some(path) = key.strip_prefix("pkcs12:") {
+        format!("PKCS#12 {path}")
+    } else {
+        key.to_string()
+    }
 }
 
 /// Blank text is absence, not a value stored as spaces.

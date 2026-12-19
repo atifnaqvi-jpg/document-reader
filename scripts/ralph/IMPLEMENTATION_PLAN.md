@@ -2503,8 +2503,8 @@ layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row 
 copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
 (`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
 selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
-installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1 and P3.9.2
-have landed, and P3.9.3 is the next startable row.
+installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1, P3.9.2 and
+P3.9.3 have landed, and P3.9.4 is the next startable row.
 
 ## Backlog — P3.9 (gate cleared: P3.8 and C-9/U-3 are `[x]`; ruled 2026-12-16)
 
@@ -2534,7 +2534,7 @@ the gate above clears:
   with a private key are selectable and sign through `sign_document_with_store_certificate`
   (`StoreSigner`, key stays in the OS); badge carries `ceremony` beside the four-state verdict;
   rejecting records a state and leaves the file untouched. Next row: P3.9.3.
-- **[ ] P3.9.3** the audit trail (append-only, local).
+- **[x] P3.9.3** the audit trail (append-only, local). **Landed 2026-12-19:** `db/audit.rs` and the `CeremonyAudit` table, with SQLite triggers refusing UPDATE and DELETE; `ceremony::begin`/`seal`/`reject` append `opened`, `identity-chosen`, `level-chosen`, `signed` and `rejected`, and `record_verification` appends a changed verification verdict from `signature_badge`. Every step carries its timestamp, survives a close/reopen, and has no UI mutation path (no audit IPC call or mutating command). Next row: P3.9.4.
 - **[ ] P3.9.4** the verification report (printable, states the badge's limits).
 - **[ ] P3.9.5** signature fields (owner + state).
 - **[ ] P3.9.6** partial / rejected signing.
