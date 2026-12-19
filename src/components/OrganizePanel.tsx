@@ -18,8 +18,19 @@
  */
 
 import { useCallback, useState } from "react";
-import { combineDocuments, cropPages, insertPages, numberPages, toAppError } from "../api/invoke";
+import {
+  combineDocuments,
+  cropPages,
+  deletePages,
+  insertPages,
+  numberPages,
+  restorePage,
+  restoreRotation,
+  rotatePage,
+  toAppError,
+} from "../api/invoke";
 import type { CropResult } from "../api/invoke";
+import { useEditor } from "../state/EditorProvider";
 
 /** Where a stamped number goes. */
 export type NumberPlacement = "top" | "bottom";
@@ -51,6 +62,7 @@ export function OrganizePanel({
   pickFiles,
   onWrote,
 }: OrganizePanelProps) {
+  const { recordPageOp } = useEditor();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +114,53 @@ export function OrganizePanel({
         onWrote?.(path);
       }),
     [documentId, guard, onWrote, pickFiles],
+  );
+
+  // C-9 / U-3 (option (c)): rotate and delete kept their undo wiring when they moved here --
+  // one stack entry per command, undo restores the prior rotation / page at its index.
+  const doRotate = useCallback(
+    () =>
+      guard(async () => {
+        const page = selectedPages[0];
+        if (page === undefined) throw new Error("select the page to rotate first");
+        const result = await rotatePage(documentId, page, 90);
+        recordPageOp({
+          label: "Rotate 90°",
+          undo: async () => {
+            await restoreRotation(documentId, page, result.before);
+          },
+          redo: async () => {
+            await rotatePage(documentId, page, 90);
+          },
+        });
+        setMessage(`${result.path} (page now ${result.rotation}°)`);
+        onWrote?.(result.path);
+      }),
+    [documentId, guard, onWrote, recordPageOp, selectedPages],
+  );
+
+  const doDelete = useCallback(
+    () =>
+      guard(async () => {
+        const page = selectedPages[0];
+        if (page === undefined) throw new Error("select the page to delete first");
+        const result = await deletePages(documentId, [page]);
+        recordPageOp({
+          label: "Delete page",
+          undo: async () => {
+            // Restoring in reading order keeps each index meaning its original position.
+            for (const removed of result.removed) {
+              await restorePage(documentId, removed.index, removed.pageRef, removed.rotation);
+            }
+          },
+          redo: async () => {
+            await deletePages(documentId, [page]);
+          },
+        });
+        setMessage(result.path);
+        onWrote?.(result.path);
+      }),
+    [documentId, guard, onWrote, recordPageOp, selectedPages],
   );
 
   const doCrop = useCallback(
@@ -162,6 +221,20 @@ export function OrganizePanel({
         Every action here writes a new copy beside your document. The original file is never
         modified.
       </p>
+
+      <fieldset disabled={busy}>
+        <legend>Rotate or delete a page</legend>
+        <p>
+          Rotate turns the selected page 90° clockwise; Delete removes it. Both write a new copy
+          and can be undone.
+        </p>
+        <button type="button" onClick={doRotate}>
+          Rotate 90°
+        </button>
+        <button type="button" onClick={doDelete}>
+          Delete page
+        </button>
+      </fieldset>
 
       <fieldset disabled={busy}>
         <legend>Insert pages from another document</legend>

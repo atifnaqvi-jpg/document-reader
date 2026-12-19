@@ -6,11 +6,13 @@
  * Rotate and Delete were the two edits the Undo button could not reach. The ruling is
  * option (c): keep the derived copy, record the page's prior state, and let undo restore
  * it. One command is one stack entry -- two presses to undo one rotation reads as broken
- * undo.
+ * undo. They are rendered by the Organize pages panel (the catalogue hint always promised
+ * rotate there), so the tests mount that panel.
  */
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { OrganizePanel } from "./OrganizePanel";
 import { PagesPanel } from "./PagesPanel";
 import { EditorProvider, useEditor } from "../state/EditorProvider";
 import { installFakeBackend, type FakeBackend } from "../test/tauri";
@@ -97,10 +99,11 @@ function mountPages(
 
   render(
     <EditorProvider documentId="doc-1" page={0}>
-      <PagesPanel
+      <OrganizePanel
         documentId="doc-1"
-        documentPath="/books/a.pdf"
-        page={options.page ?? 1}
+        selectedPages={[options.page ?? 1]}
+        pageCount={3}
+        pickFiles={async () => []}
       />
       <Probe />
     </EditorProvider>,
@@ -188,13 +191,32 @@ describe("C-9 / U-3: page operations enter the undo stack", () => {
     expect(state.pages().map((page) => page.pageRef.number)).toEqual([11, 33]);
   });
 
-  it("leaves the other page operations undo-less", async () => {
+  it("leaves the other page operations undo-less (extract stays in Pages and export)", async () => {
     // The row names rotate and delete only; extract still writes a copy with no entry.
-    const state = mountPages();
-    await waitFor(() => expect(state.backend.callsTo("list_annotations")).toHaveLength(1));
+    // Extract lives in the Pages and export panel (PagesPanel), so mount that one for it.
+    const backend = installFakeBackend();
+    open = backend;
+    let editor: ReturnType<typeof useEditor> | null = null;
+    backend.on("list_annotations", () => []);
+    backend.on("redact_marks", () => []);
+    backend.on("get_app_state", () => null);
+    backend.on("set_app_state", () => null);
+    backend.on("compress_availability", () => null);
+    backend.on("extract_pages", () => "/books/a (extracted 1).pdf");
+    function Probe() {
+      editor = useEditor();
+      return null;
+    }
+    render(
+      <EditorProvider documentId="doc-1" page={0}>
+        <PagesPanel documentId="doc-1" documentPath="/books/a.pdf" page={1} />
+        <Probe />
+      </EditorProvider>,
+    );
+    await waitFor(() => expect(backend.callsTo("list_annotations")).toHaveLength(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Extract page" }));
-    await waitFor(() => expect(state.backend.callsTo("extract_pages")).toHaveLength(1));
-    expect(state.editor().canUndo).toBe(false);
+    await waitFor(() => expect(backend.callsTo("extract_pages")).toHaveLength(1));
+    expect(editor!.canUndo).toBe(false);
   });
 });

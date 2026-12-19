@@ -150,8 +150,9 @@ describe("P3.7.1: the panel host shows the active tool's settings and nothing el
     // would mean the settings have two homes and the page is displaced by one of them again.
     expect(screen.getAllByRole("region", { name: "Organize pages" })).toHaveLength(1);
 
-    // Organize's four settings groups, named by the legends a user reads.
+    // Organize's five settings groups, named by the legends a user reads.
     for (const legend of [
+      "Rotate or delete a page",
       "Insert pages from another document",
       "Combine documents",
       "Crop the selected pages",

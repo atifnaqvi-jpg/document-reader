@@ -154,8 +154,6 @@ describe("P3.7.3: the page and export tools own a panel", () => {
     // Every capability the plan names, by the label a user reads. A move that dropped one fails
     // here by name, which is the row's "do not delete a capability while moving it".
     for (const name of [
-      "Rotate 90°",
-      "Delete page",
       "Extract page",
       "Split here",
       "Export flattened",
