@@ -8,6 +8,7 @@ import type {
   AnnotationStatus,
   AppError,
   Bookmark,
+  CeremonyDraft,
   ContentOperation,
   DecryptOutcome,
   DocumentMeta,
@@ -21,9 +22,11 @@ import type {
   RenderedPage,
   SearchHit,
   SignatureBadge,
+  SigningCeremony,
   SigningCertificates,
   SignOutcome,
   SignRequest,
+  StoreSignRequest,
   TextEditResult,
   PermissionsChoice,
   ProtectOutcome,
@@ -662,6 +665,50 @@ export const signDocument = (request: SignRequest) =>
  */
 export const getSignatureBadge = (documentId: string) =>
   invoke<SignatureBadge>("signature_badge", { documentId });
+
+/**
+ * The local signing-ceremony state for a document (P3.9.2). A document with no ceremony reads as
+ * `unsigned`, so the panel does not need a separate "never started" answer.
+ */
+export const getSigningCeremony = (documentId: string) =>
+  invoke<SigningCeremony>("signing_ceremony", { documentId });
+
+/**
+ * Begin or update a signing ceremony, persisting the non-secret draft across panel closings
+ * (P3.9.2). The password is never part of this call.
+ */
+export const beginSigningCeremony = (
+  documentId: string,
+  draft: CeremonyDraft = {},
+) =>
+  invoke<SigningCeremony>("begin_signing_ceremony", {
+    documentId,
+    pfxPath: draft.pfxPath ?? null,
+    storeCertificateDerHex: draft.storeCertificateDerHex ?? null,
+    certificationLevel: draft.certificationLevel ?? null,
+    reason: draft.reason ?? null,
+    location: draft.location ?? null,
+  });
+
+/**
+ * Record that the user rejected the ceremony (P3.9.2). This does not touch the document file;
+ * the refusal is local state the panel can report after a reopen.
+ */
+export const rejectSigningCeremony = (documentId: string) =>
+  invoke<SigningCeremony>("reject_signing_ceremony", { documentId });
+
+/**
+ * Sign with a certificate held in the Windows certificate store (P3.9.2). The private key never
+ * leaves the OS; the command selects the certificate by the DER hex the listing returned.
+ */
+export const signDocumentWithStoreCertificate = (request: StoreSignRequest) =>
+  invoke<SignOutcome>("sign_document_with_store_certificate", {
+    documentId: request.documentId,
+    certificateDerHex: request.certificateDerHex,
+    certificationLevel: request.certificationLevel ?? null,
+    reason: request.reason ?? null,
+    location: request.location ?? null,
+  });
 
 /**
  * Imports one trust anchor, so signatures from that CA can reach `valid` (P3.2 D-SG4).

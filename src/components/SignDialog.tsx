@@ -4,14 +4,11 @@
  * This is the surface that makes signing possible. Before it, `sign_document` was reachable only
  * from code, so the product could not sign a document at all.
  *
- * **Two identity sources, one of which works today.** The backend signs from a PKCS#12 file, and the
- * dialog asks for one. The Windows certificate store can be *listed*
- * (`list_signing_certificates`) but the signer has no way to use a store key yet -- it takes a path
- * and a password, not a key handle. The store section therefore renders as an explicit "not yet
- * usable here" rather than as a selectable option, because a radio button a user can pick and which
- * then fails is worse than a sentence that says so up front. The alternative -- passing the
- * certificate's DER hex as if it were a path -- type-checks and fails only at runtime, which is the
- * defect this layout exists to prevent.
+ * **Two identity sources, both usable since P3.9.2.** The dialog signs from a PKCS#12 file (a path
+ * and its password) or from a certificate held in the Windows store (the certificate's DER hex
+ * through its own command, so the key never leaves the OS). The DER hex is never passed as
+ * `pfxPath`: that would type-check and fail only at the point of use, which is the defect this
+ * layout exists to prevent.
  *
  * **The level is chosen, never implied (D-SG6).** An ordinary approval signature is the default and
  * certification is an explicit opt-in, because certification *restricts* later editing. An implicit
@@ -23,15 +20,21 @@
  * be sitting in a field for the next attempt to submit by accident.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TrustPanel } from "./TrustPanel";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
-import type { SigningCertificates, SigningCertificate, TrustImport } from "../api/types";
+import type {
+  CeremonyDraft,
+  SigningCertificates,
+  SigningCertificate,
+  TrustImport,
+} from "../api/types";
 import {
   importTrustAnchor,
   importTrustCrl,
   listSigningCertificates,
   signDocument,
+  signDocumentWithStoreCertificate,
   toAppError,
 } from "../api/invoke";
 
@@ -66,6 +69,8 @@ export function SignDialog({
   onClose,
   onSigned,
   onTrustChanged,
+  initial,
+  onDraftChange,
 }: {
   documentId: string;
   onClose: () => void;
@@ -79,9 +84,19 @@ export function SignDialog({
   onTrustChanged: () => void;
   /** Called once a file has actually been written, so the badge can re-read it. */
   onSigned: () => void;
+  /** The draft carried by the ceremony panel, so closing and reopening resumes it (P3.9.2). */
+  initial?: CeremonyDraft;
+  /** Reports non-secret draft changes so the ceremony can be persisted between openings. */
+  onDraftChange?: (draft: CeremonyDraft) => void;
 }) {
   const [store, setStore] = useState<Store>({ kind: "loading" });
-  const [pfxPath, setPfxPath] = useState<string | null>(null);
+  const [pfxPath, setPfxPath] = useState<string | null>(initial?.pfxPath ?? null);
+  const [storeDerHex, setStoreDerHex] = useState<string | null>(
+    initial?.storeCertificateDerHex ?? null,
+  );
+  const [identityKind, setIdentityKind] = useState<"pfx" | "store">(
+    initial?.storeCertificateDerHex ? "store" : "pfx",
+  );
   const [password, setPassword] = useState("");
   // `null` is an approval signature. Deliberately not `0` and not a level: absence is a meaningful
   // choice here, and a truthy check would quietly turn it into `P=1`.
@@ -90,6 +105,32 @@ export function SignDialog({
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>({ kind: "idle" });
+  const initialised = useRef(false);
+  const draftReported = useRef(false);
+
+  useEffect(() => {
+    if (initialised.current) return;
+    initialised.current = true;
+    if (initial?.certificationLevel !== undefined && initial.certificationLevel !== null) {
+      setCertificationLevel(initial.certificationLevel);
+    }
+    if (initial?.reason != null) setReason(initial.reason);
+    if (initial?.location != null) setLocation(initial.location);
+  }, [initial]);
+
+  useEffect(() => {
+    if (!draftReported.current) {
+      draftReported.current = true;
+      return;
+    }
+    onDraftChange?.({
+      pfxPath: identityKind === "pfx" ? pfxPath : null,
+      storeCertificateDerHex: identityKind === "store" ? storeDerHex : null,
+      certificationLevel,
+      reason: reason.trim() === "" ? null : reason,
+      location: location.trim() === "" ? null : location,
+    });
+  }, [identityKind, pfxPath, storeDerHex, certificationLevel, reason, location, onDraftChange]);
 
   useEffect(() => {
     let live = true;
@@ -125,6 +166,8 @@ export function SignDialog({
       });
       if (typeof picked === "string") {
         setPfxPath(picked);
+        setStoreDerHex(null);
+        setIdentityKind("pfx");
         setResult({ kind: "idle" });
       }
     } catch (error: unknown) {
@@ -132,23 +175,43 @@ export function SignDialog({
     }
   }, []);
 
-  const ready = pfxPath !== null && password !== "";
+  const selectedStore =
+    store.kind === "ready"
+      ? store.certificates.find(
+          (entry) =>
+            entry.derHex === storeDerHex && entry.canSign && !entry.expired,
+        )
+      : undefined;
+  const ready =
+    identityKind === "store"
+      ? selectedStore !== undefined
+      : pfxPath !== null && password !== "";
 
   const submit = useCallback(async () => {
-    if (!pfxPath) return;
+    if (identityKind === "store" && !selectedStore) return;
+    if (identityKind === "pfx" && !pfxPath) return;
     setBusy(true);
     setResult({ kind: "idle" });
     try {
-      const outcome = await signDocument({
+      // Blank is not absent: an all-whitespace field is a reason the user did not give, so it is
+      // omitted rather than written into the signature as a space.
+      const shared = {
         documentId,
-        pfxPath,
-        pfxPassword: password,
         certificationLevel: certificationLevel ?? undefined,
-        // Blank is not absent: an all-whitespace field is a reason the user did not give, so it is
-        // omitted rather than written into the signature as a space.
         reason: reason.trim() === "" ? undefined : reason.trim(),
         location: location.trim() === "" ? undefined : location.trim(),
-      });
+      };
+      const outcome =
+        identityKind === "store"
+          ? await signDocumentWithStoreCertificate({
+              ...shared,
+              certificateDerHex: selectedStore!.derHex,
+            })
+          : await signDocument({
+              ...shared,
+              pfxPath: pfxPath!,
+              pfxPassword: password,
+            });
       setResult({ kind: "signed", path: outcome.path });
       onSigned();
     } catch (error: unknown) {
@@ -157,7 +220,17 @@ export function SignDialog({
       setPassword("");
       setBusy(false);
     }
-  }, [certificationLevel, documentId, location, onSigned, password, pfxPath, reason]);
+  }, [
+    certificationLevel,
+    documentId,
+    identityKind,
+    location,
+    onSigned,
+    password,
+    pfxPath,
+    reason,
+    selectedStore,
+  ]);
 
   return (
     <div className="sign-dialog" role="dialog" aria-label="Sign document">
@@ -168,6 +241,19 @@ export function SignDialog({
 
       <fieldset>
         <legend>Certificate file</legend>
+        <label>
+          <input
+            type="radio"
+            name="signing-identity"
+            checked={identityKind === "pfx"}
+            onChange={() => {
+              setIdentityKind("pfx");
+              setStoreDerHex(null);
+              setResult({ kind: "idle" });
+            }}
+          />
+          PKCS#12 certificate file
+        </label>
         <button type="button" onClick={() => void pickPfx()}>
           Choose a PKCS#12 file…
         </button>
@@ -190,9 +276,9 @@ export function SignDialog({
       </fieldset>
 
       {/*
-        The store listing is shown so a user can confirm their certificate is installed, and marked
-        plainly as not yet usable for signing. See the module comment: the signer needs a key
-        handle, and passing DER hex as a path would fail only at runtime.
+        P3.9.2: the Windows store is a selectable identity now that StoreSigner signs with a
+        store-held key. The DER hex is passed to its own command; it is never dressed up as a
+        PFX path, which would type-check and fail only at the point of use.
       */}
       <fieldset>
         <legend>Windows certificate store</legend>
@@ -202,23 +288,38 @@ export function SignDialog({
           <p className="muted">No certificate with a private key is installed for this user.</p>
         ) : null}
         {store.kind === "ready" && store.certificates.length > 0 ? (
-          <>
-            <ul className="sign-dialog__certificates">
-              {store.certificates.map((entry) => (
-                <li key={entry.derHex}>
-                  {entry.subject}
-                  {entry.expired ? <span className="muted"> — expired</span> : null}
-                  {!entry.canSign && !entry.expired ? (
-                    <span className="muted"> — no private key</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            <p className="muted">
-              Signing with a store certificate is not available yet. Choose the certificate's
-              `.pfx` file above to sign.
-            </p>
-          </>
+          <ul className="sign-dialog__certificates">
+            {store.certificates.map((entry) => (
+              <li key={entry.derHex}>
+                {entry.canSign && !entry.expired ? (
+                  <label>
+                    <input
+                      type="radio"
+                      name="signing-identity"
+                      checked={
+                        identityKind === "store" && storeDerHex === entry.derHex
+                      }
+                      onChange={() => {
+                        setIdentityKind("store");
+                        setStoreDerHex(entry.derHex);
+                        setPfxPath(null);
+                        setResult({ kind: "idle" });
+                      }}
+                    />
+                    {entry.subject}
+                  </label>
+                ) : (
+                  <>
+                    {entry.subject}
+                    {entry.expired ? <span className="muted"> — expired</span> : null}
+                    {!entry.canSign && !entry.expired ? (
+                      <span className="muted"> — no private key</span>
+                    ) : null}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
         ) : null}
         {store.kind === "ready" && store.skipped > 0 ? (
           <p className="muted">

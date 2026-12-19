@@ -82,13 +82,17 @@ describe("the sign dialog", () => {
     expect(await screen.findByText(/CN=Ada Lovelace/)).toBeTruthy();
   });
 
-  it("says a store certificate cannot be used yet instead of offering it", async () => {
-    // The signer takes a PKCS#12 path, not a store certificate. Offering a radio button that fails
-    // at runtime would be the defect this copy exists to prevent.
+  it("offers a store certificate with a private key as a signing identity", async () => {
+    // P3.9.2: the Windows store is now a selectable identity, signed through StoreSigner.
     withStore([certificate()]);
     render(<SignAction documentId="doc-1" signedTick={0} onSigned={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "Sign…" }));
-    expect(await screen.findByText(/Signing with a store certificate is not available yet/)).toBeTruthy();
+    const radio = await screen.findByRole("radio", { name: /CN=Ada Lovelace/ });
+    expect(radio).toBeTruthy();
+    await userEvent.click(radio);
+    expect(
+      (screen.getByRole("button", { name: "Sign" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("reports an unreadable store as unavailable, not as having no certificates", async () => {
@@ -125,6 +129,27 @@ describe("the sign dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign…" }));
     const sign = await screen.findByRole("button", { name: "Sign" });
     expect((sign as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("signs with a selected store certificate through its own command, not as a PFX path", async () => {
+    withStore([certificate()]);
+    backend!.on("sign_document_with_store_certificate", () => ({
+      path: "/tmp/signed.pdf",
+      byteRange: [0, 1, 2, 3],
+      contentDigest: "ab",
+    }));
+    render(<SignAction documentId="doc-1" signedTick={0} onSigned={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign…" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /CN=Ada Lovelace/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign" }));
+
+    await waitFor(() =>
+      expect(backend?.callsTo("sign_document_with_store_certificate").length).toBe(1),
+    );
+    const args = backend!.callsTo("sign_document_with_store_certificate")[0];
+    expect(args.certificateDerHex).toBe("30aa");
+    expect(args.documentId).toBe("doc-1");
+    expect(backend!.callsTo("sign_document")).toHaveLength(0);
   });
 });
 

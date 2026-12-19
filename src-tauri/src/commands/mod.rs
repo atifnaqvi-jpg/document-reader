@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 use tauri::{AppHandle, State};
 
+use crate::db::ceremony::{self as ceremonies, CeremonyDraft, CeremonyState, SigningCeremony};
 use crate::db::{annotations, app_state, bookmarks, documents, redactions, search, Db};
 use crate::editor::forms::FormField;
 use crate::editor::pages::{PageRef, RemovedPage, RotationSnapshot};
@@ -2432,6 +2433,10 @@ pub struct SignatureBadge {
     pub is_green: bool,
     /// The declared DocMDP level, when this is a certification signature.
     pub certification_level: Option<u8>,
+    /// The local signing-ceremony state (P3.9.2): `unsigned`, `partially-signed`, `sealed` or
+    /// `rejected`. Separate from `badge`: the four badge states are a verdict about the file's
+    /// cryptography, while the ceremony is the workflow around the next signature.
+    pub ceremony: &'static str,
 }
 
 /// Turn a store assessment into the wire shape, or report `unsigned` when there is no signature.
@@ -2456,6 +2461,7 @@ pub fn badge_for(
             reason: String::new(),
             is_green: detail.badge.is_green(),
             certification_level: None,
+            ceremony: CeremonyState::Unsigned.code(),
         };
     };
 
@@ -2465,6 +2471,7 @@ pub fn badge_for(
         reason: assessment.reason,
         is_green: assessment.badge.is_green(),
         certification_level: assessment.certification_level,
+        ceremony: CeremonyState::Unsigned.code(),
     }
 }
 
@@ -2495,7 +2502,62 @@ pub async fn signature_badge(
     let assessment = db
         .with(|connection| crate::editor::signature::store::assess(connection, &bytes, now_unix))?;
 
-    Ok(badge_for(assessment))
+    let ceremony = db.with(|connection| ceremonies::get(connection, &document_id))?;
+    let mut rendered = badge_for(assessment);
+    rendered.ceremony = ceremony.state.code();
+    Ok(rendered)
+}
+
+/// The local signing-ceremony state for a document (P3.9.2).
+///
+/// A document with no stored ceremony reads as `unsigned`, so the panel needs no separate
+/// "never started" branch.
+#[tauri::command]
+pub fn signing_ceremony(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<SigningCeremony, AppError> {
+    let _ = document_path(&db, &document_id)?;
+    db.with(|connection| ceremonies::get(connection, &document_id))
+}
+
+/// Begin or update the signing ceremony, persisting the non-secret draft (P3.9.2).
+///
+/// The panel calls this when the user opens the confirm-seal step and whenever the draft changes.
+/// Closing the panel or the app after this call leaves the ceremony in `partially-signed`, and
+/// reopening resumes the same draft.
+#[tauri::command]
+pub fn begin_signing_ceremony(
+    db: State<'_, Db>,
+    document_id: String,
+    pfx_path: Option<String>,
+    store_certificate_der_hex: Option<String>,
+    certification_level: Option<i64>,
+    reason: Option<String>,
+    location: Option<String>,
+) -> Result<SigningCeremony, AppError> {
+    let _ = document_path(&db, &document_id)?;
+    let draft = CeremonyDraft {
+        pfx_path,
+        store_certificate_der_hex,
+        certification_level,
+        reason,
+        location,
+    };
+    db.with(|connection| ceremonies::begin(connection, &document_id, draft, now()))
+}
+
+/// Reject the signing ceremony without touching the document (P3.9.2).
+///
+/// "Rejected" is recorded as a state so the panel can report it after a reopen; the file on disk
+/// is deliberately not opened, rewritten or deleted.
+#[tauri::command]
+pub fn reject_signing_ceremony(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<SigningCeremony, AppError> {
+    let _ = document_path(&db, &document_id)?;
+    db.with(|connection| ceremonies::reject(connection, &document_id, now()))
 }
 
 /// One selectable signing certificate, as the picker needs it (P3.2 D-SG5).
@@ -2688,6 +2750,57 @@ pub async fn sign_document(
     })
     .await
     .map_err(|error| AppError::Other(format!("sign task failed: {error}")))??;
+
+    let signed_path = outcome.path.clone();
+    db.with(|connection| ceremonies::seal(connection, &document_id, &signed_path, now()))?;
+
+    Ok(outcome)
+}
+
+/// Sign a document's saved file with a certificate held in the Windows certificate store
+/// (P3.9.2).
+///
+/// The key never leaves the OS: [`StoreSigner`](crate::editor::signature::winstore::StoreSigner)
+/// asks the store to sign the digest and receives only the signature. The certificate is selected
+/// by the DER hex `list_signing_certificates` returned, so the identity is byte-exact rather than
+/// matched by subject. On a platform with no Windows store the signer refuses and says so.
+#[tauri::command]
+pub async fn sign_document_with_store_certificate(
+    db: State<'_, Db>,
+    document_id: String,
+    certificate_der_hex: String,
+    certification_level: Option<i64>,
+    reason: Option<String>,
+    location: Option<String>,
+) -> Result<crate::editor::signature::sign::SignOutcome, AppError> {
+    let source = document_path(&db, &document_id)?;
+    let der = hex::decode(certificate_der_hex.trim()).map_err(|error| {
+        AppError::CertificateUnreadable(format!(
+            "the selected certificate is not valid hexadecimal DER: {error}"
+        ))
+    })?;
+
+    let certification = match certification_level {
+        Some(level) => Some(crate::editor::signature::sign::Certification::doc_mdp(
+            level,
+        )?),
+        None => None,
+    };
+
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let signer = crate::editor::signature::winstore::StoreSigner::for_certificate_der(&der)?;
+        let options = crate::editor::signature::sign::SignOptions {
+            certification,
+            reason,
+            location,
+        };
+        crate::editor::signature::sign::sign_save_with(Path::new(&source), &signer, options)
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("sign task failed: {error}")))??;
+
+    let signed_path = outcome.path.clone();
+    db.with(|connection| ceremonies::seal(connection, &document_id, &signed_path, now()))?;
 
     Ok(outcome)
 }

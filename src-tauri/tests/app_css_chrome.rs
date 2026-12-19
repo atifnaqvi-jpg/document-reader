@@ -315,24 +315,32 @@ fn the_badge_colour_comes_from_the_backend_boolean() {
 /// The trigger and the dialog are checked separately because they are the two halves that can drift:
 /// a button with no dialog, or a dialog nothing opens.
 ///
-/// **P3.7d D-4 moved the trigger into the `certificate` arm of the panel host**, so
-/// `src/App.tsx` no longer names `<SignAction` — this guard would have passed over an empty
-/// reading of the wrong file had it kept its old shape. It now checks the two facts the move
-/// preserves: the panel host renders the trigger, and `App` mounts that host. The end-to-end
-/// claim ("click the card, press the trigger, the dialog appears") is the mounted case in
-/// `src/App.reachability.test.tsx`, which a source scan cannot replace.
+/// **P3.9.2 moved the `certificate` card's surface to the signing ceremony panel**, so the tool
+/// host names `<SigningCeremonyPanel`, and the confirm-seal `SignDialog` lives inside that panel
+/// rather than directly in the pane. The guard checks that chain: `App` mounts `EditorPane`,
+/// `EditorPane` renders the ceremony panel, and the panel renders the dialog. The end-to-end
+/// claim ("click the card, press Sign…, the dialog appears") is the mounted case in
+/// `src/App.protect-sign.test.tsx`, which a source scan cannot replace.
 #[test]
 fn the_sign_dialog_is_mounted_in_the_app_not_only_imported() {
     let pane = frontend_file("src/components/EditorPane.tsx");
     let pane_body = without_import_lines(&pane);
     assert!(
-        pane_body.contains("<SignAction"),
-        "the tool-settings host never renders `<SignAction`, so a user has no way to sign a \
-         document -- the same unreachable-surface defect `sign_save` had"
+        pane_body.contains("<SigningCeremonyPanel"),
+        "the tool-settings host never renders `<SigningCeremonyPanel`, so a user has no way to \
+         reach the signing ceremony -- the same unreachable-surface defect `sign_save` had"
     );
     assert!(
-        !pane_body.contains("<SignDialog") || pane_body.contains("<SignAction"),
-        "SignDialog is mounted directly, bypassing the trigger that owns it"
+        !pane_body.contains("<SignDialog"),
+        "SignDialog is mounted directly in the pane, bypassing the ceremony panel that owns it"
+    );
+
+    let panel = frontend_file("src/components/SigningCeremonyPanel.tsx");
+    let panel_body = without_import_lines(&panel);
+    assert!(
+        panel_body.contains("<SignDialog"),
+        "the signing ceremony panel never renders `<SignDialog`, so the confirm-seal step is \
+         unreachable from the panel that leads into it"
     );
 
     let app = frontend_file("src/App.tsx");
@@ -374,10 +382,16 @@ fn the_sign_dialog_sends_a_certificate_file_path_not_a_certificate_blob() {
             );
         }
     }
-    // And the store must be described as not yet usable, rather than offered as a working source.
+    // P3.9.2: the store is a selectable identity now, through its own command. The DER hex must
+    // travel as `certificateDerHex`, never be dressed up as a file path.
     assert!(
-        dialog.contains("not available yet"),
-        "the store listing cannot sign yet; the dialog must say so instead of offering it"
+        without_comments.contains("await signDocumentWithStoreCertificate("),
+        "the dialog must send a store certificate through its own command at the call site, \
+         not merely import it"
+    );
+    assert!(
+        without_comments.contains("certificateDerHex: selectedStore"),
+        "the store certificate's DER hex must be sent as `certificateDerHex`"
     );
 }
 

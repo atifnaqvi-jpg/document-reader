@@ -709,6 +709,45 @@ export interface SignRequest {
   location?: string;
 }
 
+/** The four states of a local signing ceremony (P3.9.2). */
+export type CeremonyState = "unsigned" | "partially-signed" | "sealed" | "rejected";
+
+/**
+ * The local signing ceremony for one document, as the backend persists it (P3.9.2).
+ *
+ * No password is carried here: the PFX path and store certificate DER identify the chosen
+ * identity, and the password is asked for again at the confirm-seal step.
+ */
+export interface SigningCeremony {
+  documentId: string;
+  state: CeremonyState;
+  pfxPath: string | null;
+  storeCertificateDerHex: string | null;
+  certificationLevel: number | null;
+  reason: string | null;
+  location: string | null;
+  signedPath: string | null;
+  updatedAt: number;
+}
+
+/** The non-secret draft a ceremony panel persists between openings. */
+export interface CeremonyDraft {
+  pfxPath?: string | null;
+  storeCertificateDerHex?: string | null;
+  certificationLevel?: number | null;
+  reason?: string | null;
+  location?: string | null;
+}
+
+/** What signing with a Windows-store certificate needs (P3.9.2). */
+export interface StoreSignRequest {
+  documentId: string;
+  certificateDerHex: string;
+  certificationLevel?: number;
+  reason?: string;
+  location?: string;
+}
+
 /**
  * What an import actually stored (P3.2 D-SG4, `import_trust_anchor` / `import_trust_crl`).
  *
@@ -811,6 +850,11 @@ export interface SignatureBadge {
   isGreen: boolean;
   /** The declared DocMDP level (1..3) when this is a certification signature. */
   certificationLevel: number | null;
+  /**
+   * The local signing ceremony state (P3.9.2). Optional so a payload from an older backend still
+   * renders; missing reads as `unsigned`.
+   */
+  ceremony?: CeremonyState;
 }
 
 /**

@@ -101,7 +101,9 @@ export const CATALOGUE: CatalogueEntry[] = [
     id: "certificate",
     label: "Use a certificate",
     hint: "Sign with a certificate and check an existing signature",
-    surface: "dialog",
+    // P3.9.2: the ceremony is a panel beside the page (the 2026-12-16 ruling); the confirm-seal
+    // step stays a dialog reached from the panel, not the card's surface.
+    surface: "panel",
     needsDocument: true,
   },
   {

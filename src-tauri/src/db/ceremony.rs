@@ -1,0 +1,245 @@
+//! Local signing-ceremony state (P3.9.2).
+//!
+//! A signing ceremony is a workflow state per document, not a property of the PDF:
+//! `unsigned -> partially-signed -> sealed` (or `rejected`). It lives in SQLite beside the
+//! document so closing and reopening the app resumes a ceremony mid-way, and rejecting a
+//! ceremony records the decision without touching the file — a rejected ceremony is a state, not
+//! a lost file.
+//!
+//! Nothing secret is stored here. The PFX path and the store certificate's DER identify *which*
+//! identity was chosen; the PFX password is asked for again at seal time and is never written to
+//! disk (T10).
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::model::AppError;
+
+/// The four states a signing ceremony can be in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CeremonyState {
+    Unsigned,
+    PartiallySigned,
+    Sealed,
+    Rejected,
+}
+
+impl CeremonyState {
+    /// The stored and serialised name. Deliberately spelled out rather than derived: this is a
+    /// storage format and crosses the IPC boundary, so a variant rename must not silently change
+    /// what older rows mean.
+    pub fn code(self) -> &'static str {
+        match self {
+            CeremonyState::Unsigned => "unsigned",
+            CeremonyState::PartiallySigned => "partially-signed",
+            CeremonyState::Sealed => "sealed",
+            CeremonyState::Rejected => "rejected",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, AppError> {
+        match value {
+            "unsigned" => Ok(CeremonyState::Unsigned),
+            "partially-signed" => Ok(CeremonyState::PartiallySigned),
+            "sealed" => Ok(CeremonyState::Sealed),
+            "rejected" => Ok(CeremonyState::Rejected),
+            other => Err(AppError::Other(format!(
+                "stored signing ceremony state `{other}` is not one of the four known states"
+            ))),
+        }
+    }
+}
+
+/// The draft a ceremony carries between openings, without any secret.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CeremonyDraft {
+    pub pfx_path: Option<String>,
+    pub store_certificate_der_hex: Option<String>,
+    pub certification_level: Option<i64>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+}
+
+/// The full persisted ceremony row as the UI reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SigningCeremony {
+    pub document_id: String,
+    pub state: CeremonyState,
+    pub pfx_path: Option<String>,
+    pub store_certificate_der_hex: Option<String>,
+    pub certification_level: Option<i64>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub signed_path: Option<String>,
+    pub updated_at: i64,
+}
+
+impl SigningCeremony {
+    fn unsigned(document_id: &str) -> Self {
+        Self {
+            document_id: document_id.to_string(),
+            state: CeremonyState::Unsigned,
+            pfx_path: None,
+            store_certificate_der_hex: None,
+            certification_level: None,
+            reason: None,
+            location: None,
+            signed_path: None,
+            updated_at: 0,
+        }
+    }
+}
+
+/// Read a document's ceremony, or the unsigned default when it has never had one.
+pub fn get(connection: &Connection, document_id: &str) -> Result<SigningCeremony, AppError> {
+    let row = connection
+        .query_row(
+            "SELECT document_id, state, pfx_path, store_certificate_der_hex,
+                    certification_level, reason, location, signed_path, updated_at
+               FROM SigningCeremony WHERE document_id = ?1",
+            params![document_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<i64>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
+                    row.get::<_, i64>(8)?,
+                ))
+            },
+        )
+        .optional()?;
+
+    let Some((
+        document_id,
+        state,
+        pfx_path,
+        store_certificate_der_hex,
+        certification_level,
+        reason,
+        location,
+        signed_path,
+        updated_at,
+    )) = row
+    else {
+        return Ok(SigningCeremony::unsigned(document_id));
+    };
+
+    Ok(SigningCeremony {
+        document_id,
+        state: CeremonyState::parse(&state)?,
+        pfx_path,
+        store_certificate_der_hex,
+        certification_level,
+        reason,
+        location,
+        signed_path,
+        updated_at,
+    })
+}
+
+/// Begin or update a ceremony, persisting the draft without touching the document.
+///
+/// Allowed from every state: `unsigned` starts a ceremony, `rejected` starts a fresh attempt
+/// after a refusal, and `sealed` starts another ceremony over a document that already carries a
+/// signature. The previous signed path is cleared because the new ceremony has not sealed yet.
+pub fn begin(
+    connection: &Connection,
+    document_id: &str,
+    draft: CeremonyDraft,
+    now: i64,
+) -> Result<SigningCeremony, AppError> {
+    if let Some(level) = draft.certification_level {
+        if !(1..=3).contains(&level) {
+            return Err(AppError::Other(format!(
+                "certification level {level} is not defined; the levels are 1 (no changes), \
+                 2 (form filling and signatures) and 3 (annotations as well)"
+            )));
+        }
+    }
+
+    let reason = normalise(draft.reason);
+    let location = normalise(draft.location);
+
+    connection.execute(
+        "INSERT INTO SigningCeremony
+            (document_id, state, pfx_path, store_certificate_der_hex, certification_level,
+             reason, location, signed_path, updated_at)
+         VALUES (?1, 'partially-signed', ?2, ?3, ?4, ?5, ?6, NULL, ?7)
+         ON CONFLICT(document_id) DO UPDATE SET
+            state = excluded.state,
+            pfx_path = excluded.pfx_path,
+            store_certificate_der_hex = excluded.store_certificate_der_hex,
+            certification_level = excluded.certification_level,
+            reason = excluded.reason,
+            location = excluded.location,
+            signed_path = NULL,
+            updated_at = excluded.updated_at",
+        params![
+            document_id,
+            draft.pfx_path,
+            draft.store_certificate_der_hex,
+            draft.certification_level,
+            reason,
+            location,
+            now,
+        ],
+    )?;
+    get(connection, document_id)
+}
+
+/// Record that the confirm-seal step wrote a signed copy.
+pub fn seal(
+    connection: &Connection,
+    document_id: &str,
+    signed_path: &str,
+    now: i64,
+) -> Result<SigningCeremony, AppError> {
+    connection.execute(
+        "INSERT INTO SigningCeremony (document_id, state, signed_path, updated_at)
+         VALUES (?1, 'sealed', ?2, ?3)
+         ON CONFLICT(document_id) DO UPDATE SET
+            state = excluded.state,
+            signed_path = excluded.signed_path,
+            updated_at = excluded.updated_at",
+        params![document_id, signed_path, now],
+    )?;
+    get(connection, document_id)
+}
+
+/// Record a rejection without touching the document file.
+pub fn reject(
+    connection: &Connection,
+    document_id: &str,
+    now: i64,
+) -> Result<SigningCeremony, AppError> {
+    let current = get(connection, document_id)?;
+    if current.state == CeremonyState::Sealed {
+        return Err(AppError::Other(
+            "a sealed signing ceremony cannot be rejected; the signed copy is already written"
+                .to_string(),
+        ));
+    }
+    connection.execute(
+        "INSERT INTO SigningCeremony (document_id, state, updated_at)
+         VALUES (?1, 'rejected', ?2)
+         ON CONFLICT(document_id) DO UPDATE SET
+            state = excluded.state,
+            updated_at = excluded.updated_at",
+        params![document_id, now],
+    )?;
+    get(connection, document_id)
+}
+
+/// Blank text is absence, not a value stored as spaces.
+fn normalise(value: Option<String>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}

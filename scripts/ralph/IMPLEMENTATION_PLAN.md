@@ -2503,9 +2503,10 @@ layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row 
 copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
 (`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
 selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
-installer (Q9). P3.9 still waits for C-9/U-3 as well as P3.8.
+installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1 and P3.9.2
+have landed, and P3.9.3 is the next startable row.
 
-## Backlog — P3.9 waits for P3.8 and C-9/U-3 (ruled 2026-12-16)
+## Backlog — P3.9 (gate cleared: P3.8 and C-9/U-3 are `[x]`; ruled 2026-12-16)
 
 **Ruled 2026-12-16 (operator): P3.9 (six rows) goes in the backlog, to be taken up only once these
 two are completed:**
@@ -2524,10 +2525,15 @@ the gate above clears:
   `winstore.rs` signs through CNG/CryptoAPI without exporting the key. The Windows signing path
   needs a Windows run to execute; Linux proves both transports through one `&dyn Signer` helper
   and the off-Windows refusal. Next row: P3.9.2.
-- **[ ] P3.9.2** the signing ceremony panel (a panel arm; the `certificate` card's surface
+- **[x] P3.9.2** the signing ceremony panel (a panel arm; the `certificate` card's surface
   changes `dialog` → `panel` in the same commit). **Ruled 2026-12-16: a panel beside the page,
   not a dialog sequence; the confirm-seal step stays a dialog.** See
-  `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` §5a.
+  `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` §5a. **Landed 2026-12-19:** persisted ceremony table
+  (`unsigned` / `partially-signed` / `sealed` / `rejected`) and commands; `SigningCeremonyPanel`
+  in the `certificate` panel arm, with `SignDialog` as the confirm-seal dialog; store certificates
+  with a private key are selectable and sign through `sign_document_with_store_certificate`
+  (`StoreSigner`, key stays in the OS); badge carries `ceremony` beside the four-state verdict;
+  rejecting records a state and leaves the file untouched. Next row: P3.9.3.
 - **[ ] P3.9.3** the audit trail (append-only, local).
 - **[ ] P3.9.4** the verification report (printable, states the badge's limits).
 - **[ ] P3.9.5** signature fields (owner + state).

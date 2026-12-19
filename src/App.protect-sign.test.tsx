@@ -95,6 +95,28 @@ function shellWithDocument(): FakeBackend {
     certificationLevel: null,
   }));
   fake.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+  fake.on("signing_ceremony", () => ({
+    documentId: "maastricht",
+    state: "unsigned",
+    pfxPath: null,
+    storeCertificateDerHex: null,
+    certificationLevel: null,
+    reason: null,
+    location: null,
+    signedPath: null,
+    updatedAt: 0,
+  }));
+  fake.on("begin_signing_ceremony", (args: Record<string, unknown>) => ({
+    documentId: "maastricht",
+    state: "partially-signed",
+    pfxPath: args.pfxPath ?? null,
+    storeCertificateDerHex: args.storeCertificateDerHex ?? null,
+    certificationLevel: args.certificationLevel ?? null,
+    reason: args.reason ?? null,
+    location: args.location ?? null,
+    signedPath: null,
+    updatedAt: 1,
+  }));
   fake.on("list_trust_anchors", () => []);
   fake.on("list_trust_crls", () => []);
   return fake;

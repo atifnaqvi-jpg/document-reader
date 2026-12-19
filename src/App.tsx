@@ -577,7 +577,9 @@ function Workspace() {
                 {/* D-SG7 requires the badge to be *rendered*, not merely computed. Mounted here rather
                     than inside a pane so it is never conditional on which pane is open: a signature
                     the user cannot see is a check they cannot benefit from. */}
-                {selected && <SignatureBadgeChip documentId={selected.id} />}
+                {selected && (
+                  <SignatureBadgeChip documentId={selected.id} signedTick={signedTick} />
+                )}
                 {/* P3.7d D-4: Protect and Sign are no longer mounted here. They were the last two
                     actions rendered unconditionally in the document row, so they appeared for every
                     open document whether or not the user had chosen anything -- the always-on

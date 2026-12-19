@@ -1,0 +1,212 @@
+/**
+ * P3.9.2: the signing ceremony panel persists state and leads into the confirm-seal dialog.
+ *
+ * The two acceptance facts are exercised here through the real `invoke.ts` layer: a ceremony
+ * closed mid-way reopens with the same draft, and a rejected ceremony is a recorded state that
+ * does not touch the document. The backend's own persistence across a database close is covered in
+ * `src-tauri/tests/signing_ceremony.rs`.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { installFakeBackend, type FakeBackend } from "../test/tauri";
+import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
+import type { SigningCeremony } from "../api/types";
+
+let backend: FakeBackend | null = null;
+
+afterEach(() => {
+  backend?.teardown();
+  backend = null;
+  vi.restoreAllMocks();
+});
+
+function ceremony(overrides: Partial<SigningCeremony> = {}): SigningCeremony {
+  return {
+    documentId: "doc-1",
+    state: "unsigned",
+    pfxPath: null,
+    storeCertificateDerHex: null,
+    certificationLevel: null,
+    reason: null,
+    location: null,
+    signedPath: null,
+    updatedAt: 0,
+    ...overrides,
+  };
+}
+
+function certificate(overrides: Record<string, unknown> = {}) {
+  return {
+    derHex: "30aa",
+    subject: "CN=Ada Lovelace",
+    issuer: "CN=Test CA",
+    serialHex: "01",
+    keyAlgorithm: "RSA",
+    notBefore: "2020-01-01T00:00:00Z",
+    notAfter: "2040-01-01T00:00:00Z",
+    canSign: true,
+    expired: false,
+    ...overrides,
+  };
+}
+
+function stubTrust(fake: FakeBackend) {
+  fake.on("list_trust_anchors", () => []);
+  fake.on("list_trust_crls", () => []);
+}
+
+describe("P3.9.2: the signing ceremony panel", () => {
+  it("resumes a persisted mid-ceremony state and prefills the confirm-seal dialog", async () => {
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () =>
+      ceremony({
+        state: "partially-signed",
+        pfxPath: "/tmp/signer.pfx",
+        certificationLevel: 2,
+        reason: "approve the report",
+        location: "Leeds",
+      }),
+    );
+    backend.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+    backend.on("begin_signing_ceremony", () =>
+      ceremony({
+        state: "partially-signed",
+        pfxPath: "/tmp/signer.pfx",
+        certificationLevel: 2,
+        reason: "approve the report",
+        location: "Leeds",
+        updatedAt: 1,
+      }),
+    );
+    stubTrust(backend);
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+
+    const panel = await screen.findByRole("region", { name: "Signing ceremony" });
+    expect(await within(panel).findByText("partially signed")).toBeInTheDocument();
+    expect(within(panel).getByText("/tmp/signer.pfx")).toBeInTheDocument();
+    expect(within(panel).getByText("Certification P=2")).toBeInTheDocument();
+    expect(within(panel).getByText("approve the report")).toBeInTheDocument();
+
+    // The confirm-seal step is still a dialog, led into by the panel.
+    expect(screen.queryByRole("dialog", { name: "Sign document" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Sign…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign document" });
+    expect(within(dialog).getByText("/tmp/signer.pfx")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByRole("radio", { name: /Form filling and signing/ }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    expect(
+      (within(dialog).getByLabelText(/Reason/) as HTMLInputElement).value,
+    ).toBe("approve the report");
+  });
+
+  it("closing and reopening mid-ceremony resumes the same state and identity", async () => {
+    let stored = ceremony();
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ({ ...stored }));
+    backend.on("list_signing_certificates", () => ({ certificates: [certificate()], skipped: [] }));
+    backend.on("begin_signing_ceremony", (args: Record<string, unknown>) => {
+      stored = ceremony({
+        state: "partially-signed",
+        pfxPath: (args.pfxPath as string | null) ?? null,
+        storeCertificateDerHex: (args.storeCertificateDerHex as string | null) ?? null,
+        certificationLevel: (args.certificationLevel as number | null) ?? null,
+        reason: (args.reason as string | null) ?? null,
+        location: (args.location as string | null) ?? null,
+        updatedAt: 1,
+      });
+      return { ...stored };
+    });
+    stubTrust(backend);
+
+    const first = render(<SigningCeremonyPanel documentId="doc-1" />);
+    await screen.findByText("unsigned");
+    fireEvent.click(screen.getByRole("button", { name: "Sign…" }));
+    await waitFor(() => expect(backend!.callsTo("begin_signing_ceremony").length).toBeGreaterThan(0));
+    expect(backend!.callsTo("begin_signing_ceremony")[0].documentId).toBe("doc-1");
+
+    fireEvent.click(await screen.findByRole("radio", { name: /CN=Ada Lovelace/ }));
+    await waitFor(() => expect(stored.storeCertificateDerHex).toBe("30aa"));
+    await waitFor(() => expect(stored.state).toBe("partially-signed"));
+    first.unmount();
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+    const reopened = await screen.findByRole("region", { name: "Signing ceremony" });
+    expect(await within(reopened).findByText("partially signed")).toBeInTheDocument();
+    expect(within(reopened).getByText("Windows certificate store")).toBeInTheDocument();
+  });
+
+  it("records a rejected ceremony as a state without signing or touching the document", async () => {
+    let stored = ceremony({
+      state: "partially-signed",
+      pfxPath: "/tmp/signer.pfx",
+    });
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ({ ...stored }));
+    backend.on("reject_signing_ceremony", () => {
+      stored = { ...stored, state: "rejected", updatedAt: 2 };
+      return { ...stored };
+    });
+    backend.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+    stubTrust(backend);
+
+    render(<SigningCeremonyPanel documentId="doc-1" />);
+    await screen.findByText("partially signed");
+    fireEvent.click(screen.getByRole("button", { name: "Reject ceremony" }));
+
+    expect(await screen.findByText("rejected")).toBeInTheDocument();
+    expect(backend!.callsTo("reject_signing_ceremony")).toEqual([{ documentId: "doc-1" }]);
+    expect(backend!.callsTo("sign_document")).toHaveLength(0);
+    expect(backend!.callsTo("sign_document_with_store_certificate")).toHaveLength(0);
+    expect(screen.getByText(/not changed/)).toBeInTheDocument();
+  });
+
+  it("shows the sealed state and the written copy after the confirm-seal step succeeds", async () => {
+    let stored = ceremony({
+      state: "partially-signed",
+      storeCertificateDerHex: "30aa",
+    });
+    backend = installFakeBackend();
+    backend.on("signing_ceremony", () => ({ ...stored }));
+    backend.on("list_signing_certificates", () => ({ certificates: [certificate()], skipped: [] }));
+    backend.on("sign_document_with_store_certificate", () => {
+      stored = {
+        ...stored,
+        state: "sealed",
+        signedPath: "/tmp/doc (signed).pdf",
+        updatedAt: 3,
+      };
+      return {
+        path: "/tmp/doc (signed).pdf",
+        byteRange: [0, 1, 2, 3],
+        contentDigest: "ab",
+      };
+    });
+    stubTrust(backend);
+    const onSigned = vi.fn();
+
+    render(<SigningCeremonyPanel documentId="doc-1" onSigned={onSigned} />);
+    await screen.findByText("partially signed");
+    fireEvent.click(screen.getByRole("button", { name: "Sign…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign document" });
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByRole("button", { name: "Sign" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign" }));
+
+    await waitFor(() =>
+      expect(backend!.callsTo("sign_document_with_store_certificate")).toHaveLength(1),
+    );
+    expect(await screen.findByText("sealed")).toBeInTheDocument();
+    expect(screen.getByText("/tmp/doc (signed).pdf")).toBeInTheDocument();
+    await waitFor(() => expect(onSigned).toHaveBeenCalled());
+  });
+});

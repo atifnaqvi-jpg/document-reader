@@ -15,7 +15,7 @@ import { FillSignPanel } from "./FillSignPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { OcrPanel } from "./OcrPanel";
 import { ProtectAction } from "./ProtectDialog";
-import { SignAction } from "./SignDialog";
+import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
 import { selectionForTool } from "./ToolRail";
 import type { PanelToolId } from "./toolCatalogue";
 
@@ -329,10 +329,11 @@ export function EditorPane({
           // row so it is summoned like every other tool -- only the card's click puts it on screen.
           <ProtectAction documentId={entry.id} />
         ) : panelTool === "certificate" ? (
-          // P3.7d D-4: Sign's cryptographic flow has its own panel. It stays out of the Fill & Sign
-          // panel deliberately: §10.2 forbids the visual label sitting beside a cryptographic
-          // control, where a reader would take one as a verdict on the other.
-          <SignAction
+          // P3.9.2: the signing ceremony is the `certificate` tool's panel; the confirm-seal step
+          // remains the dialog it leads into. It stays out of the Fill & Sign panel deliberately:
+          // §10.2 forbids the visual label sitting beside a cryptographic control, where a reader
+          // would take one as a verdict on the other.
+          <SigningCeremonyPanel
             documentId={entry.id}
             signedTick={signedTick}
             onSigned={() => onSigned?.()}

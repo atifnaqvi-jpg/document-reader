@@ -111,6 +111,21 @@ CREATE TABLE IF NOT EXISTS Redaction (
 
 CREATE INDEX IF NOT EXISTS idx_redaction_document ON Redaction(document_id);
 CREATE INDEX IF NOT EXISTS idx_redaction_document_page ON Redaction(document_id, page);
+
+-- P3.9.2: the local signing ceremony per document. Workflow state, not document content, so it
+-- lives beside the library row and survives closing the app mid-ceremony. The draft columns
+-- identify *which* identity and disclosure choice were made; no password ever lands here.
+CREATE TABLE IF NOT EXISTS SigningCeremony (
+  document_id                  TEXT PRIMARY KEY REFERENCES Document(id) ON DELETE CASCADE,
+  state                        TEXT NOT NULL,
+  pfx_path                     TEXT,
+  store_certificate_der_hex    TEXT,
+  certification_level          INTEGER,
+  reason                       TEXT,
+  location                     TEXT,
+  signed_path                  TEXT,
+  updated_at                   INTEGER NOT NULL
+);
 "#;
 
 pub fn apply(connection: &Connection) -> Result<(), AppError> {

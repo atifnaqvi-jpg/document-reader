@@ -26,7 +26,14 @@ import { getSignatureBadge } from "../api/invoke";
 /** The state before the first answer arrives. Not `unknown`: nothing has been asked yet. */
 type Pending = { kind: "pending" };
 
-export function SignatureBadgeChip({ documentId }: { documentId: string }) {
+export function SignatureBadgeChip({
+  documentId,
+  signedTick = 0,
+}: {
+  documentId: string;
+  /** Bumped after a sign so the badge re-reads both the file and its ceremony state (P3.9.2). */
+  signedTick?: number;
+}) {
   const [state, setState] = useState<SignatureBadge | Pending | { kind: "error"; message: string }>({
     kind: "pending",
   });
@@ -49,7 +56,7 @@ export function SignatureBadgeChip({ documentId }: { documentId: string }) {
     return () => {
       live = false;
     };
-  }, [documentId]);
+  }, [documentId, signedTick]);
 
   useEffect(() => load(), [load]);
 
@@ -72,6 +79,7 @@ export function SignatureBadgeChip({ documentId }: { documentId: string }) {
   // one thing D-SG7 forbids. The state string stays available for styling and for `data-state`,
   // but it cannot paint the badge green.
   const modifier = badge.isGreen ? "sig-badge--valid" : "sig-badge--neutral";
+  const ceremony = badge.ceremony ?? "unsigned";
 
   return (
     <span className="sig-badge-wrap">
@@ -79,6 +87,7 @@ export function SignatureBadgeChip({ documentId }: { documentId: string }) {
         type="button"
         className={`sig-badge ${modifier}`}
         data-state={badge.badge}
+        data-ceremony={ceremony}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -94,6 +103,11 @@ export function SignatureBadgeChip({ documentId }: { documentId: string }) {
               and this says what this particular document lacked. */}
           {badge.reason !== undefined && badge.reason !== "" && (
             <li className="sig-badge__reason">{badge.reason}</li>
+          )}
+          {/* P3.9.2: the ceremony state is a separate workflow fact, never a replacement for the
+              four-state cryptographic verdict above. */}
+          {ceremony !== "unsigned" && (
+            <li className="sig-badge__ceremony">signing ceremony: {ceremony}</li>
           )}
         </ul>
       )}

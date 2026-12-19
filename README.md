@@ -46,7 +46,7 @@ read only from the document itself or from certificates the user imports.
   fetched. With nothing imported a sound signature reads `unknown`, never
   `valid`; importing the issuer's certificate and its revocation list is what
   lets a signature read `valid`. Signing with a certificate from the Windows
-  store is not available yet; import the certificate's `.pfx` instead.
+  store: choose a certificate with a private key from the store, or import a `.pfx`.
 - **OCR:** scanned pages with no text layer are recognised on-device (bundled
   tesseract, English) so their words are searchable; nothing leaves the machine.
 - **Not in v1:** EPUB/DOCX, any form of sync or cloud.
@@ -208,7 +208,7 @@ cd src-tauri && PDFIUM_LIBRARY_PATH="$PWD/resources/libpdfium.so" \
   cargo test -- --include-ignored
 ```
 
-With the variable set, the full suite is **1400 passed, 0 ignored** (the pinned
+With the variable set, the full suite is **1408 passed, 0 ignored** (the pinned
 count the gate asserts). Without it the PDFium-backed tests fail with
 `PdfiumUnavailable` rather than skipping, because this shape asks libtest to run
 them. The Windows job in `ci.yml` fetches `pdfium.dll` and runs with the variable

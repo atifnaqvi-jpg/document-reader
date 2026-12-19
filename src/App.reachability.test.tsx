@@ -93,6 +93,17 @@ function shellWithDocument(): FakeBackend {
     detail: null,
   }));
   fake.on("list_signing_certificates", () => ({ certificates: [], skipped: [] }));
+  fake.on("signing_ceremony", () => ({
+    documentId: "maastricht",
+    state: "unsigned",
+    pfxPath: null,
+    storeCertificateDerHex: null,
+    certificationLevel: null,
+    reason: null,
+    location: null,
+    signedPath: null,
+    updatedAt: 0,
+  }));
   fake.on("list_trust_anchors", () => []);
   fake.on("list_trust_crls", () => []);
   return fake;
@@ -172,10 +183,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
     find: () => screen.getByRole("heading", { name: "Redact" }),
   },
   certificate: {
-    kind: "dialog",
-    trigger: "Sign…",
-    find: () => screen.getByRole("dialog", { name: "Sign document" }),
-    query: () => screen.queryByRole("dialog", { name: "Sign document" }),
+    // P3.9.2: the card now lands on the signing ceremony panel; the confirm-seal dialog is one
+    // step inside it, reached by the panel's Sign… trigger.
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Signing ceremony" }),
   },
   organize: {
     kind: "panel",

@@ -731,6 +731,61 @@ button:disabled {
   padding: 0.5rem 0.75rem;
 }
 
+/* P3.9.2: the signing ceremony panel sits inside the tool-settings host beside the page. */
+.ceremony-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 6px;
+}
+
+.ceremony-panel h3 {
+  margin: 0;
+  font-size: 0.95em;
+}
+
+.ceremony-panel__state {
+  margin: 0;
+}
+
+.ceremony-panel__draft {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.ceremony-panel__draft dt {
+  color: var(--text-muted, #57606a);
+}
+
+.ceremony-panel__draft dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ceremony-panel__sealed,
+.ceremony-panel__error {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.ceremony-panel__sealed {
+  color: var(--ok, #1a7f37);
+}
+
+.ceremony-panel__error {
+  color: var(--danger, #d1242f);
+}
+
+.ceremony-panel__actions {
+  display: flex;
+  gap: 6px;
+}
+
 .editor-confirm .path,
 .editor-saved .path {
   font-family: ui-monospace, monospace;

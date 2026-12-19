@@ -171,5 +171,45 @@ describe("the signature badge", () => {
     expect(chip.className).toContain("sig-badge--error");
     expect(screen.queryByRole("button", { name: "modified" })).toBeNull();
   });
+
+  it("reads the ceremony state beside the four-state cryptographic verdict (P3.9.2)", async () => {
+    withBadge({
+      badge: "unsigned",
+      lines: ["this document carries no signature"],
+      isGreen: false,
+      certificationLevel: null,
+      ceremony: "partially-signed",
+    });
+    render(<SignatureBadgeChip documentId="doc-1" />);
+    const chip = await screen.findByRole("button", { name: "unsigned" });
+    expect(chip.getAttribute("data-ceremony")).toBe("partially-signed");
+    chip.click();
+    expect(await screen.findByText("signing ceremony: partially-signed")).toBeTruthy();
+    // The cryptographic verdict is untouched: a ceremony in progress does not turn the badge green.
+    expect(chip.className).not.toContain("sig-badge--valid");
+  });
+
+  it("re-reads when the shell bumps signedTick after a sign", async () => {
+    let reads = 0;
+    backend = installFakeBackend();
+    backend.on("signature_badge", () => {
+      reads += 1;
+      return {
+        badge: reads === 1 ? "unsigned" : "unknown",
+        lines: [],
+        isGreen: false,
+        certificationLevel: null,
+        ceremony: reads === 1 ? "partially-signed" : "sealed",
+      };
+    });
+    const view = render(<SignatureBadgeChip documentId="doc-1" signedTick={0} />);
+    const chip = await screen.findByRole("button", { name: "unsigned" });
+    expect(chip.getAttribute("data-ceremony")).toBe("partially-signed");
+
+    view.rerender(<SignatureBadgeChip documentId="doc-1" signedTick={1} />);
+    const refreshed = await screen.findByRole("button", { name: "unknown" });
+    expect(refreshed.getAttribute("data-ceremony")).toBe("sealed");
+    await waitFor(() => expect(backend!.callsTo("signature_badge")).toHaveLength(2));
+  });
 });
 

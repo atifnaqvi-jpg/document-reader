@@ -406,8 +406,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1270 ]; then
-            echo "::error::only $passed tests ran; 1270 is the measured baseline. A test stopped being collected."
+          if [ "$passed" -lt 1278 ]; then
+            echo "::error::only $passed tests ran; 1278 is the measured baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -663,7 +663,7 @@ jobs:
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
           # The figure above (1249) is P3.5's and the derivation block describes that tree; it has
           # not been re-totalled since. The current floor is the measured Linux INCLUDED_PASSED
-          # (1400) less the Linux-only tests: `1400 - 3 - 20 + 3 - 1 - 1 = 1378` (the first
+          # (1408) less the Linux-only tests: `1408 - 3 - 20 + 3 - 1 - 1 = 1386` (the first
           # `- 1` is the one Windows-only test the two new `App.css` guards displace, so the delta
           # still nets out; the last `- 1` is P3.9.1's `cfg(not(windows))` store-refusal test).
           # P3.7d D-2 moved it 1329 -> 1330 with one new cross-platform text guard; D-6 moved it
@@ -676,12 +676,12 @@ jobs:
           # guard that holds both Windows-step skip counts to the tree, and 1341 -> 1343 with
           # L-15's two guards that hold the gap analysis to the tree it describes, and 1343 ->
           # 1345 with L-16's two guards that hold `docs/P3-PLAN.md`'s preamble and phase rows to
-          # the programme that shipped, and 1345 -> 1346 with L-17's pointer-parser guard, and 1346 -> 1347 with L-18's release-notes guard, 1347 -> 1348 with P3.8.1's wording guard, and 1348 -> 1365 with P3.8.3's layer and mapping guards (+15 plain unit tests, +2 PDFium-gated tests), 1365 -> 1370 with P3.8.4's searchable-copy tests (+4 plain, +1 PDFium-and-engine-gated), 1370 -> 1372 with P3.8.5's per-page outcome tests (+2 plain), 1372 -> 1376 with C-9 / U-3's four page-op restore tests (+4 plain), 1376 -> 1378 with P3.9.1's signer-seam tests (+2 cross-platform, +1 Linux-only), a
+          # the programme that shipped, and 1345 -> 1346 with L-17's pointer-parser guard, and 1346 -> 1347 with L-18's release-notes guard, 1347 -> 1348 with P3.8.1's wording guard, and 1348 -> 1365 with P3.8.3's layer and mapping guards (+15 plain unit tests, +2 PDFium-gated tests), 1365 -> 1370 with P3.8.4's searchable-copy tests (+4 plain, +1 PDFium-and-engine-gated), 1370 -> 1372 with P3.8.5's per-page outcome tests (+2 plain), 1372 -> 1376 with C-9 / U-3's four page-op restore tests (+4 plain), 1376 -> 1378 with P3.9.1's signer-seam tests (+2 cross-platform, +1 Linux-only), P3.9.2's signing-ceremony tests (+8 cross-platform), a
           # committed-text read like the rest.
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1378) {
+          if ($passed -lt 1386) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }
