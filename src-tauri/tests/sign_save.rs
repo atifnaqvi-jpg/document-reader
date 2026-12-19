@@ -16,6 +16,9 @@ use cms_verifier::{extract_signature, public_key_from_certificate, verify_indepe
 
 use document_reader_lib::editor::signature::pfx::{import_bytes, ImportedIdentity};
 use document_reader_lib::editor::signature::sign::{sign_save, signed_path};
+use document_reader_lib::editor::signature::signer::Signer;
+use document_reader_lib::editor::signature::winstore::StoreSigner;
+use document_reader_lib::model::AppError;
 use lopdf::{dictionary, Document, Object};
 
 const PFX_PASSWORD: &str = "correct-horse";
@@ -255,5 +258,148 @@ fn the_signed_name_is_alongside_the_original_and_takes_the_first_free_slot() {
         signed_path(Path::new("C:/docs/notes"), |_| false).unwrap(),
         PathBuf::from("C:/docs/notes (signed).pdf"),
         "a document without an extension still gets .pdf"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// P3.9.1: the signing-transport seam, exercised through the same save path.
+// ---------------------------------------------------------------------------------------------
+
+/// An independent implementor of the seam: it owns a key in this process rather than a PFX
+/// archive object, and it exposes only the trait's methods and the signing primitive.
+struct ExternalKeySigner {
+    label: String,
+    chain: Vec<Vec<u8>>,
+    key: rsa::RsaPrivateKey,
+    signed_bytes: std::cell::Cell<usize>,
+}
+
+impl ExternalKeySigner {
+    fn from_identity(identity: &ImportedIdentity) -> Self {
+        use rsa::pkcs1::DecodeRsaPrivateKey;
+        use rsa::pkcs8::DecodePrivateKey;
+
+        let key = rsa::RsaPrivateKey::from_pkcs8_der(&identity.key_der)
+            .or_else(|_| rsa::RsaPrivateKey::from_pkcs1_der(&identity.key_der))
+            .expect("the fixture key parses");
+        Self {
+            label: "external key".to_string(),
+            chain: identity.chain.clone(),
+            key,
+            signed_bytes: std::cell::Cell::new(0),
+        }
+    }
+}
+
+impl Signer for ExternalKeySigner {
+    fn label(&self) -> &str {
+        &self.label
+    }
+
+    fn chain(&self) -> &[Vec<u8>] {
+        &self.chain
+    }
+
+    fn sign_rsa_sha256(&self, message: &[u8]) -> Result<Vec<u8>, AppError> {
+        use sha2::Digest;
+
+        self.signed_bytes.set(message.len());
+        let digest = sha2::Sha256::digest(message);
+        self.key
+            .sign(rsa::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest)
+            .map_err(|error| AppError::SignatureBuildFailed(error.to_string()))
+    }
+}
+
+/// Sign and independently verify through the trait only. This helper cannot name a concrete
+/// transport: if the save path needed `ImportedIdentity`, it would not compile here.
+fn sign_and_verify_through(signer: &dyn Signer, name: &str) {
+    let (_dir, source) = source_on_disk(name, "P3.9.1 signer seam");
+    let outcome = sign_save(&source, signer).expect("signing succeeds through the seam");
+    let written = std::fs::read(&outcome.path).expect("read the signed file");
+    let (der, covered) = extract_signature(&written);
+    let public_key = public_key_from_certificate(&signer.chain()[0]);
+    let checked = verify_independently(&der, &covered, &public_key)
+        .expect("the file verifies against the transport's entity certificate");
+    assert_eq!(
+        checked,
+        outcome.content_digest.to_vec(),
+        "the digest returned by the save path is not the messageDigest the signature carries"
+    );
+}
+
+#[test]
+fn both_transports_sign_through_the_same_seam_without_the_seam_knowing_which() {
+    let p12 = fixture_identity();
+    let external = ExternalKeySigner::from_identity(&p12);
+
+    sign_and_verify_through(&p12, "pkcs12.pdf");
+    sign_and_verify_through(&external, "external.pdf");
+
+    assert!(
+        external.signed_bytes.get() > 0,
+        "the external transport was never asked to sign; the test proved only the PKCS#12 path"
+    );
+    assert_eq!(p12.label(), p12.alias);
+    assert_eq!(p12.chain(), p12.chain.as_slice());
+}
+
+/// A transport that refuses (for example the store key has no accessible private key) must surface
+/// its own error. The CMS crate's builder discards the signer's error when `try_sign` fails, so
+/// without the adapter's failure slot this becomes a generic `SignatureBuildFailed` and the user
+/// loses the reason the OS gave.
+struct RefusingSigner {
+    chain: Vec<Vec<u8>>,
+}
+
+impl Signer for RefusingSigner {
+    fn label(&self) -> &str {
+        "refusing transport"
+    }
+
+    fn chain(&self) -> &[Vec<u8>] {
+        &self.chain
+    }
+
+    fn sign_rsa_sha256(&self, _message: &[u8]) -> Result<Vec<u8>, AppError> {
+        Err(AppError::SignatureBuildFailed(
+            "the store key refused the signature".to_string(),
+        ))
+    }
+}
+
+#[test]
+fn a_transport_refusal_reaches_the_caller_instead_of_a_generic_builder_error() {
+    let (_dir, source) = source_on_disk("refused.pdf", "P3.9.1 refusal");
+    let signer = RefusingSigner {
+        chain: fixture_identity().chain,
+    };
+
+    let error = sign_save(&source, &signer).expect_err("the refusal must fail the save");
+    let message = format!("{error}");
+    assert!(
+        message.contains("the store key refused the signature"),
+        "the transport's error was lost and replaced by `{message}`"
+    );
+    assert_eq!(
+        error.code(),
+        "SIGNATURE_BUILD_FAILED",
+        "a transport refusal must keep its error code"
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn the_windows_store_signer_refuses_off_windows_rather_than_pretending_to_hold_a_key() {
+    let identity = fixture_identity();
+    let error = match StoreSigner::for_certificate_der(&identity.chain[0]) {
+        Ok(_) => {
+            panic!("a store signer must not be constructed without a Windows certificate store")
+        }
+        Err(error) => error,
+    };
+    assert!(
+        matches!(error, AppError::CertificateStoreUnavailable(_)),
+        "expected CertificateStoreUnavailable, got {error:?}"
     );
 }

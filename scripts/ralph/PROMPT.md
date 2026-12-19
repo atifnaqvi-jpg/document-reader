@@ -37,8 +37,9 @@ of them.**
 returns the removed-page descriptors, and `restore_rotation` / `restore_page` rewrite the page
 state; `PagesPanel` records one entry per command through `EditorProvider`. Do not reopen it.
 
-**`P3.9.1` is the row you work now** — the `Signer` trait (P12 + Windows store behind one seam).
-Both prerequisites of the 2026-12-16 backlog gate (P3.8 and C-9/U-3) are now `[x]`. Read
+**`P3.9.2` is the row you work now** — the signing ceremony panel (a panel arm; the `certificate`
+card's surface changes `dialog` → `panel` in the same commit; the confirm-seal step stays a
+dialog). `P3.9.1` (the `Signer` trait) is `[x]`. Read
 `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` before starting any P3.9 row.
 
 `P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`) and is
@@ -51,7 +52,7 @@ There is nothing for an iteration to pick up **outside** these rows:
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
 - **P3.9 is startable now.** Six rows sit in `IMPLEMENTATION_PLAN.md` §Backlog; the 2026-12-16
-  gate required P3.8 and C-9/U-3 to be `[x]`, and both are. Start with `P3.9.1`, named above.
+  gate required P3.8 and C-9/U-3 to be `[x]`, and both are. Start with `P3.9.2`, named above.
   If you find a prerequisite still open, report `NEXT BLOCKED` naming it.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
@@ -98,13 +99,13 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
    stop — do not proceed on tests that already pass.
 3. Implement the smallest change that makes it pass. No drive-by refactors.
 4. Run the full gate. All six commands must pass, and the two `cargo test` shapes are
-   **separate** — running only the first one silently skips the 127 PDFium-backed ink tests,
+   **separate** — running only the first one silently skips the 130 PDFium-backed ink tests,
    which are the only tests that compare the renderer to the ink:
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1267 passed, 130 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1397 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1270 passed, 130 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1400 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

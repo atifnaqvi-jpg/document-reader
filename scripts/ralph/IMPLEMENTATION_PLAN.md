@@ -2518,8 +2518,12 @@ two are completed:**
 here in dependency order, in the plan, so they cannot be lost — but nobody picks one up before
 the gate above clears:
 
-- **[ ] P3.9.1** the `Signer` trait (P12 + Windows store behind one seam) — the one that makes
-  the listed-but-unusable Windows store able to sign.
+- **[x] P3.9.1** the `Signer` trait (P12 + Windows store behind one seam) — the one that makes
+  the listed-but-unusable Windows store able to sign. **Landed 2026-12-18:** `signer.rs`
+  (`Signer` trait), `ImportedIdentity` implements it in `cms.rs`, and `StoreSigner` in
+  `winstore.rs` signs through CNG/CryptoAPI without exporting the key. The Windows signing path
+  needs a Windows run to execute; Linux proves both transports through one `&dyn Signer` helper
+  and the off-Windows refusal. Next row: P3.9.2.
 - **[ ] P3.9.2** the signing ceremony panel (a panel arm; the `certificate` card's surface
   changes `dialog` → `panel` in the same commit). **Ruled 2026-12-16: a panel beside the page,
   not a dialog sequence; the confirm-seal step stays a dialog.** See

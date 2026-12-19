@@ -209,7 +209,10 @@ fn read(relative: &str) -> String {
 /// 2026-12-18 (C-9 / U-3): 1263 -> **1267**, +4 plain unit tests in `editor::pages` (rotation
 /// snapshot/restore explicit and inherited, deleted-page restore at its index and an inherited
 /// restore). None is `#[ignore]`d, so `1397 - 130 = 1267` holds.
-pub const PLAIN_PASSED: usize = 1267;
+/// 2026-12-18 (P3.9.1): 1267 -> **1270**, +3 in `tests/sign_save.rs`: two cross-platform
+/// signer-seam tests and one `cfg(not(windows))` store-refusal test. None is `#[ignore]`d, so
+/// `1400 - 130 = 1270` holds.
+pub const PLAIN_PASSED: usize = 1270;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -324,7 +327,9 @@ pub const PLAIN_IGNORED: usize = 130;
 /// `1393 - 130 = 1263` holds.
 /// 2026-12-18 (C-9 / U-3): 1393 -> **1397**, the same +4 plain `editor::pages` tests.
 /// `1397 - 130 = 1267` holds.
-pub const INCLUDED_PASSED: usize = 1397;
+/// 2026-12-18 (P3.9.1): 1397 -> **1400**, the same +3 `tests/sign_save.rs` tests (all plain,
+/// none `#[ignore]`d). `1400 - 130 = 1270` holds.
+pub const INCLUDED_PASSED: usize = 1400;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -367,7 +372,8 @@ pub const CI_LINUX_IGNORED: usize = 130;
 /// 2026-12-18 (P3.8.4): 1257 -> **1261**, the measured plain count.
 /// 2026-12-18 (P3.8.5): 1261 -> **1263**, the measured plain count.
 /// 2026-12-18 (C-9 / U-3): 1263 -> **1267**, the same +4 plain `editor::pages` tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1267;
+/// 2026-12-18 (P3.9.1): 1267 -> **1270**, the same +3 `tests/sign_save.rs` tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1270;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -507,7 +513,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1267;
 /// `1393 - 3 - 20 + 3 - 1 = 1372`.
 /// 2026-12-18 (C-9 / U-3): 1372 -> **1376**, +4 plain unit tests, same accounted-for delta.
 /// `1397 - 3 - 20 + 3 - 1 = 1376`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1376;
+/// 2026-12-18 (P3.9.1): 1376 -> **1378**, +2 cross-platform tests; the third new test is
+/// `cfg(not(windows))` and subtracts one. `1400 - 3 - 20 + 3 - 1 - 1 = 1378`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1378;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
@@ -1299,10 +1307,14 @@ fn the_windows_count_is_the_linux_count_less_the_tests_that_are_linux_only() {
     // already left at 1296, so a one-test error stayed invisible underneath a nine-test staleness.
     // A floor that is wrong in both directions can still compare equal to a wrong constant.
     let p35_unix_only = 1;
+    // P3.9.1: the store-refusal test in `tests/sign_save.rs` is `cfg(not(windows))`; the other
+    // two signer-seam tests are cross-platform.
+    let p39_linux_only = 1;
 
     assert_eq!(
         INCLUDED_PASSED - pre_existing_linux_only - p34_unix_only + p34_windows_only
-            - p35_unix_only,
+            - p35_unix_only
+            - p39_linux_only,
         CI_WINDOWS_PASSED_FLOOR,
         "the Windows floor must be the Linux include-ignored count, less the tests compiled out \
          off Linux, plus the tests that only the shipping platform can run -- and each term must \

@@ -27,7 +27,7 @@ use crate::editor::save::write_atomically;
 use crate::editor::signature::cms::{
     seal_revision, ReservedGap, BYTE_RANGE_FIELD_WIDTH, CONTENTS_BYTES,
 };
-use crate::editor::signature::pfx::ImportedIdentity;
+use crate::editor::signature::signer::Signer;
 use crate::model::AppError;
 
 /// A certification level (DocMDP), or the absence of one.
@@ -165,8 +165,8 @@ pub fn signed_path(original: &Path, exists: impl Fn(&Path) -> bool) -> Result<Pa
 /// An **approval** signature with nothing written about why. See [`sign_save_with`] for the shape
 /// that carries a certification level; this one delegates so there is a single implementation and
 /// the two cannot drift.
-pub fn sign_save(source: &Path, identity: &ImportedIdentity) -> Result<SignOutcome, AppError> {
-    sign_save_with(source, identity, SignOptions::default())
+pub fn sign_save(source: &Path, signer: &dyn Signer) -> Result<SignOutcome, AppError> {
+    sign_save_with(source, signer, SignOptions::default())
 }
 
 /// Sign `source` into a new sibling file, with the choices the Sign dialog collected.
@@ -176,7 +176,7 @@ pub fn sign_save(source: &Path, identity: &ImportedIdentity) -> Result<SignOutco
 /// a level must not get one by default.
 pub fn sign_save_with(
     source: &Path,
-    identity: &ImportedIdentity,
+    signer: &dyn Signer,
     options: SignOptions,
 ) -> Result<SignOutcome, AppError> {
     if crate::editor::protect::is_encrypted(source)? {
@@ -195,7 +195,7 @@ pub fn sign_save_with(
     let revision = build_signing_revision(&source_bytes, &options)?;
 
     let gap = locate_reserved_gap(&revision.bytes, source_bytes.len())?;
-    let sealed = seal_revision(&revision.bytes, gap, identity)?;
+    let sealed = seal_revision(&revision.bytes, gap, signer)?;
 
     let target = signed_path(source, |candidate| candidate.exists())?;
 

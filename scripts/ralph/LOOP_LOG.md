@@ -5180,3 +5180,67 @@ the library or not -- and then both pins consulted.
   - The prompt pointer moved: `PROMPT.md` now names `P3.9.1` as `the row you work now` (P3.8 and
     C-9/U-3 are both `[x]`, so the 2026-12-16 backlog gate for P3.9 is clear), and the
     `the_prompt_does_not_order_work_the_plan_has_closed` guard passes against the plan.
+
+## Iteration 90 — P3.9.1 (the `Signer` trait: P12 and the Windows store behind one seam) — green
+- Task: lift the PKCS#12 signer and the Windows certificate store behind one `Signer` trait so
+  the save/CMS path no longer names a concrete transport, and make a store-held key able to sign
+  without the key leaving the OS.
+- Test: `tests/sign_save.rs` — `both_transports_sign_through_the_same_seam_without_the_seam_knowing_which`
+  (signs through a `&dyn Signer` with both `ImportedIdentity` and an independent in-test
+  `ExternalKeySigner`, then independently verifies the written file's CMS signature and digest),
+  `a_transport_refusal_reaches_the_caller_instead_of_a_generic_builder_error` (a refusing
+  transport's own error and code survive the `cms` builder's discarded `try_sign` error), and
+  `the_windows_store_signer_refuses_off_windows_rather_than_pretending_to_hold_a_key`
+  (`cfg(not(windows))`). Red before: **no** — the trait/module/impl edits were already in the
+  working tree from the in-progress P3.9.1 work when this iteration began; the tests passed on
+  first run, so the guard was verified instead by mutation (below), each mutant applied to the
+  non-test file, confirmed in `git diff --stat`, observed to fail, restored and re-confirmed
+  green.
+- Files: `src-tauri/src/editor/signature/signer.rs` (new), `signature/mod.rs`,
+  `signature/cms.rs` (`impl Signer for ImportedIdentity`, `TransportSigner`, `sign_detached` and
+  `seal_revision` take `&dyn Signer`), `signature/sign.rs` (`sign_save_with`/`sign_save` take
+  `&dyn Signer`), `signature/winstore.rs` (`StoreSigner`, CNG `NCryptSignHash` and legacy CAPI
+  `CryptSignHashW` signing paths, chain retrieval offline-only, key handle freed in the same
+  closure), `src-tauri/tests/sign_save.rs`, `src-tauri/tests/test_count_pins.rs`,
+  `src-tauri/tests/ci_workflow.rs`, `.github/workflows/ci.yml`,
+  `.github/workflows/release-windows.yml`, `scripts/ralph/gate.sh`, `scripts/ralph/PROMPT.md`,
+  `scripts/ralph/IMPLEMENTATION_PLAN.md`, `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`,
+  `docs/P3-GAP-ANALYSIS.md`, `README.md`, this log.
+- Mutation: (1) `cms.rs` `ImportedIdentity::sign_rsa_sha256` hashed `b"mutated-message"` instead
+  of the message → `both_transports...` FAILED with `RSA verification failed`; (2) `cms.rs`
+  `TransportSigner::try_sign` dropped the failure slot → `a_transport_refusal...` FAILED because
+  the caller got the generic ASN.1 builder error instead of the transport's message; (3)
+  `winstore.rs` off-Windows `chain_for_certificate` returned `Ok(Vec::new())` →
+  `the_windows_store_signer_refuses_off_windows...` FAILED (and restored green); (4)
+  `ci.yml` Linux floor `-lt 1270` → `-lt 1269` →
+  `the_linux_job_pins_the_measured_passed_floor` FAILED; (5) `release-windows.yml` floor
+  `-lt 1378` → `-lt 1377` → `the_release_workflow_floor_matches_the_shipping_floor` FAILED.
+- Gate: cargo fmt --check clean; cargo test **1270 passed / 130 ignored**; cargo test --
+  --include-ignored **1400 passed / 0 ignored** (with `OCR_EXE` / `OCR_TESSDATA` exported, as
+  `gate.sh` does); clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest
+  **458 passed (51 files)**. Counts moved +3 plain / +3 included / +2 Windows floor:
+  `PLAIN_PASSED`/`CI_LINUX_PASSED_FLOOR` 1267→1270, `INCLUDED_PASSED` 1397→1400, Windows floor
+  1376→1378 (`1400 - 3 - 20 + 3 - 1 - 1`, the last `- 1` is the `cfg(not(windows))` store test).
+- Commit: pending (recorded in the follow-up log commit)
+- Learned:
+  - The CMS crate's `SignerInfoBuilder` discards a signing key's own error when `try_sign` fails;
+    `TransportSigner` keeps the transport's `AppError` in a `RefCell` slot so a store key that
+    cannot sign reports why instead of a generic ASN.1 failure.
+  - Windows CAPI `CryptSignHash` returns RSA signatures **little-endian**; CMS/PKCS#1 needs
+    big-endian, so `sign_capi` reverses the bytes. CNG `NCryptSignHash` already returns the
+    standard order.
+  - `windows` 0.62: `BOOL` is `windows::core::BOOL` (not `Win32::Foundation`), and a null
+    `PCWSTR` parameter is `PCWSTR::null()` (`Option<PCWSTR>` does not implement `Param`).
+  - The Windows `cfg(windows)` module cannot be executed here, but it can be type-checked against
+    the real `windows` crate by compiling `winstore.rs` inside a throwaway crate targeting
+    `x86_64-pc-windows-msvc` with the pinned 1.91.0 toolchain (no MSVC linker needed for
+    `cargo check`). Both `BOOL` and `PCWSTR` defects were found that way.
+  - The include-ignored run needs the environment `gate.sh` sets: without `OCR_EXE`/`OCR_TESSDATA`
+    the `d21` OCR row fails on Linux (`OCR_UNAVAILABLE`), even though the pin only names
+    `PDFIUM_LIBRARY_PATH`.
+  - Adding a test target that includes `tests/support/cms_verifier.rs` imports its five
+    `gap_tests` into that target as well; putting the new tests in the existing `sign_save.rs`
+    avoids five duplicated tests and keeps the count delta honest.
+  - The prompt pointer moved to **P3.9.2** (the signing ceremony panel); P3.9.1 is `[x]` in
+    `IMPLEMENTATION_PLAN.md` and `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`, and the
+    `the_prompt_does_not_order_work_the_plan_has_closed` guard passes.
