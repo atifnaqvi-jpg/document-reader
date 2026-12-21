@@ -87,7 +87,7 @@ jobs:
       # only library that exists is an untracked aarch64 drop on the dev VM, and the runner is
       # x64, so the fetch would produce a file the loader cannot use.
       #
-      # Consequence, accepted rather than overlooked: the 130 PDFium-gated tests never execute on
+      # Consequence, accepted rather than overlooked: the 131 PDFium-gated tests never execute on
       # Linux (the pinned ignored count, asserted below). Running this job with
       # `--include-ignored` would make them all run with no library and fail, every one of them
       # `PdfiumUnavailable` -- the mechanism is that the library is absent, not that any particular
@@ -224,8 +224,8 @@ jobs:
           # 127, not 126. D22 added `d22_a_page_with_a_partial_text_layer_reports_what_it_did`,
           # which rasterises a partly-text, partly-scanned page through a real PDFium. That hybrid
           # page is the shape the user's own scans have, so the row stays and the number moves.
-          if [ "$ignored" -ne 130 ]; then
-            echo "::error::$ignored tests ignored; 130 machine-dependent tests are expected. Add the mark deliberately or fix the test."
+          if [ "$ignored" -ne 131 ]; then
+            echo "::error::$ignored tests ignored; 131 machine-dependent tests are expected. Add the mark deliberately or fix the test."
             exit 1
           fi
           # Measured, not computed: 489 on Linux without PDFium -- 479 before the MSRV
@@ -552,9 +552,9 @@ jobs:
       #
       # `--include-ignored` is what makes this a real run: the PDFium-gated tests carry
       # `#[ignore = "requires a real PDFium library..."]`, and one further marked test waits on
-      # an extracted installer, so a plain `cargo test` would skip all 129 marked tests and the
+      # an extracted installer, so a plain `cargo test` would skip all 130 marked tests and the
       # only evidence they ran would be that they did not complain. This job exists precisely to
-      # fetch the library, so it asks for them. 129 is the ignored pin (130) less the one marked
+      # fetch the library, so it asks for them. 130 is the ignored pin (131) less the one marked
       # test a Windows binary does not carry at all -- `row1_the_embedded_subset_renders_through_poppler`,
       # which is `#[cfg(unix)]` as well as `#[ignore]`d. Both numbers are held to the tree by
       # `tests/test_count_pins.rs`'s `the_windows_steps_state_the_skip_count_the_tree_carries`.
@@ -663,7 +663,7 @@ jobs:
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
           # The figure above (1249) is P3.5's and the derivation block describes that tree; it has
           # not been re-totalled since. The current floor is the measured Linux INCLUDED_PASSED
-          # (1431) less the Linux-only tests: `1431 - 3 - 20 + 3 - 1 - 1 = 1409` (the first
+          # (1431) less the Linux-only tests: `1432 - 3 - 20 + 3 - 1 - 1 = 1410` (the first
           # `- 1` is the one Windows-only test the two new `App.css` guards displace, so the delta
           # still nets out; the last `- 1` is P3.9.1's `cfg(not(windows))` store-refusal test).
           # P3.7d D-2 moved it 1329 -> 1330 with one new cross-platform text guard; D-6 moved it
@@ -681,7 +681,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1409) {
+          if ($passed -lt 1410) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

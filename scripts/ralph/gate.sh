@@ -412,8 +412,8 @@ fi
 # rasterises a fixture through a real PDFium to pin the hybrid page the user's scans hit, so it is
 # `#[ignore]`d here for the same reason as the D21 rows.
 PIN_PLAIN_PASSED=1301
-PIN_PLAIN_IGNORED=130
-PIN_IGNORED_PASSED=1431
+PIN_PLAIN_IGNORED=131
+PIN_IGNORED_PASSED=1432
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

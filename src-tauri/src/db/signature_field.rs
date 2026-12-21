@@ -129,6 +129,37 @@ pub fn list(connection: &Connection, document_id: &str) -> Result<Vec<SignatureF
     Ok(fields)
 }
 
+/// Copy every signature field of `from_document` onto `to_document` (P3.9.2 signed copy).
+///
+/// The signed copy is a new file with its own document id; the fields the user added to the
+/// original must read the same on the copy -- an owner and a state, and for a sealed ceremony
+/// that state is `signed`. New ids are minted so the copy owns its rows; `created_at` and
+/// `signed_at` are carried so the timestamps do not move. Returns how many fields were copied.
+pub fn copy_to_document(
+    connection: &Connection,
+    from_document: &str,
+    to_document: &str,
+) -> Result<usize, AppError> {
+    let fields = list(connection, from_document)?;
+    let mut copied = 0;
+    for field in fields {
+        connection.execute(
+            "INSERT INTO SignatureField (id, document_id, owner, state, created_at, signed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                to_document,
+                field.owner,
+                field.state.code(),
+                field.created_at,
+                field.signed_at
+            ],
+        )?;
+        copied += 1;
+    }
+    Ok(copied)
+}
+
 /// Mark every unsigned field of a document signed after its ceremony seals.
 ///
 /// Returns how many fields changed. Already-signed fields keep the timestamp of their first

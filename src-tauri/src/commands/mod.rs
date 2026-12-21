@@ -2808,7 +2808,26 @@ pub fn finish_signing(
         Ok(outcome) => {
             let signed_path = outcome.path.clone();
             db.with(|connection| {
-                ceremonies::seal(connection, document_id, &signed_path, now_value)
+                ceremonies::seal(connection, document_id, &signed_path, now_value)?;
+                // P3.9.2 signed copy: the signed file is its own document row. Seal its ceremony
+                // too and carry the signature fields across, so opening the signed copy shows the
+                // ceremony `sealed` and its fields `signed` -- without this the copy read
+                // `unsigned` because the ceremony was stored only against the original's id.
+                // Best-effort: a PDFium/import failure here must not turn a successful signing
+                // into an error. The original ceremony is already sealed above.
+                if let Ok(copy) = library::open_and_import(
+                    connection,
+                    std::path::Path::new(&signed_path),
+                    now_value,
+                ) {
+                    let _ = ceremonies::seal(connection, &copy.meta.id, &signed_path, now_value);
+                    let _ = crate::db::signature_field::copy_to_document(
+                        connection,
+                        document_id,
+                        &copy.meta.id,
+                    );
+                }
+                Ok(())
             })?;
             Ok(outcome)
         }

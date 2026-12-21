@@ -260,7 +260,7 @@ pub const PLAIN_PASSED: usize = 1301;
 /// 2026-12-17 (P3.8.3): 127 -> **129**. The two are `tests/ocr_layer.rs`'s four-rotation ink
 /// measurement and its invisible-layer extraction, both `#[ignore]`d because they rasterise
 /// through a real PDFium.
-pub const PLAIN_IGNORED: usize = 130;
+pub const PLAIN_IGNORED: usize = 131;
 /// `cargo test -- --include-ignored`: nothing may remain ignored.
 ///
 /// 2026-12-05 (D17): 1237 -> 1238, and [`PLAIN_IGNORED`] 119 -> 120. The one test is
@@ -358,7 +358,7 @@ pub const PLAIN_IGNORED: usize = 130;
 /// plain, none `#[ignore]`d). `1424 - 130 = 1294` holds.
 /// 2026-12-19 (P3.9.6): 1424 -> **1431**, the same +7 partial-signing and report tests (all
 /// plain, none `#[ignore]`d). `1431 - 130 = 1301` holds.
-pub const INCLUDED_PASSED: usize = 1431;
+pub const INCLUDED_PASSED: usize = 1432;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -372,7 +372,7 @@ pub const INCLUDED_IGNORED: usize = 0;
 /// exact count, so this pin and the workflow's own literal move together or CI says so.
 /// 2026-12-18 (P3.8.4): 129 -> **130**, the same [`PLAIN_IGNORED`] row.
 /// 2026-12-17 (P3.8.3): 127 -> **129**, the same two [`PLAIN_IGNORED`] rows.
-pub const CI_LINUX_IGNORED: usize = 130;
+pub const CI_LINUX_IGNORED: usize = 131;
 
 /// The Linux CI job's `passed` floor. This is a *floor*, not an equality, and it had drifted below
 /// the tree: it said 959 while the tree reports 1021, so 62 tests could stop being collected before
@@ -559,7 +559,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1301;
 /// `tests/signature_fields.rs` tests. `1424 - 3 - 20 + 3 - 1 - 1 = 1402`.
 /// 2026-12-19 (P3.9.6): 1402 -> **1409**, the same +7 cross-platform partial-signing and report
 /// tests. `1431 - 3 - 20 + 3 - 1 - 1 = 1409`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1409;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1410;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
