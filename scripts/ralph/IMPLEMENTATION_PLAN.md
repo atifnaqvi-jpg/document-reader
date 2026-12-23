@@ -2559,11 +2559,16 @@ autoscroll, the zoom floating menu, and the rest of `docs/P3-PLAN.md` §2.
 **Not started.** Six rows, dependency order; the loop starts on the operator's word with
 P3.10.1 first. Do not pick a row up before that.
 
-- **[ ] P3.10.1 — the viewer's layout model.** `ViewerPane` gains a layout state
+- **[x] P3.10.1 — the viewer's layout model.** `ViewerPane` gains a layout state
   (`single` / `continuous` / `facing` / `continuous-facing`), persisted app-wide
   (`reading.layout`), chosen from the View menu ("Page layout"), exposed on `ViewerHandle`
   (`getLayout` / `setLayout`) like zoom. Acceptance: switching layout keeps the same document
   and the same current page; the chosen layout is read back on the next launch.
+  **Landed 2026-12-23:** `ViewerPane` owns `layout` locally (default `single`), reads/writes
+  `reading.layout` via `get_app_state`/`set_app_state`, sets `data-layout` on the viewer root,
+  and exposes `getLayout`/`setLayout` on `ViewerHandle`; the View menu carries a "Page layout"
+  group (Single / Continuous / Facing / Continuous facing) with `aria-pressed`. Mounted test
+  `src/App.layout.test.tsx` (2 tests). Next row: P3.10.2.
 - **[ ] P3.10.2 — the virtualised strip.** continuous and continuous-facing render in a
   windowed strip of pages (viewport ± 1 page/spread), one `get_document_page_render` call per
   mounted page, far renders released, overlays attached per page (annotations, forms, text

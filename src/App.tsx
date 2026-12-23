@@ -34,7 +34,7 @@ import {
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
-import type { JumpRequest, ViewerHandle } from "./components/ViewerPane";
+import type { JumpRequest, ViewerHandle, ViewerLayout } from "./components/ViewerPane";
 import type { NavigationTarget } from "./components/Menu";
 import { EditorProvider } from "./state/EditorProvider";
 import { ReadingModeProvider, useReadingMode } from "./state/ReadingMode";
@@ -398,6 +398,12 @@ function Workspace() {
 
   const getCurrentPage = useCallback(() => viewerRef.current?.getCurrentPage() ?? 0, []);
 
+  // P3.10.1: layout stays local to the viewer (D15); the menu reads and sets it through the handle.
+  const getLayout = useCallback((): ViewerLayout => viewerRef.current?.getLayout() ?? "single", []);
+  const setLayout = useCallback((layout: ViewerLayout) => {
+    viewerRef.current?.setLayout(layout);
+  }, []);
+
   // A comment's page number is already in view-space terms (0-based), so it reuses the
   // bookmark path, which clamps and bumps the nonce in one place.
   const handleOpenHitPage = useCallback(
@@ -426,6 +432,8 @@ function Workspace() {
         commentsOpen={commentsOpen}
         onToggleComments={() => setCommentsOpen((open) => !open)}
         onOpenTools={openToolsPanel}
+        getLayout={getLayout}
+        onSetLayout={setLayout}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

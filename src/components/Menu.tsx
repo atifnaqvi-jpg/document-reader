@@ -3,6 +3,15 @@ import type { ReactNode } from "react";
 import { addBookmark, listBookmarks, removeBookmark, toAppError } from "../api/invoke";
 import type { AppError, Bookmark, LibraryEntry } from "../api/types";
 import { Notices } from "./Notices";
+import { VIEWER_LAYOUTS } from "./ViewerPane";
+import type { ViewerLayout } from "./ViewerPane";
+
+const LAYOUT_LABELS: Record<ViewerLayout, string> = {
+  single: "Single",
+  continuous: "Continuous",
+  facing: "Facing",
+  "continuous-facing": "Continuous facing",
+};
 
 /**
  * The top-bar menu (docs/P1.9-DESIGN.md D5).
@@ -44,6 +53,9 @@ interface Props {
    * route to the tools that survives both a closed `All tools` tab and hidden side panels.
    */
   onOpenTools: () => void;
+  /** P3.10.1: the viewer's layout, read at the moment the menu renders. */
+  getLayout: () => ViewerLayout;
+  onSetLayout: (layout: ViewerLayout) => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -64,6 +76,8 @@ export function Menu({
   commentsOpen,
   onToggleComments,
   onOpenTools,
+  getLayout,
+  onSetLayout,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -244,6 +258,23 @@ export function Menu({
           >
             {commentsOpen ? "Hide comments pane" : "Show comments pane"}
           </button>
+
+          <p className="menu-group">Page layout</p>
+          {VIEWER_LAYOUTS.map((layout) => (
+            <button
+              key={layout}
+              type="button"
+              role="menuitem"
+              disabled={!entry}
+              aria-pressed={getLayout() === layout}
+              onClick={() => {
+                setOpen(false);
+                onSetLayout(layout);
+              }}
+            >
+              {LAYOUT_LABELS[layout]}
+            </button>
+          ))}
 
           <p className="menu-group">Go</p>
           <MenuItem

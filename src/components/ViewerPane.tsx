@@ -1,10 +1,12 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
+  getAppState,
   getDocumentPageCount,
   getDocumentPageRender,
   listFormFields,
   pageImageSrc,
   saveFormFields,
+  setAppState,
   toAppError,
 } from "../api/invoke";
 import type { AppError, FormField, LibraryEntry, RenderedPage } from "../api/types";
@@ -20,6 +22,24 @@ import { useEditor } from "../state/EditorProvider";
 /** Zoom levels offered by the viewer. Scale multiplies the PDF's nominal 96 DPI. */
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.5, 2, 3] as const;
 const DEFAULT_ZOOM = 2;
+
+/** Page layouts offered by the viewer (P3.10.1, design D2/D11). */
+export type ViewerLayout = "single" | "continuous" | "facing" | "continuous-facing";
+export const VIEWER_LAYOUTS: readonly ViewerLayout[] = [
+  "single",
+  "continuous",
+  "facing",
+  "continuous-facing",
+];
+const DEFAULT_LAYOUT: ViewerLayout = "single";
+/** AppState key for the persisted layout preference (design D6). */
+export const LAYOUT_KEY = "reading.layout";
+
+function parseLayout(stored: string | null): ViewerLayout {
+  return VIEWER_LAYOUTS.includes(stored as ViewerLayout)
+    ? (stored as ViewerLayout)
+    : DEFAULT_LAYOUT;
+}
 
 /** A request to move the viewer to a page. The nonce makes an identical request (same
  * page, same document — e.g. clicking the same search hit twice) retrigger the effect. */
@@ -42,6 +62,9 @@ export interface ViewerHandle {
   zoomOut: () => void;
   /** Current page, zero-based, for "bookmark this page". */
   getCurrentPage: () => number;
+  /** P3.10.1: the page layout, local to the viewer like zoom (design D15). */
+  getLayout: () => ViewerLayout;
+  setLayout: (layout: ViewerLayout) => void;
 }
 
 export const ViewerPane = forwardRef<ViewerHandle, {
@@ -59,6 +82,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM);
+  const [layout, setLayoutState] = useState<ViewerLayout>(DEFAULT_LAYOUT);
+  const [layoutReady, setLayoutReady] = useState(false);
   const [rendered, setRendered] = useState<RenderedPage | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -157,6 +182,33 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   // to the hit page after they had already navigated away.
   const pageCountRef = useRef<number | null>(null);
   pageCountRef.current = pageCount;
+
+  // Persisted layout preference (P3.10.1, design D6). Read back on mount, matching ReadingMode's
+  // durable-copy approach, and write only after the read-back so the default cannot overwrite a
+  // stored choice before it arrives.
+  useEffect(() => {
+    let cancelled = false;
+    getAppState(LAYOUT_KEY)
+      .then((stored) => {
+        if (!cancelled) setLayoutState(parseLayout(stored));
+      })
+      .catch(() => {
+        // A missing row is the normal first run; keep the default.
+      })
+      .finally(() => {
+        if (!cancelled) setLayoutReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!layoutReady) return;
+    void setAppState(LAYOUT_KEY, layout).catch(() => {
+      // Persistence is best-effort; reading must not break if the DB is unavailable.
+    });
+  }, [layout, layoutReady]);
 
   // The form's fields are a property of the document, so they load once per document rather
   // than per page (P3.3 D6). A failure here is not fatal to viewing: the page still renders
@@ -282,6 +334,12 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const pageRef = useRef(page);
   pageRef.current = page;
 
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const setLayout = useCallback((next: ViewerLayout) => {
+    setLayoutState(parseLayout(next));
+  }, []);
+
   // Report the visible page upward for the editor's benefit. Kept in a ref too, so a
   // caller passing an inline lambda does not re-run the effect on every render.
   const onPageChangeRef = useRef(onPageChange);
@@ -299,8 +357,10 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       zoomIn: () => zoomBy(1),
       zoomOut: () => zoomBy(-1),
       getCurrentPage: () => pageRef.current,
+      getLayout: () => layoutRef.current,
+      setLayout,
     }),
-    [step, goToFirst, goToLast, zoomBy],
+    [step, goToFirst, goToLast, zoomBy, setLayout],
   );
 
   // Keyboard navigation: a reader is a keyboard-first surface, and arrows/PageUp/Down
@@ -352,7 +412,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const lastPage = pageCount !== null ? pageCount - 1 : null;
 
   return (
-    <div className="viewer">
+    <div className="viewer" data-layout={layout}>
       <header className="viewer-header">
         <h1>{entry.title ?? "(untitled)"}</h1>
         <div className="viewer-controls">
