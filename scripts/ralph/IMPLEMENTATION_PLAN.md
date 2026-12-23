@@ -2548,6 +2548,51 @@ starting any row; it says Documenso is the reference, not a code port (AGPLv3, s
 finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row: report
 `NEXT BLOCKED` naming which of the two prerequisites is still open.
 
+## P3.10 — View modes, zoom-to-fit and the thumbnails pane (scheduled 2026-12-23; target 1.8.0)
+
+**The design is `docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen, grilled with the
+operator 2026-12-23). Read it before any row.** The phase finishes the P3.6 row's undelivered
+half: page layouts (single / continuous / facing / continuous facing), zoom-to-fit (fit page /
+fit width / fit height / actual size), and a thumbnails navigation pane. **Not in scope:**
+autoscroll, the zoom floating menu, and the rest of `docs/P3-PLAN.md` §2.
+
+**Not started.** Six rows, dependency order; the loop starts on the operator's word with
+P3.10.1 first. Do not pick a row up before that.
+
+- **[ ] P3.10.1 — the viewer's layout model.** `ViewerPane` gains a layout state
+  (`single` / `continuous` / `facing` / `continuous-facing`), persisted app-wide
+  (`reading.layout`), chosen from the View menu ("Page layout"), exposed on `ViewerHandle`
+  (`getLayout` / `setLayout`) like zoom. Acceptance: switching layout keeps the same document
+  and the same current page; the chosen layout is read back on the next launch.
+- **[ ] P3.10.2 — the virtualised strip.** continuous and continuous-facing render in a
+  windowed strip of pages (viewport ± 1 page/spread), one `get_document_page_render` call per
+  mounted page, far renders released, overlays attached per page (annotations, forms, text
+  runs, redaction, fill-sign). Acceptance: a 10-page document in continuous mounts only the
+  nearby pages; a jump lands on its target page.
+- **[ ] P3.10.3 — zoom-to-fit.** Fit page, Fit width, Fit height, Actual size in the View
+  menu ("Zoom to fit"); scale computed against the page column and re-fitted live when a pane
+  opens/closes; Fit height = the tallest page fitted to the viewport height (one scale for the
+  strip); Actual size = scale 1.0; persisted (`reading.fit`). Acceptance: Fit width fits the
+  page column; opening a side panel re-fits; the choice is read back on the next launch.
+- **[ ] P3.10.4 — facing spreads.** cover page alone on the right, then 2-up spreads, an odd
+  tail alone on the left; spread width from the rotated page dimensions; the page indicator
+  shows the range in facing; `step` moves by the spread. Acceptance: a 5-page document in
+  facing shows page 1 alone on the right, then (2,3), (4,5); the indicator reads the range; a
+  jump to page 3 shows the spread (2,3).
+- **[ ] P3.10.5 — the thumbnails pane.** a sidebar navigation pane (toggle in the View menu),
+  small-scale renders through the existing page-render command, click = jump to that page.
+  Acceptance: the pane appears beside the Library; renders call the existing command with the
+  thumbnail scale; clicking a thumbnail changes the page.
+- **[ ] P3.10.6 — close-out.** the memory budget re-measured with facing layouts and recorded
+  in the design note; the Reachability table filled with the mounted App tests; `docs/P3-PLAN.md`
+  row and `docs/RELEASE-NOTES.md` §1.8.0 written; the six version carriers to 1.8.0; guards green.
+
+Each row names its mounted-App test in `src/App.layout.test.tsx` (see the design note's §6
+Reachability table). No closed decision is reopened; S5.1/S5.2 anchors, the shell rulings and
+the overlay anchors stay.
+
+---
+
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[x] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
