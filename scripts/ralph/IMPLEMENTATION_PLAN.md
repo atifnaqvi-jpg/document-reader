@@ -2569,11 +2569,18 @@ P3.10.1 first. Do not pick a row up before that.
   and exposes `getLayout`/`setLayout` on `ViewerHandle`; the View menu carries a "Page layout"
   group (Single / Continuous / Facing / Continuous facing) with `aria-pressed`. Mounted test
   `src/App.layout.test.tsx` (2 tests). Next row: P3.10.2.
-- **[ ] P3.10.2 — the virtualised strip.** continuous and continuous-facing render in a
+- **[x] P3.10.2 — the virtualised strip.** continuous and continuous-facing render in a
   windowed strip of pages (viewport ± 1 page/spread), one `get_document_page_render` call per
   mounted page, far renders released, overlays attached per page (annotations, forms, text
   runs, redaction, fill-sign). Acceptance: a 10-page document in continuous mounts only the
   nearby pages; a jump lands on its target page.
+  **Landed 2026-12-23:** `ViewerStrip.tsx` owns the continuous strip: units for all pages,
+  only the active page ± 1 unit is mounted (one per-page render call, far rasters released on
+  unmount, spacers keep the scroll range stable), and each page stage mounts its own overlays
+  (annotations, forms, text runs, redaction, Fill & Sign). `ViewerPane` keeps `page` as the
+  page under the viewport, scrolls a command/jump target into view, and gates the single-page
+  render path off while the strip is active. Mounted test `src/App.layout.test.tsx` (+2 tests).
+  Next row: P3.10.3.
 - **[ ] P3.10.3 — zoom-to-fit.** Fit page, Fit width, Fit height, Actual size in the View
   menu ("Zoom to fit"); scale computed against the page column and re-fitted live when a pane
   opens/closes; Fit height = the tallest page fitted to the viewport height (one scale for the

@@ -1,22 +1,24 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   getAppState,
   getDocumentPageCount,
   getDocumentPageRender,
   listFormFields,
-  pageImageSrc,
   saveFormFields,
   setAppState,
   toAppError,
 } from "../api/invoke";
 import type { AppError, FormField, LibraryEntry, RenderedPage } from "../api/types";
-import { AnnotationOverlay } from "./AnnotationOverlay";
-import { FormOverlay } from "./FormOverlay";
-import { FillSignSurface } from "./FillSignSurface";
-import { RedactionOverlay } from "./RedactionOverlay";
-import type { PageMetrics } from "./AnnotationOverlay";
-import { TextRunOverlay, EncryptedBanner } from "./TextEdit";
-import { SelectionMenu } from "./SelectionMenu";
+import { EncryptedBanner } from "./TextEdit";
+import { PageStage, ViewerStrip } from "./ViewerStrip";
 import { useEditor } from "../state/EditorProvider";
 
 /** Zoom levels offered by the viewer. Scale multiplies the PDF's nominal 96 DPI. */
@@ -106,45 +108,75 @@ export const ViewerPane = forwardRef<ViewerHandle, {
    */
   const [fillError, setFillError] = useState<AppError | null>(null);
   /**
-   * Why a signature placement was refused. Kept apart from `fillError`, which holds a failed
-   * command: a refusal is a rule the user hit (I-F7), so showing it as a backend error would
-   * suggest the app is broken rather than that the placement was not allowed.
+   * Why a signature placement was refused, and the page it was raised on. Kept apart from
+   * `fillError`, which holds a failed command: a refusal is a rule the user hit (I-F7), so
+   * showing it as a backend error would suggest the app is broken rather than that the
+   * placement was not allowed.
    */
-  const [signNotice, setSignNotice] = useState<string | null>(null);
+  const [signNotice, setSignNotice] = useState<{ page: number; reason: string } | null>(null);
   /**
-   * Field values the user has changed but not saved (P3.3 D8).
+   * Field values the user has changed but not saved (P3.3 D8), keyed by page so a continuous
+   * strip with overlays on several pages keeps each page's pending values apart.
    *
-   * The overlay reports them and never writes, so this array is the whole of "there are unsaved
+   * The overlay reports them and never writes, so this map is the whole of "there are unsaved
    * form edits". It drives the Save control, and its emptiness is what makes Save meaningful: no
    * pending values, nothing to write.
    */
-  const [pendingFills, setPendingFills] = useState<{ name: string; value: string }[]>([]);
+  const [pendingByPage, setPendingByPage] = useState<
+    Record<number, { name: string; value: string }[]>
+  >({});
+  const pendingFills = useMemo(() => Object.values(pendingByPage).flat(), [pendingByPage]);
   /** Bumped after each successful save so the overlay drops its drafts (P3.3 D7). */
   const [formSavedAt, setFormSavedAt] = useState(0);
   const [savingForm, setSavingForm] = useState(false);
-  const {
-    annotations,
-    activeTool,
-    textEditMode,
-    setTextEditMode,
-    pageRuns,
-    redactMode,
-    redactionMarks,
-    addRedactionMark,
-    fillSignMode,
-    fillSignKind,
-    fillSignText,
-  } = useEditor();
+  const { allAnnotations, textEditMode, setTextEditMode, pageRuns } = useEditor();
+
+  // P3.10.2: continuous layouts render a windowed strip; single and facing stay the
+  // single-page path (facing spreads arrive with P3.10.4).
+  const usesStrip =
+    (layout === "continuous" || layout === "continuous-facing") &&
+    pageCount !== null &&
+    pageCount > 0;
 
   // Renders are async and can be superseded by a newer page/zoom request. Tracking the
   // in-flight request lets a stale response be dropped instead of flashing over the
   // current page. The backend caches by (doc, page, scale), so a late result is never
   // wasted, only out of order.
   const requestRef = useRef(0);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const scrollOriginRef = useRef<"command" | "scroll" | null>(null);
 
   const docId = entry?.id ?? null;
   const jumpPage = jump?.page ?? null;
   const jumpNonce = jump?.nonce ?? 0;
+
+  // The page state the menu reads for "bookmark this page", kept in a ref so the handle
+  // does not change identity on every page turn.
+  const pageRef = useRef(page);
+  pageRef.current = page;
+
+  const reportPending = useCallback(
+    (targetPage: number, values: { name: string; value: string }[]) => {
+      setPendingByPage((current) => {
+        const previous = current[targetPage] ?? [];
+        if (
+          previous.length === values.length &&
+          previous.every(
+            (row, index) =>
+              row.name === values[index].name && row.value === values[index].value,
+          )
+        ) {
+          return current;
+        }
+        return { ...current, [targetPage]: values };
+      });
+    },
+    [],
+  );
+
+  const reportSignNotice = useCallback((targetPage: number, reason: string) => {
+    setSignNotice({ page: targetPage, reason });
+  }, []);
 
   // Reset per-document state when the selection changes, so the page number of the
   // previous document does not carry into the new one.
@@ -159,7 +191,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     setSignNotice(null);
     // Unsaved edits belong to the document too: carrying them onto another document would write
     // one document's values into another's fields.
-    setPendingFills([]);
+    setPendingByPage({});
 
     if (!docId) return;
     let cancelled = false;
@@ -252,7 +284,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     try {
       const result = await saveFormFields(docId, pendingFills);
       setFormFields(result.fields);
-      setPendingFills([]);
+      setPendingByPage({});
       // Bumping this is what tells the overlay the save landed, so it drops its drafts and defers
       // to the saved values (D7).
       setFormSavedAt((current) => current + 1);
@@ -277,11 +309,12 @@ export const ViewerPane = forwardRef<ViewerHandle, {
 
     const count = pageCountRef.current;
     const target = count !== null ? Math.min(jumpPage, Math.max(0, count - 1)) : jumpPage;
+    scrollOriginRef.current = "command";
     setPage(Math.max(0, target));
   }, [jumpPage, jumpNonce]);
 
   useEffect(() => {
-    if (!docId) return;
+    if (!docId || usesStrip) return;
 
     const request = ++requestRef.current;
     setRendering(true);
@@ -299,10 +332,11 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       .finally(() => {
         if (request === requestRef.current) setRendering(false);
       });
-  }, [docId, page, zoom, annotationsVisible]);
+  }, [docId, page, zoom, annotationsVisible, usesStrip]);
 
   const step = useCallback(
     (delta: number) => {
+      scrollOriginRef.current = "command";
       setPage((current) => {
         const next = current + delta;
         if (next < 0) return 0;
@@ -313,9 +347,15 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     [pageCount],
   );
 
-  const goToFirst = useCallback(() => setPage(0), []);
+  const goToFirst = useCallback(() => {
+    scrollOriginRef.current = "command";
+    setPage(0);
+  }, []);
   const goToLast = useCallback(() => {
-    if (pageCount !== null) setPage(Math.max(0, pageCount - 1));
+    if (pageCount !== null) {
+      scrollOriginRef.current = "command";
+      setPage(Math.max(0, pageCount - 1));
+    }
   }, [pageCount]);
 
   const zoomBy = useCallback((delta: number) => {
@@ -328,11 +368,6 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       return ZOOM_LEVELS[next];
     });
   }, []);
-
-  // The page state the menu reads for "bookmark this page", kept in a ref so the handle
-  // does not change identity on every page turn.
-  const pageRef = useRef(page);
-  pageRef.current = page;
 
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -347,6 +382,57 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   useEffect(() => {
     onPageChangeRef.current?.(page);
   }, [page]);
+
+  // P3.10.2: in the strip, the page under the viewport is the active page (design D7).
+  // jsdom has no layout (a zero-height container), so this only runs where geometry exists;
+  // tests drive the active page through the viewer's own commands.
+  const handleCanvasScroll = useCallback(() => {
+    if (!usesStrip) return;
+    const container = canvasRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    if (containerRect.height <= 0) return;
+    const center = containerRect.top + containerRect.height / 2;
+    let nearest: number | null = null;
+    let nearestDistance = Infinity;
+    for (const unit of Array.from(
+      container.querySelectorAll<HTMLElement>(".strip-unit"),
+    )) {
+      const rect = unit.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      const distance = Math.abs(rect.top + rect.height / 2 - center);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        const value = Number(unit.dataset.stripPage);
+        nearest = Number.isFinite(value) ? value : null;
+      }
+    }
+    if (nearest !== null && nearest !== pageRef.current) {
+      scrollOriginRef.current = "scroll";
+      setPage(nearest);
+    }
+  }, [usesStrip]);
+
+  // A command (step, goToFirst/Last, a search hit or bookmark) scrolls the strip so the
+  // target page is under the viewport. A scroll-driven page change does not re-scroll:
+  // otherwise the active-page update would fight the user's own scrolling.
+  useEffect(() => {
+    const origin = scrollOriginRef.current;
+    scrollOriginRef.current = null;
+    if (!usesStrip || origin === "scroll") return;
+    const container = canvasRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    if (containerRect.height <= 0) return;
+    const target = container.querySelector<HTMLElement>(
+      `.strip-unit[data-strip-page="${page}"]`,
+    );
+    if (!target) return;
+    const targetRect = target.getBoundingClientRect();
+    if (targetRect.height <= 0) return;
+    container.scrollTop +=
+      targetRect.top + targetRect.height / 2 - (containerRect.top + containerRect.height / 2);
+  }, [usesStrip, page]);
 
   useImperativeHandle(
     ref,
@@ -376,9 +462,11 @@ export const ViewerPane = forwardRef<ViewerHandle, {
         step(-1);
       } else if (event.key === "Home") {
         event.preventDefault();
+        scrollOriginRef.current = "command";
         setPage(0);
       } else if (event.key === "End" && pageCount !== null) {
         event.preventDefault();
+        scrollOriginRef.current = "command";
         setPage(pageCount - 1);
       }
     };
@@ -485,136 +573,75 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           than shrinking the visible page. In flow above a `flex: 1` canvas, it shrinks the page. */}
       <EncryptedBanner entry={entry} />
 
-      <div className="viewer-canvas">
-        {error ? (
-          <div className="render-error" role="alert">
-            <p>
-              {error.code === "RENDER_UNAVAILABLE"
-                ? "This format cannot be displayed as pages."
-                : "Could not render this page."}
-            </p>
-            <p className="muted">{error.message}</p>
-          </div>
-        ) : null}
-
-        {rendered && !error ? (
-          <div className="page-stage">
-            <img
-              className="page-image"
-              src={pageImageSrc(rendered)}
-              // Explicit pixel size from the backend (P1-D2): the container is sized
-              // before the PNG decodes, so a page turn does not reflow the viewer.
-              width={rendered.width}
-              height={rendered.height}
-              alt={`Page ${page + 1}`}
+      <div
+        className="viewer-canvas"
+        ref={canvasRef}
+        onScroll={handleCanvasScroll}
+      >
+        {usesStrip ? (
+          <>
+            <ViewerStrip
+              entry={entry}
+              pageCount={pageCount ?? 0}
+              activePage={page}
+              zoom={zoom}
+              annotationsVisible={annotationsVisible}
+              allAnnotations={allAnnotations}
+              runs={pageRuns}
+              formFields={formFields}
+              formSavedAt={formSavedAt}
+              signNotice={signNotice}
+              onPendingChange={reportPending}
+              onSignNotice={reportSignNotice}
             />
-            {/* P3.8.6: the selectable text layer (S5.1/S5.2), derived from the page's real PDF
-                text layer through `get_page_text_runs`. It sits under the interactive overlays so
-                form widgets and the active tool still win their clicks, and it is not mounted in
-                the modes that own the pointer (text picker, redaction, Fill & Sign, a drawing
-                tool) -- those are already mutually exclusive with each other for the same reason. */}
-            {!redactMode && !textEditMode && !fillSignMode && !activeTool ? (
-              <SelectionMenu
-                entry={entry}
-                page={page}
-                metrics={pageMetrics(rendered, page, zoom)}
-              />
-            ) : null}
-            {/* The text picker replaces the annotation overlay rather than stacking on it:
-                both are full-surface pointer targets, and two live layers would make what a
-                click means depend on z-order. Leaving edit mode restores the overlay. */}
-            {redactMode ? (
-              // Redaction outranks the other two layers: it is the only one whose next action is
-              // irreversible, so a click meant to mark must never land on an annotation instead.
-              <RedactionOverlay
-                metrics={pageMetrics(rendered, page, zoom)}
-                marks={redactionMarks.filter((mark) => mark.page === page)}
-                onMark={(rect) => addRedactionMark(page, rect)}
-                enabled
-              />
-            ) : textEditMode ? (
-              <TextRunOverlay metrics={pageMetrics(rendered, page, zoom)} runs={pageRuns} />
-            ) : fillSignMode ? (
-              // A drawn signature is a drag over the page, so it needs the surface to itself: with
-              // the annotation layer live underneath, a stroke would also create an ink row.
-              <FillSignSurface
-                metrics={pageMetrics(rendered, page, zoom)}
-                runs={pageRuns}
-                mode={fillSignKind}
-                typedText={fillSignText}
-                onRefused={setSignNotice}
-              />
-            ) : (
-              <>
-                {annotationsVisible ? (
-                  <AnnotationOverlay
-                    metrics={pageMetrics(rendered, page, zoom)}
-                    annotations={annotations}
-                  />
-                ) : null}
-                {/* Forms sit above annotations and below redaction and text edit (§10-F1). A
-                    widget is a control the user types into, so it must win a click over a
-                    highlight drawn in the same place; a redaction mark must win over both,
-                    because it is the only one whose next action cannot be undone. */}
-                {formFields.length > 0 ? (
-                  <FormOverlay
-                    metrics={pageMetrics(rendered, page, zoom)}
-                    fields={formFields}
-                    onPendingChange={setPendingFills}
-                    savedAt={formSavedAt}
-                  />
-                ) : null}
-              </>
-            )}
-            {/* The refusal notice (P3.6 S3.2, design §2). It **overlays** the page rather than
-                sitting below it: a sentence explaining a refused stroke must appear where the
-                stroke was, and a notice in the scrolling column landed under the raster and took
-                a line of layout whether or not anything had been refused. It is a descendant of
-                `.page-stage`, so it is anchored to the sheet (`position: absolute`; the CSS fact
-                is guarded in `tests/app_css_chrome.rs`). A refusal is not an error -- the document
-                is fine -- so it is a status, not an alert. */}
-            {signNotice ? (
-              <p className="page-toast" data-testid="page-toast" role="status">
-                {signNotice}
+            {fillError ? (
+              <p className="form-error" role="alert">
+                {fillError.message}
               </p>
             ) : null}
-          </div>
-        ) : null}
+          </>
+        ) : (
+          <>
+            {error ? (
+              <div className="render-error" role="alert">
+                <p>
+                  {error.code === "RENDER_UNAVAILABLE"
+                    ? "This format cannot be displayed as pages."
+                    : "Could not render this page."}
+                </p>
+                <p className="muted">{error.message}</p>
+              </div>
+            ) : null}
 
-        {rendering ? <p className="muted">Rendering page…</p> : null}
+            {rendered && !error ? (
+              <PageStage
+                entry={entry}
+                page={page}
+                rendered={rendered}
+                zoom={zoom}
+                annotations={allAnnotations.filter((row) => row.page === page)}
+                runs={pageRuns}
+                formFields={formFields}
+                formSavedAt={formSavedAt}
+                annotationsVisible={annotationsVisible}
+                signNotice={
+                  signNotice && signNotice.page === page ? signNotice.reason : null
+                }
+                onPendingChange={reportPending}
+                onSignNotice={reportSignNotice}
+              />
+            ) : null}
 
-        {fillError ? (
-          <p className="form-error" role="alert">
-            {fillError.message}
-          </p>
-        ) : null}
+            {rendering ? <p className="muted">Rendering page…</p> : null}
+
+            {fillError ? (
+              <p className="form-error" role="alert">
+                {fillError.message}
+              </p>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );
 });
-
-/**
- * PDF points for a rendered page.
- *
- * The backend renders at the PDF's nominal 96 DPI multiplied by `scale`, and a PDF point
- * is 1/72", so points = renderedPixels / scale. Deriving it here keeps the viewer from
- * needing a second round trip just to learn the page box.
- */
-function pagePoints(rendered: RenderedPage, scale: number): number {
-  const safeScale = scale > 0 ? scale : 1;
-  return rendered.height / safeScale;
-}
-
-function pageMetrics(
-  rendered: RenderedPage,
-  pageNumber: number,
-  scale: number,
-): PageMetrics {
-  return {
-    pageNumber,
-    width: rendered.width,
-    height: rendered.height,
-    pageHeightPoints: pagePoints(rendered, scale),
-    scale,
-  };
-}
