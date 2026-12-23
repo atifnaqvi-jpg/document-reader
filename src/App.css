@@ -184,6 +184,17 @@ button:disabled {
   display: flex;
   justify-content: center;
   gap: 24px;
+  width: 100%;
+}
+
+/* Facing spreads (P3.10.4, D12): the cover sits alone on the right and an odd tail alone
+   on the left; full 2-up spreads centre. */
+.strip-unit[data-align="right"] {
+  justify-content: flex-end;
+}
+
+.strip-unit[data-align="left"] {
+  justify-content: flex-start;
 }
 
 .strip-page {

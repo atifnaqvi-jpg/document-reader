@@ -422,3 +422,126 @@ describe("P3.10.3: zoom-to-fit", () => {
     );
   });
 });
+
+describe("P3.10.4: facing spreads", () => {
+  async function switchToFacing() {
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Facing" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-layout", "facing"));
+  }
+
+  function unitOf(pageLabel: string): HTMLElement {
+    return screen.getByAltText(pageLabel).closest(".strip-unit") as HTMLElement;
+  }
+
+  it("lays a 5-page document out as cover alone right, then 2-up spreads, stepping by the spread", async () => {
+    const { fake } = shellWithDocument({}, { pages: 5 });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+    await switchToFacing();
+
+    // Cover alone on the right.
+    await waitFor(() => expect(screen.getByAltText("Page 1")).toBeInTheDocument());
+    expect(screen.queryByAltText("Page 2")).toBeNull();
+    expect(unitOf("Page 1")).toHaveAttribute("data-align", "right");
+    expect(screen.getByText("1 / 5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+
+    // Next moves by the spread to (2,3), not by a single page.
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
+    expect(screen.queryByAltText("Page 1")).toBeNull();
+    expect(screen.queryByAltText("Page 4")).toBeNull();
+    expect(screen.getByText("2–3 / 5")).toBeInTheDocument();
+    expect(unitOf("Page 2")).toBe(unitOf("Page 3"));
+
+    // Then (4,5), with Next disabled on the final spread.
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(screen.getByAltText("Page 4")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 5")).toBeInTheDocument());
+    expect(screen.getByText("4–5 / 5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+    // Previous steps back by the spread, not to a single page inside (2,3).
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() => expect(screen.getByText("2–3 / 5")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
+  });
+
+  it("jumps to page 3 by showing the spread (2,3) and the page-range indicator", async () => {
+    const { fake } = shellWithDocument({}, { pages: 5 });
+    backend = fake;
+    fake.on("list_bookmarks", () => [
+      {
+        id: "b1",
+        documentId: pdf.id,
+        page: 2,
+        offset: null,
+        label: null,
+        createdAt: 1,
+      },
+    ]);
+    render(<Root />);
+    await openDocument();
+    await switchToFacing();
+
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Page 3" }));
+    await waitFor(() => expect(screen.getByText("2–3 / 5")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
+    expect(screen.getByAltText("Page 3")).toBeInTheDocument();
+    expect(screen.queryByAltText("Page 1")).toBeNull();
+    expect(screen.queryByAltText("Page 4")).toBeNull();
+  });
+
+  it("puts an even document's odd tail alone on the left", async () => {
+    const { fake } = shellWithDocument({}, { pages: 6 });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+    await switchToFacing();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /last page/i }));
+    await waitFor(() => expect(screen.getByText("6 / 6")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 6")).toBeInTheDocument());
+    expect(screen.queryByAltText("Page 5")).toBeNull();
+    expect(unitOf("Page 6")).toHaveAttribute("data-align", "left");
+  });
+
+  it("fits the spread width from the rotated page dimensions", async () => {
+    installFakeColumn(800, 900);
+    const { fake } = shellWithDocument(
+      {},
+      {
+        pages: 5,
+        // Rotated pages: 792 wide by 612 tall (post-rotation RenderedPage dimensions).
+        pageDims: () => ({ width: 792, height: 612 }),
+      },
+    );
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+    await switchToFacing();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit width" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "width"));
+
+    // A 2-up spread is 792 + 792 = 1584pt wide, so an 800px column fits it at 800/1584.
+    await waitFor(() =>
+      expect(
+        fake
+          .callsTo("get_document_page_render")
+          .filter((call) => call.page === 1 || call.page === 2)
+          .some((call) => Math.abs((call.scale as number) - 800 / 1584) < 1e-4),
+      ).toBe(true),
+    );
+  });
+});
+

@@ -2592,11 +2592,17 @@ P3.10.1 first. Do not pick a row up before that.
   from each page's first render (Fit height fits the tallest page known so far, one scale for
   the strip); the View menu carries "Zoom to fit"; the viewer root carries `data-fit`. Mounted
   tests `src/App.layout.test.tsx` (+4 tests). Next row: P3.10.4.
-- **[ ] P3.10.4 — facing spreads.** cover page alone on the right, then 2-up spreads, an odd
+- **[x] P3.10.4 — facing spreads.** cover page alone on the right, then 2-up spreads, an odd
   tail alone on the left; spread width from the rotated page dimensions; the page indicator
   shows the range in facing; `step` moves by the spread. Acceptance: a 5-page document in
   facing shows page 1 alone on the right, then (2,3), (4,5); the indicator reads the range; a
   jump to page 3 shows the spread (2,3).
+  **Landed 2026-12-23:** `stripUnits` groups facing layouts as cover (right), 2-up spreads,
+  odd tail (left); `ViewerStrip` renders facing one spread at a time, continuous layouts keep
+  the ±1 window. `ViewerPane` shows the spread range in the indicator, steps by the spread,
+  and fits the facing width from the sum of the pages' rotated rendered widths. The facing
+  unit carries `data-align` (right/left/center) and `.strip-unit` aligns accordingly. Mounted
+  tests `src/App.layout.test.tsx` (+4 tests). Next row: P3.10.5.
 - **[ ] P3.10.5 — the thumbnails pane.** a sidebar navigation pane (toggle in the View menu),
   small-scale renders through the existing page-render command, click = jump to that page.
   Acceptance: the pane appears beside the Library; renders call the existing command with the

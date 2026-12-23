@@ -18,7 +18,7 @@ import {
 } from "../api/invoke";
 import type { AppError, FormField, LibraryEntry, RenderedPage } from "../api/types";
 import { EncryptedBanner } from "./TextEdit";
-import { PageStage, ViewerStrip } from "./ViewerStrip";
+import { PageStage, ViewerStrip, stripUnits } from "./ViewerStrip";
 import { useEditor } from "../state/EditorProvider";
 
 /** Zoom levels offered by the viewer. Scale multiplies the PDF's nominal 96 DPI. */
@@ -163,17 +163,21 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [savingForm, setSavingForm] = useState(false);
   const { allAnnotations, textEditMode, setTextEditMode, pageRuns } = useEditor();
 
-  // P3.10.2: continuous layouts render a windowed strip; single and facing stay the
-  // single-page path (facing spreads arrive with P3.10.4).
-  const usesStrip =
-    (layout === "continuous" || layout === "continuous-facing") &&
-    pageCount !== null &&
-    pageCount > 0;
+  const facing = layout === "facing" || layout === "continuous-facing";
+  const continuousLayout = layout === "continuous" || layout === "continuous-facing";
+  // P3.10.2/P3.10.4: every layout except single renders through the strip; facing spreads
+  // group pages into units (design D12).
+  const usesStrip = layout !== "single" && pageCount !== null && pageCount > 0;
+  const stripLayoutUnits = useMemo(
+    () => (pageCount !== null ? stripUnits(pageCount, facing) : []),
+    [pageCount, facing],
+  );
 
   // P3.10.3 (design D4/D9/D10): a continuous scale computed from the page column and the page's
   // nominal size. Fit height fits the tallest page known so far, so the whole strip shares one
   // scale; Actual size is scale 1.0 (the viewer's nominal). With no geometry or no rendered page
-  // yet, the manual zoom stays in force until both arrive.
+  // yet, the manual zoom stays in force until both arrive. In facing the fitted width is the
+  // spread's width, summed from the pages' rotated rendered dimensions (design D12).
   const fitScale = useMemo(() => {
     if (fit === null) return null;
     if (fit === "actual") return 1;
@@ -181,16 +185,26 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     const known = Object.values(pageSizes);
     const reference = pageSizes[page] ?? known[0];
     if (!reference) return null;
-    if (fit === "width") return clampFitScale(column.width / reference.width);
+    let referenceWidth = reference.width;
+    if (facing) {
+      const unit = stripLayoutUnits.find((candidate) => candidate.pages.includes(page));
+      if (unit) {
+        referenceWidth = unit.pages.reduce(
+          (sum, target) => sum + (pageSizes[target]?.width ?? reference.width),
+          0,
+        );
+      }
+    }
+    if (fit === "width") return clampFitScale(column.width / referenceWidth);
     const tallest = known.reduce(
       (max, size) => Math.max(max, size.height),
       reference.height,
     );
     if (fit === "height") return clampFitScale(column.height / tallest);
     return clampFitScale(
-      Math.min(column.width / reference.width, column.height / reference.height),
+      Math.min(column.width / referenceWidth, column.height / reference.height),
     );
-  }, [fit, column, pageSizes, page]);
+  }, [fit, column, pageSizes, page, facing, stripLayoutUnits]);
   const effectiveZoom = fitScale ?? zoom;
 
   // Renders are async and can be superseded by a newer page/zoom request. Tracking the
@@ -492,13 +506,25 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     (delta: number) => {
       scrollOriginRef.current = "command";
       setPage((current) => {
+        if (facing && stripLayoutUnits.length > 0) {
+          const index = stripLayoutUnits.findIndex((unit) =>
+            unit.pages.includes(current),
+          );
+          if (index === -1) return current;
+          const nextIndex = Math.min(
+            Math.max(index + delta, 0),
+            stripLayoutUnits.length - 1,
+          );
+          if (nextIndex === index) return current;
+          return stripLayoutUnits[nextIndex].pages[0];
+        }
         const next = current + delta;
         if (next < 0) return 0;
         if (pageCount !== null && next > pageCount - 1) return pageCount - 1;
         return next;
       });
     },
-    [pageCount],
+    [pageCount, facing, stripLayoutUnits],
   );
 
   const goToFirst = useCallback(() => {
@@ -564,7 +590,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   // jsdom has no layout (a zero-height container), so this only runs where geometry exists;
   // tests drive the active page through the viewer's own commands.
   const handleCanvasScroll = useCallback(() => {
-    if (!usesStrip) return;
+    if (!usesStrip || !continuousLayout) return;
     const container = canvasRef.current;
     if (!container) return;
     const containerRect = container.getBoundingClientRect();
@@ -588,7 +614,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       scrollOriginRef.current = "scroll";
       setPage(nearest);
     }
-  }, [usesStrip]);
+  }, [usesStrip, continuousLayout]);
 
   // A command (step, goToFirst/Last, a search hit or bookmark) scrolls the strip so the
   // target page is under the viewport. A scroll-driven page change does not re-scroll:
@@ -596,7 +622,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   useEffect(() => {
     const origin = scrollOriginRef.current;
     scrollOriginRef.current = null;
-    if (!usesStrip || origin === "scroll") return;
+    if (!usesStrip || !continuousLayout || origin === "scroll") return;
     const container = canvasRef.current;
     if (!container) return;
     const containerRect = container.getBoundingClientRect();
@@ -609,7 +635,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     if (targetRect.height <= 0) return;
     container.scrollTop +=
       targetRect.top + targetRect.height / 2 - (containerRect.top + containerRect.height / 2);
-  }, [usesStrip, page]);
+  }, [usesStrip, continuousLayout, page]);
 
   useImperativeHandle(
     ref,
@@ -677,6 +703,23 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   }
 
   const lastPage = pageCount !== null ? pageCount - 1 : null;
+  const facingIndex = facing
+    ? stripLayoutUnits.findIndex((unit) => unit.pages.includes(page))
+    : -1;
+  const activeUnit = facingIndex !== -1 ? stripLayoutUnits[facingIndex] : null;
+  const atFirst = facing ? facingIndex <= 0 : page === 0;
+  const atLast = facing
+    ? facingIndex === -1 || facingIndex >= stripLayoutUnits.length - 1
+    : lastPage !== null && page >= lastPage;
+  const pageIndicator = (() => {
+    if (pageCount === null) return `${page + 1}`;
+    if (activeUnit && activeUnit.pages.length > 1) {
+      const first = activeUnit.pages[0] + 1;
+      const last = activeUnit.pages[activeUnit.pages.length - 1] + 1;
+      return `${first}–${last} / ${pageCount}`;
+    }
+    return `${page + 1} / ${pageCount}`;
+  })();
 
   return (
     <div className="viewer" data-layout={layout} data-fit={fit ?? "none"}>
@@ -686,18 +729,16 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           <button
             type="button"
             onClick={() => step(-1)}
-            disabled={page === 0}
+            disabled={atFirst}
             aria-label="Previous page"
           >
             ‹
           </button>
-          <span className="page-indicator">
-            {pageCount === null ? page + 1 : `${page + 1} / ${pageCount}`}
-          </span>
+          <span className="page-indicator">{pageIndicator}</span>
           <button
             type="button"
             onClick={() => step(1)}
-            disabled={lastPage !== null && page >= lastPage}
+            disabled={atLast}
             aria-label="Next page"
           >
             ›
@@ -772,6 +813,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               pageCount={pageCount ?? 0}
               activePage={page}
               zoom={effectiveZoom}
+              layout={layout}
               annotationsVisible={annotationsVisible}
               allAnnotations={allAnnotations}
               runs={pageRuns}

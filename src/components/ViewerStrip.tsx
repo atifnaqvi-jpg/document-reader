@@ -16,6 +16,7 @@ import { FormOverlay } from "./FormOverlay";
 import { RedactionOverlay } from "./RedactionOverlay";
 import { SelectionMenu } from "./SelectionMenu";
 import { TextRunOverlay } from "./TextEdit";
+import type { ViewerLayout } from "./ViewerPane";
 
 /**
  * P3.10.2: the windowed page strip.
@@ -26,22 +27,50 @@ import { TextRunOverlay } from "./TextEdit";
  * LRU owns the raster cache (design D2/D13/D14). Far units keep an empty spacer so the
  * scroll range stays stable.
  *
- * A unit is what the window counts in: one page in continuous layout (facing spreads arrive
- * with P3.10.4). Overlays attach per page inside a unit, so an annotation or form widget on
- * page 2 is drawn on page 2 and not on the page currently under the viewport (design D7).
+ * A unit is what the window counts in: one page in continuous layout, or a facing spread
+ * (design D12: cover alone on the right, then 2-up spreads, an odd tail alone on the left).
+ * Overlays attach per page inside a unit, so an annotation or form widget on page 2 is drawn
+ * on page 2 and not on the page currently under the viewport (design D7).
  */
+
+export type StripAlign = "left" | "center" | "right";
 
 export interface StripUnit {
   key: string;
   pages: number[];
+  align: StripAlign;
 }
 
-/** The units of a continuous strip. P3.10.4 groups facing layouts into 2-up spreads. */
-export function stripUnits(pageCount: number): StripUnit[] {
-  return Array.from({ length: pageCount }, (_, page) => ({
-    key: `page-${page}`,
-    pages: [page],
-  }));
+/**
+ * The units of a strip. Facing layouts put the cover alone on the right, pair the rest into
+ * 2-up spreads, and leave an odd tail alone on the left (design D12). Other layouts are one
+ * page per unit.
+ */
+export function stripUnits(pageCount: number, facing = false): StripUnit[] {
+  if (!facing) {
+    return Array.from({ length: pageCount }, (_, page) => ({
+      key: `page-${page}`,
+      pages: [page],
+      align: "center" as const,
+    }));
+  }
+  if (pageCount <= 0) return [];
+  const units: StripUnit[] = [{ key: "page-0", pages: [0], align: "right" }];
+  let next = 1;
+  while (next < pageCount) {
+    if (next + 1 < pageCount) {
+      units.push({
+        key: `spread-${next}-${next + 1}`,
+        pages: [next, next + 1],
+        align: "center",
+      });
+      next += 2;
+    } else {
+      units.push({ key: `page-${next}`, pages: [next], align: "left" });
+      next += 1;
+    }
+  }
+  return units;
 }
 
 /**
@@ -309,6 +338,7 @@ export interface ViewerStripProps {
   pageCount: number;
   activePage: number;
   zoom: number;
+  layout: ViewerLayout;
   annotationsVisible: boolean;
   allAnnotations: Annotation[];
   runs: PageTextRun[];
@@ -325,6 +355,7 @@ export function ViewerStrip({
   pageCount,
   activePage,
   zoom,
+  layout,
   annotationsVisible,
   allAnnotations,
   runs,
@@ -335,14 +366,24 @@ export function ViewerStrip({
   onSignNotice,
   onPageSize,
 }: ViewerStripProps) {
-  const units = useMemo(() => stripUnits(pageCount), [pageCount]);
-  const activeIndex = Math.max(
-    0,
-    units.findIndex((unit) => unit.pages.includes(activePage)),
-  );
-  // Window = viewport page ± 1 unit. Units outside it keep only a spacer.
-  const windowStart = Math.max(0, activeIndex - 1);
-  const windowEnd = Math.min(units.length - 1, activeIndex + 1);
+  const facing = layout === "facing" || layout === "continuous-facing";
+  const continuous = layout === "continuous" || layout === "continuous-facing";
+  const units = useMemo(() => stripUnits(pageCount, facing), [pageCount, facing]);
+  const foundIndex = units.findIndex((unit) => unit.pages.includes(activePage));
+  const activeIndex = foundIndex === -1 ? 0 : foundIndex;
+  // Continuous layouts window to viewport ± 1 unit; facing shows one spread at a time.
+  const windowStart = continuous ? Math.max(0, activeIndex - 1) : activeIndex;
+  const windowEnd = continuous
+    ? Math.min(units.length - 1, activeIndex + 1)
+    : activeIndex;
+  const shownUnits = continuous
+    ? units.map((unit, index) => ({
+        unit,
+        mounted: index >= windowStart && index <= windowEnd,
+      }))
+    : units[activeIndex]
+      ? [{ unit: units[activeIndex], mounted: true }]
+      : [];
 
   const [heights, setHeights] = useState<Record<number, number>>({});
   const reportHeight = useCallback((page: number, height: number) => {
@@ -360,13 +401,13 @@ export function ViewerStrip({
 
   return (
     <div className="viewer-strip">
-      {units.map((unit, index) => {
-        const mounted = index >= windowStart && index <= windowEnd;
+      {shownUnits.map(({ unit, mounted }) => {
         return (
           <div
             className="strip-unit"
             key={unit.key}
             data-strip-page={unit.pages[0]}
+            data-align={unit.align}
           >
             {unit.pages.map((page) =>
               mounted ? (
