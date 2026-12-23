@@ -18,7 +18,7 @@ every phase since P2.4.
 > and A10 sits in the Have column (`c16c388`). **P3 is armed.** The rename housekeeping was the
 > first phase (tree reserved **1.0.1** for it) and shipped on 2026-11-03; P3.1 followed.
 
-> **Where the programme stands (2026-12-21, closed at `v1.7.0`).** P3.1–P3.5 are shipped and
+> **Where the programme stands (2026-12-23, closed at `v1.7.0`; P3.10 built at 1.8.0).** P3.1–P3.5 are shipped and
 > hand-tested through `v1.6.1`. **P3.6 (the P3.6a UX shell), P3.7 (every tool owns its panel),
 > P3.7d (the shell defects the 1.6.2 hand test found), P3.8 (the selectable-text layer), C-9/U-3
 > (page-operation undo) and P3.9 (the digital signing framework) closed at `v1.7.0`** on the
@@ -26,8 +26,9 @@ every phase since P2.4.
 > sha-256 `127c3511f3b41b9097540819134611871ee03fc870de5c3137b3437bbcf801e7`, build-only run
 > `50852504114` at `8d490a0`), re-versioned to 1.7.0 and tagged. See `docs/RELEASE-NOTES.md`
 > §1.7.0. **P3.6 as named in §1 of the table below (view modes: continuous/facing, fit
-> page/width, thumbnails) did not ship and remains unscheduled** — what closed is the P3.6a UX
-> shell; `docs/P3-GAP-ANALYSIS.md` §1 is the long-form statement.
+> page/width, thumbnails) did not ship in 1.7.0; it was promoted to P3.10, and rows
+> P3.10.1–P3.10.6 are all `[x]` at 1.8.0, built and awaiting the installer hand test (Q9).**
+> `docs/P3-GAP-ANALYSIS.md` §1 is the long-form statement.
 
 Requirements source: `docs/reference/document-reader-capabilities.md`.
 Charter: local-first (DECISIONS §9.1). Version cadence: one minor bump per phase
@@ -85,7 +86,7 @@ UNC-and-borrow traps covered by tests that failed against the first version of t
 | **P3.7 — Every tool owns its panel** ✅ | Delete the always-on settings column; each tool's settings open in the left panel beside the page, summoned from its catalogue card; Undo / Redo / Save and the page indicator stay as the only persistent controls | — | **Ruled 2026-12-14** after the 1.6.2 hand test: `EditorPane` still rendered eight always-mounted fieldsets (1,342 lines across four components) above the viewer, so the page began ~470 px down at 200% zoom. The eight sections were already catalogue cards, so S4.2's reachability guard passed while nothing was *summoned* — **a card that scrolls is not a launcher**, the P3.4 defect class in another coat. Rows P3.7.1–P3.7.7 are all `[x]`. **CLOSED at v1.7.0** on the user’s confirmation of the installer `DocuPro_1.6.2_x64-setup.exe` (53,010,811 bytes, sha-256 `127c3511…`) from build-only run `50852504114` at `8d490a0` (re-versioned to 1.7.0). Specification and mutations: `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.7 | 1.7.0 |
 | **P3.8 — The selectable-text layer** ✅ | Recognised text becomes selectable on the page: pixel→PDF mapping, a text layer over the raster (or a DOM overlay derived from it), recognised words written at recognition time with the FTS index still built from the same words, per-page image-only state, and S5.1's "Recognize text" in a selection menu that now exists | — | **Scheduled by the 2026-12-14 ruling.** Reverses P3.5's Q2 (FTS-only storage) and Q6 (no pixel→PDF mapping), so it is a programme, not a row, and each row needs its own design note before code. Changes what the released statement *"you cannot select, copy, or highlight recognised text on the page in this release"* may say, which is row P3.8.1. Rows: `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.8. **CLOSED at v1.7.0** on the user’s confirmation of the installer `DocuPro_1.6.2_x64-setup.exe` (53,010,811 bytes, sha-256 `127c3511…`) from run `50852504114` at `8d490a0` | 1.7.0 |
 | **P3.9 — The digital signing framework** ✅ | A signing ceremony (persisted state, panel beside the page, confirm-seal dialog), an append-only local audit trail, a printable verification report that states the badge’s limits, owned signature fields, partial/rejected signing persisted as a state; the PKCS#12 and Windows store signers unified behind one `Signer` trait | — | **Ruled 2026-12-16** (backlog gate cleared once P3.8 and C-9/U-3 were `[x]`); plan `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md`. **CLOSED at v1.7.0** on the user’s confirmation of the installer `DocuPro_1.6.2_x64-setup.exe` (53,010,811 bytes, sha-256 `127c3511…`) from run `50852504114` at `8d490a0`. Timestamping, trust services, LTV, PKCS#11/HSM and server-side key transport stay out (local-first charter) | 1.7.0 |
-| **P3.10 — View modes, zoom-to-fit and the thumbnails pane** | Page layouts (single / continuous / facing / continuous facing), zoom-to-fit (fit page / fit width / fit height / actual size), and a thumbnails navigation pane — the P3.6 row’s undelivered half | — | **Scheduled 2026-12-23** after the view-modes grilling (26 decisions frozen in `docs/P3.10-view-modes-DESIGN.md`). Six rows P3.10.1–P3.10.6 in `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.10. **Not started**: the loop starts on the operator’s word, P3.10.1 first. Not in scope: autoscroll, the zoom floating menu, and the rest of §2 | 1.8.0 |
+| **P3.10 — View modes, zoom-to-fit and the thumbnails pane** | Page layouts (single / continuous / facing / continuous facing), zoom-to-fit (fit page / fit width / fit height / actual size), and a thumbnails navigation pane — the P3.6 row’s undelivered half | — | **Scheduled 2026-12-23** after the view-modes grilling (26 decisions frozen in `docs/P3.10-view-modes-DESIGN.md`). Six rows P3.10.1–P3.10.6 in `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.10. **Rows P3.10.1–P3.10.6 are `[x]` at 1.8.0** — the layout model, the virtualised strip, zoom-to-fit, facing spreads, the thumbnails pane and the close-out — **built and awaiting the hand test (Q9)**; the phase row is not closed until the user confirms an installer. Not in scope: autoscroll, the zoom floating menu, and the rest of §2 | 1.8.0 |
 
 ### P3.6 (UX shell) / P3.7 / P3.7d / P3.8 / C-9 U-3 / P3.9 — CLOSED at v1.7.0
 

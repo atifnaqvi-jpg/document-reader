@@ -2548,7 +2548,7 @@ starting any row; it says Documenso is the reference, not a code port (AGPLv3, s
 finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row: report
 `NEXT BLOCKED` naming which of the two prerequisites is still open.
 
-## P3.10 — View modes, zoom-to-fit and the thumbnails pane (scheduled 2026-12-23; target 1.8.0)
+## P3.10 — View modes, zoom-to-fit and the thumbnails pane (scheduled 2026-12-23; target 1.8.0) — **[~] all six rows landed at 1.8.0** (awaiting the installer hand test, Q9)
 
 **The design is `docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen, grilled with the
 operator 2026-12-23). Read it before any row.** The phase finishes the P3.6 row's undelivered
@@ -2556,8 +2556,9 @@ half: page layouts (single / continuous / facing / continuous facing), zoom-to-f
 fit width / fit height / actual size), and a thumbnails navigation pane. **Not in scope:**
 autoscroll, the zoom floating menu, and the rest of `docs/P3-PLAN.md` §2.
 
-**Not started.** Six rows, dependency order; the loop starts on the operator's word with
-P3.10.1 first. Do not pick a row up before that.
+**All six rows landed 2026-12-23; the phase is `[~]`, awaiting the installer hand test (Q9).**
+Six rows, dependency order. P3.10.1–P3.10.6 are `[x]`; no P3.10 row is startable. The phase is
+not closed until the user confirms an installer (Q9).
 
 - **[x] P3.10.1 — the viewer's layout model.** `ViewerPane` gains a layout state
   (`single` / `continuous` / `facing` / `continuous-facing`), persisted app-wide
@@ -2612,9 +2613,16 @@ P3.10.1 first. Do not pick a row up before that.
   `THUMBNAIL_SCALE` (0.25) and clicking a thumbnail jumps the viewer through the existing
   bookmark/hit jump path; focus mode hides the pane and opening it restores the chrome. Mounted
   tests `src/App.layout.test.tsx` (+3 tests). Next row: P3.10.6.
-- **[ ] P3.10.6 — close-out.** the memory budget re-measured with facing layouts and recorded
+- **[x] P3.10.6 — close-out.** the memory budget re-measured with facing layouts and recorded
   in the design note; the Reachability table filled with the mounted App tests; `docs/P3-PLAN.md`
   row and `docs/RELEASE-NOTES.md` §1.8.0 written; the six version carriers to 1.8.0; guards green.
+  **Landed 2026-12-23:** the memory budget was re-measured through `RenderService` and recorded
+  as the table in `docs/P3.10-view-modes-DESIGN.md` §8 (a 6-page facing window is 0.71 MiB of
+  text or 1.87 MiB of scanned pages at zoom 2.0; 6.96 MiB at the provider's maximum; the 900-page
+  facing walk peaked at 121.19 MiB against the 200 MiB budget); §6 names the mounted App tests;
+  the P3.10 row in `docs/P3-PLAN.md` and `docs/RELEASE-NOTES.md` §1.8.0 are written; the six
+  version carriers are at 1.8.0; the close-out guard is `tests/p3_10_closeout.rs` (+2 plain
+  tests). No P3.10 row remains startable.
 
 Each row names its mounted-App test in `src/App.layout.test.tsx` (see the design note's §6
 Reachability table). No closed decision is reopened; S5.1/S5.2 anchors, the shell rulings and

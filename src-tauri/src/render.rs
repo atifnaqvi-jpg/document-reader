@@ -22,9 +22,11 @@ use crate::provider::{DocumentHandles, PdfProvider};
 /// would let the cache hold tens of megabytes or several gigabytes depending only on
 /// the zoom level the user happened to use.
 ///
-/// **Unmeasured placeholder.** 200 MB was chosen by judgement, not derived from how
-/// much memory a reader actually revisits. The memory tests calibrate eviction against
-/// a 1 MiB budget (`tests/memory.rs`); nothing measures this value.
+/// **Re-measured with facing layouts at P3.10.6** (`docs/P3.10-view-modes-DESIGN.md` §8):
+/// a six-page facing window (the active spread ± 1) costs 0.71 MiB of text or 1.87 MiB of
+/// scanned pages at zoom 2.0, and 6.96 MiB at the provider's maximum scale; a 900-page
+/// facing walk peaked at 121.19 MiB. The memory tests calibrate eviction against a 1 MiB
+/// budget (`tests/memory.rs`), which is a test fixture, not this value.
 pub const DEFAULT_RENDER_CACHE_BYTES: usize = 200 * 1024 * 1024;
 
 /// Scale is part of the cache key, so it must be quantised: `1.0` and `1.0000001`

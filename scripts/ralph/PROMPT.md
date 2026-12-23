@@ -46,13 +46,13 @@ them. Read `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` for what landed.
 `P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`) and is
 **not** startable. Do not reopen it.
 
-**`P3.10` — view modes, zoom-to-fit and the thumbnails pane — is the phase you work now.** Its
-design is `docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen 2026-12-23). P3.10.1
-is `[x]` (the viewer's layout model), P3.10.2 is `[x]` (the virtualised strip), P3.10.3 is
-`[x]` (zoom-to-fit) and P3.10.4 is `[x]` (facing spreads). P3.10.5 is `[x]` (the thumbnails
-pane). **P3.10.6 is the row you work now**, the last row: the rows are in `IMPLEMENTATION_PLAN.md` § P3.10, the open
-ones `[ ]`, each with its design decision named. **Read the design note before the row.** Not in scope: autoscroll, the zoom
-floating menu, vector redaction, overflow-edit UX, auto-update and the rest of
+**`P3.10` — view modes, zoom-to-fit and the thumbnails pane — is complete in its rows**
+(P3.10.1–P3.10.6 all `[x]`, built at 1.8.0) and **no row is startable**. Its design is
+`docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen 2026-12-23). P3.10.1 is the
+viewer's layout model, P3.10.2 the virtualised strip, P3.10.3 zoom-to-fit, P3.10.4 facing
+spreads, P3.10.5 the thumbnails pane and P3.10.6 the close-out. The phase is `[~]`, not `[x]`:
+awaiting the installer hand test (Q9). Do not reopen a P3.10 row. Not in scope: autoscroll, the
+zoom floating menu, vector redaction, overflow-edit UX, auto-update and the rest of
 `docs/P3-PLAN.md` §2. Do not reopen any closed decision the design note names.
 
 There is nothing for an iteration to pick up **outside** these rows:
@@ -61,9 +61,9 @@ There is nothing for an iteration to pick up **outside** these rows:
   `[x]`. Do not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.10 has one startable row** (P3.10.6), `[ ]` in `IMPLEMENTATION_PLAN.md`
-  § P3.10; P3.10.1–P3.10.5 are `[x]`. Take it in order; the design note is the contract. When it is `[x]` the
-  phase is `[~]` until the user confirms the installer (Q9) — do not mark it closed.
+- **P3.10 has no startable row**: P3.10.1–P3.10.6 are all `[x]` in `IMPLEMENTATION_PLAN.md`
+  § P3.10, built at 1.8.0. The phase is `[~]` until the user confirms an installer (Q9) — do not
+  mark it closed.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
@@ -114,8 +114,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1301 passed, 131 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1432 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1303 passed, 131 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1434 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

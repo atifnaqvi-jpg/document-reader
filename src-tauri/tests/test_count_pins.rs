@@ -231,7 +231,10 @@ fn read(relative: &str) -> String {
 /// end-to-end path, and the `failed` step round-trip) and one in `tests/verification_report.rs`
 /// (the report states a stopped or rejected ceremony). None is `#[ignore]`d, so
 /// `1431 - 130 = 1301` holds.
-pub const PLAIN_PASSED: usize = 1301;
+/// 2026-12-23 (P3.10.6): 1301 -> **1303**, +2 in `tests/p3_10_closeout.rs`: the close-out record
+/// guard (design note memory table and reachability rows, P3-PLAN row, RELEASE-NOTES §1.8.0) and
+/// its parser self-test. Neither is `#[ignore]`d, so `1434 - 131 = 1303` holds.
+pub const PLAIN_PASSED: usize = 1303;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -358,7 +361,9 @@ pub const PLAIN_IGNORED: usize = 131;
 /// plain, none `#[ignore]`d). `1424 - 130 = 1294` holds.
 /// 2026-12-19 (P3.9.6): 1424 -> **1431**, the same +7 partial-signing and report tests (all
 /// plain, none `#[ignore]`d). `1431 - 130 = 1301` holds.
-pub const INCLUDED_PASSED: usize = 1432;
+/// 2026-12-23 (P3.10.6): 1432 -> **1434**, the same +2 close-out guard tests (all plain, none
+/// `#[ignore]`d). `1434 - 131 = 1303` holds.
+pub const INCLUDED_PASSED: usize = 1434;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -407,7 +412,8 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-19 (P3.9.4): 1283 -> **1287**, the same +4 `tests/verification_report.rs` tests.
 /// 2026-12-19 (P3.9.5): 1287 -> **1294**, the same +7 `tests/signature_fields.rs` tests.
 /// 2026-12-19 (P3.9.6): 1294 -> **1301**, the same +7 partial-signing and report tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1301;
+/// 2026-12-23 (P3.10.6): 1301 -> **1303**, the same +2 close-out guard tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1303;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -559,7 +565,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1301;
 /// `tests/signature_fields.rs` tests. `1424 - 3 - 20 + 3 - 1 - 1 = 1402`.
 /// 2026-12-19 (P3.9.6): 1402 -> **1409**, the same +7 cross-platform partial-signing and report
 /// tests. `1431 - 3 - 20 + 3 - 1 - 1 = 1409`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1410;
+/// 2026-12-23 (P3.10.6): 1409 -> **1412**, the same +2 cross-platform close-out guard tests.
+/// `1434 - 3 - 20 + 3 - 1 - 1 = 1412`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1412;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

@@ -190,6 +190,59 @@ on for this tree.
 
 ---
 
+## 1.8.0 — View modes, zoom-to-fit and the thumbnails pane
+
+**DocuPro 1.8.0 — page layouts, zoom that fits, and a thumbnails pane.** The viewer learns
+Acrobat's reading shapes: a page **layout** (single, continuous, facing, continuous facing) chosen
+from the View menu, a **zoom-to-fit** choice (Fit page, Fit width, Fit height, Actual size), and a
+**thumbnails** navigation pane beside the Library. This is the P3.10 phase's version
+(`docs/P3.10-view-modes-DESIGN.md`), finishing what the P3.6 row was named for.
+
+**Built and awaiting the installer hand test (Q9).** The six rows P3.10.1–P3.10.6 have landed and
+the gate is green, but no installer has been built or hand-tested under this number yet; the
+phase stays open until the user confirms one. It is not tagged or published.
+
+### What the viewer gains
+
+- **Page layouts** (P3.10.1): `single` / `continuous` / `facing` / `continuous-facing`, persisted
+  app-wide as `reading.layout`, exposed on `ViewerHandle` (`getLayout` / `setLayout`), and chosen
+  from the View menu's "Page layout" group. Switching layout keeps the same document and current
+  page.
+- **A virtualised strip** (P3.10.2): continuous layouts mount only the pages around the page under
+  the viewport (viewport ± 1 unit), one `get_document_page_render` call per mounted page, far
+  rasters released, and overlays attached per page — annotations, forms, text runs, redaction and
+  Fill & Sign all travel with the page they belong to.
+- **Zoom-to-fit** (P3.10.3): Fit page, Fit width, Fit height and Actual size in the View menu; the
+  scale is computed against the page column and re-fits live when a pane opens or closes; Fit
+  height uses the tallest page (one scale for the strip); Actual size is scale 1.0; the choice
+  persists as `reading.fit`.
+- **Facing spreads** (P3.10.4): the cover alone on the right, then 2-up spreads, an odd tail alone
+  on the left; the spread width comes from the rotated page dimensions; the page indicator shows
+  the range and `step` moves by the spread.
+- **The thumbnails pane** (P3.10.5): a sidebar navigation pane toggled from the View menu; pages
+  render through the existing page-render command at the thumbnail scale and a click jumps the
+  viewer to that page.
+
+### The memory budget, re-measured
+
+P3.10.6 re-measured the render cache budget with facing layouts, and the figures are recorded in
+`docs/P3.10-view-modes-DESIGN.md` §8. A facing window — continuous-facing mounts the active spread
+± 1, at most six pages — costs 0.71 MiB of text pages or 1.87 MiB of scanned pages at the default
+zoom 2.0, and 6.96 MiB at the provider's maximum scale. Walking a 900-page text document in facing
+peaked the cache at 121.19 MiB, inside the 200 MiB budget; the 200 MiB default is no longer an
+unmeasured placeholder. The Reachability table in the design note names the mounted App tests for
+each feature.
+
+**What this release does not claim:** autoscroll and the zoom floating menu remain in the ledger,
+as do the rest of `docs/P3-PLAN.md` §2. The page layouts, fit and thumbnails do not add editing
+capabilities and do not change the signing, OCR or form surfaces beyond placing their existing
+overlays per page.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain.
+
+---
+
 ## 1.7.1 — development version, **not a release** — P3.10 view modes begins
 
 **A development marker, not a shipping artefact.** P3.10 (view modes, zoom-to-fit and the
