@@ -46,15 +46,23 @@ them. Read `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` for what landed.
 `P3.8` — the selectable-text layer — is complete in its rows (P3.8.1–P3.8.6 all `[x]`) and is
 **not** startable. Do not reopen it.
 
+**`P3.10` — view modes, zoom-to-fit and the thumbnails pane — is the phase you work now.** Its
+design is `docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen 2026-12-23). **P3.10.1
+is the row you work now (blocked), then P3.10.2, P3.10.3, P3.10.4, P3.10.5, P3.10.6**, in that
+order: the six rows are in `IMPLEMENTATION_PLAN.md` § P3.10, each a `[ ]` row with its design
+decision named. **Read the design note before the row.** Not in scope: autoscroll, the zoom
+floating menu, vector redaction, overflow-edit UX, auto-update and the rest of
+`docs/P3-PLAN.md` §2. Do not reopen any closed decision the design note names.
+
 There is nothing for an iteration to pick up **outside** these rows:
 
 - **Do not redo the closed rows.** Every `D` row (P3.7d), every `P3.7` row and every `S` row is
   `[x]`. Do not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.9 has no startable row left.** All six rows (P3.9.1–P3.9.6) are `[x]` in
-  `IMPLEMENTATION_PLAN.md` §Backlog; the next programme waits for its own plan. Report
-  `NEXT BLOCKED` rather than inventing work.
+- **P3.10 has six startable rows** (P3.10.1–P3.10.6), all `[ ]` in `IMPLEMENTATION_PLAN.md`
+  § P3.10. Take them in order; the design note is the contract. When they are all `[x]` the
+  phase is `[~]` until the user confirms the installer (Q9) — do not mark it closed.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
