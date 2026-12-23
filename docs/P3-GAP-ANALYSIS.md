@@ -26,11 +26,13 @@ re-verified since.
   **P3.4** organize completion and Compress at `v1.5.0`, and **P3.5** on-device OCR across
   `v1.6.0` (text from scans) and `v1.6.1` (search finds the words). The P2.7.7 record is
   `docs/RELEASE-NOTES.md` §0.9.0, including the corrected build → hand-confirm → tag order.
-- **In flight:** **1.6.2** is an explicit development marker, not a release; it builds toward
-  **1.7.0**, the **P3.6** shell. Its rows are gate-green and await a hand-confirmed installer
-  (ruling Q9). The highest published tag is `v1.6.1`. The phase order after the shell is P3.7
-  (the shell defects the hand test found) and then P3.8, the selectable-text layer
-  (`docs/P3-PLAN.md` §1).
+- **Closed at `v1.7.0` (2026-12-23):** the P3.6a UX shell (Home, tab strip, icon rail,
+  All-tools catalogue), P3.7 every-tool-owns-its-panel, P3.7d (the shell defects the 1.6.2
+  hand test found), P3.8 the selectable-text layer, C-9/U-3 page-operation undo and P3.9 the
+  signing framework. The installer the user confirmed is `DocuPro_1.6.2_x64-setup.exe`
+  (53,010,811 bytes, sha-256 `127c3511…`, run `50852504114` at `8d490a0`), re-versioned to
+  1.7.0 and tagged. **P3.6 view modes (continuous/facing layouts, fit page/fit width,
+   thumbnails) did NOT ship and remain unscheduled** (`docs/P3-PLAN.md` §1).
 - **Test posture:** **1301** plain / **131** ignored, and **1432** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **52**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
@@ -188,9 +190,9 @@ gaps → polish.
 2. Capability gaps, in the user-ruled order (DECISIONS §9 + `docs/P3-PLAN.md`):
    P3.1 annotations breadth ✅ → P3.2 protect/redact + offline signatures ✅ →
    P3.3 forms ✅ → P3.3a Fill & Sign ✅ → P3.4 organize completion + compress ✅ →
-   P3.5 OCR ✅ → P3.6 view modes (1.6.2 development version, gate-green, awaiting the Q9
-   installer hand-confirm) → P3.7 the shell defects that hand test found → P3.8 the
-   selectable-text layer.
+   P3.5 OCR ✅ → P3.6a/P3.6 UX shell ✅ (closed v1.7.0) → P3.7 ✅ → P3.7d ✅ → P3.8 the
+   selectable-text layer ✅ → C-9/U-3 ✅ → P3.9 signing framework ✅ (all closed v1.7.0).
+   **Not shipped:** P3.6 view modes; the optional-later ledger in `docs/P3-PLAN.md` §2.
 3. Optional-later list and the two Out-forever lists close the matrix.
 
 The shipped refusals (`rotated-text`, `run-mismatch`, `nested-xobject`, `GLYPHS_NOT_COVERABLE`,

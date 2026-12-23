@@ -190,6 +190,86 @@ on for this tree.
 
 ---
 
+## 1.7.0 — the UX shell, the selectable-text layer and the signing framework
+
+**DocuPro 1.7.0 — the shell, selectable recognised text, and a signing ceremony.** This is the
+first release that closes the phases built since 1.6.1 on the same tree: the P3.6 UX shell (the
+Home surface, the tab strip, the icon rail and the All-tools catalogue), the P3.7 every-tool-owns-
+its-panel work, the P3.7d shell defects the 1.6.2 hand test found, P3.8 the selectable-text layer,
+C-9/U-3 page-op undo, and P3.9 the digital signing framework.
+
+### What the shell changes
+
+- **A minimal Home surface** (P3.6 S1.4, ruling Q1): the most recent documents and an All tools
+  entry point. No promotion, no cloud.
+- **A tab strip with independent lifetimes** (Q2a): the `All tools` tab is closable, and closing
+  it leaves the tool panel it opened mounted.
+- **The three-level tool container** (S2): an icon rail where each icon is a mode, a variant
+  dropdown per icon, pinned vs one-shot tools (Q4), and a left panel that configures the active
+  tool. Compress keeps its dialog (Q5).
+- **The All-tools catalogue** (S4.1): a flat grid, reachable from the Menu even when the side
+  panels are hidden, with a reachability guard that mounts the real app and clicks the route
+  (the P3.4 defect class, §4.2).
+- **Three page behaviours** (S3): a pane resizes the page, a floating menu or toast overlays it,
+  a banner sits above it.
+- **Every tool owns its panel** (P3.7.1–P3.7.7): the always-on settings column is gone — the
+  page is not displaced while no tool is chosen (`src/App.page-displacement.test.tsx`).
+- **The shell defects the 1.6.2 hand test found** (P3.7d D-1…D-8) are fixed: closing the `All
+  tools` tab is no longer a one-way door, the catalogue is visible in focus mode, `Find text`
+  launches the search column, Protect and Sign are summoned from their cards, and the Protect
+  dialog has a background, drags, and keeps its title inside its border.
+
+### Selectable text (P3.8)
+
+Recognised text is selectable from a derived layer — and the layer can be wrong. The four
+limits recorded in P3.8.1 are not removed: derived from recognition and may be imperfect, invisible
+by construction (a wrong layer shows nothing on the page), no claim of recognition accuracy is
+made, English only and Windows only are unchanged. P3.8.2 added the pixel→PDF coordinate
+mapping, P3.8.3 writes an invisible text layer (PDF text rendering mode 3) over the page raster,
+P3.8.4 writes recognised words onto the page at recognition time, P3.8.5 exposes per-page
+image-only state, and P3.8.6 puts Recognize text in the selection menu anchored to the selection
+(S5.1/S5.2).
+
+### Page-operation undo (C-9 / U-3)
+
+Rotate and delete now enter the undo stack: rotate returns its prior `RotationSnapshot`, delete
+returns the removed-page descriptors, and `restore_rotation` / `restore_page` rewrite the page
+state. Ruled option (c), `docs/P2.7-U-3-page-op-undo-DESIGN.md`.
+
+### The digital signing framework (P3.9)
+
+P3.9.1 unified the PKCS#12 and Windows certificate-store signers behind a `Signer` trait;
+P3.9.2 added the signing ceremony panel (a panel beside the page, confirm-seal a dialog) with a
+persisted ceremony state (`unsigned` / `partially-signed` / `sealed` / `rejected`), sealed the
+signed copy’s own ceremony and copied the signature fields across (`8d490a0`); P3.9.3 an
+append-only local audit trail in SQLite with UPDATE/DELETE refused by triggers; P3.9.4 a
+printable verification report that states the badge’s limits; P3.9.5 owned signature fields
+(`unsigned` / `signed`); P3.9.6 partial and rejected signing persisted as a state.
+The release is Windows-only, offline only; timestamping, trust services, LTV, PKCS#11/HSM and
+server-side key transport remain out per the local-first charter.
+
+### What this release does not claim
+
+**This release is the hand-tested installer from the 1.6.2 tree, re-versioned to 1.7.0.** The
+user confirmed the installer `DocuPro_1.6.2_x64-setup.exe` (53,010,811 bytes, sha-256
+`127c3511f3b41b9097540819134611871ee03fc870de5c3137b3437bbcf801e7`, build-only run
+`50852504114` at `8d490a0`); the same tree is released here as 1.7.0. The version bump changes
+carriers and documents, not code.
+
+**P3.6 as named in `docs/P3-PLAN.md` (view modes — continuous/facing layouts, fit page/width,
+thumbnails) is not in this release.** What shipped is the P3.6a UX shell (Home, tabs, rail,
+catalogue); view modes remain unscheduled. The 1.6.2 section below records the development
+build; P3.8.1’s replacement statement is carried here and in §1.6.2.
+
+**Not in this release:** the optional-later ledger of `docs/P3-PLAN.md` §2 (compare files, print
+pipeline, PDF/A, accessibility suite, measurement tools, attachments pane, i18n, signed
+auto-update) and everything in the Out-forever lists.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain in `rust-toolchain.toml`, which is the toolchain every gate ran on for this release.
+
+---
+
 ## 1.6.2 — development version, **not a release** — the P3.6 shell begins
 
 **A development marker, not a shipping artefact.** The P3.6 work (the UX shell from

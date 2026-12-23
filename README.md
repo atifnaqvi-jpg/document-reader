@@ -68,6 +68,8 @@ only if it is missing.
 - ✅ **v1.5.0** — organize completion (insert, combine, crop, numbering) and compress.
 - ✅ **v1.6.0** — on-device OCR: scanned pages become searchable.
 - ✅ **v1.6.1** — search finds the words on a scanned page (OCR fixes).
+- ✅ **v1.7.0** — the UX shell (Home, tabs, icon rail, All-tools catalogue), every tool owns its
+  panel, the selectable-text layer, page-operation undo, and the signing framework.
 
 ## Stack
 
@@ -77,9 +79,10 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.6.1 a document can be read, searched (including scanned pages), edited in place,
-annotated, protected, redacted, signed, organised, compressed, and filled. The UX
-shell (P3.6) is the work in progress towards 1.7.0.
+v1.7.0 a document can be read, searched (including scanned pages — the recognised text is
+selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
+an audit trail, organised, compressed, and filled. The UX shell and the P3.6a rulings are
+in 1.7.0; view modes (P3.6 as named) and the optional-later ledger are not.
 
 - ✅ P0 — Skeleton: app shell, provider seam, SQLite schema, full command surface.
 - ✅ P1 — Read PDF: PDFium rendering, page navigation, zoom, text extraction,

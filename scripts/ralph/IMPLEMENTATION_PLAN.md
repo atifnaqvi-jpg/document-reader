@@ -1760,11 +1760,12 @@ reachable in a **mounted** application, asserted by a test (design §10.7). Reac
 
 ---
 
-## P3.7 — every tool owns its panel (ruled 2026-12-14) — **[~] all seven rows landed; awaiting user installer hand-confirm (Q9)**
+## P3.7 — every tool owns its panel (ruled 2026-12-14) — **[x] CLOSED at v1.7.0** (all seven rows landed; installer hand-confirmed 2026-12-23)
 
-**Status 2026-12-14 (iteration 60).** Rows P3.7.1–P3.7.7 are all `[x]`. The phase itself is `[~]`,
-not `[x]`: ruling Q9 says a phase closes only when the gate is green **and** the user has
-confirmed the installer, and no build of this work has been hand-confirmed yet. The always-on
+**Status 2026-12-21 — CLOSED at v1.7.0 (2026-12-23).** Rows P3.7.1–P3.7.7 are all `[x]`.
+Ruling Q9 is met: the gate is green on `8d490a0` and the user confirmed the installer
+(`DocuPro_1.6.2_x64-setup.exe`, 53,010,811 bytes, sha-256 `127c3511…`, run `50852504114`); the
+tree was re-versioned to 1.7.0 and tagged. See `docs/P3-PLAN.md` § P3.6–P3.9 CLOSED at v1.7.0. The always-on
 column is gone — the pane is two bands (the tool-settings region and the persistent Document
 actions row) and the viewer directly after them, pinned by `src/App.page-displacement.test.tsx`.
 
@@ -2502,9 +2503,9 @@ layer and wrote it (`docs/P3.8.3-invisible-text-layer-DESIGN.md`), the four-row 
 (`docs/P3.8.4-recognition-layer-DESIGN.md`) so the same word list feeds FTS and a searchable
 copy; P3.8.5 exposed per-page `PageOutcome` state through `IndexStatus` and the frontend helpers
 (`docs/P3.8.5-per-page-image-only-DESIGN.md`); P3.8.6 put S5.1's "Recognize text" in the
-selection menu and anchored it to the selection (S5.2). The phase itself awaits a hand-confirmed
-installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were `[x]`; P3.9.1, P3.9.2,
-P3.9.3, P3.9.4, P3.9.5 and P3.9.6 have landed; no P3.9 row is startable.
+selection menu and anchored it to the selection (S5.2). **CLOSED at v1.7.0** (2026-12-23) on the
+user’s confirmation of the installer (Q9). P3.9's backlog gate cleared once P3.8 and C-9/U-3 were
+`[x]`; P3.9.1–P3.9.6 landed and **P3.9 also closed at v1.7.0**; no row is startable.
 
 ## Backlog — P3.9 (gate cleared: P3.8 and C-9/U-3 are `[x]`; ruled 2026-12-16)
 

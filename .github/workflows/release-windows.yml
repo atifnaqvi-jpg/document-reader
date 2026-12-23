@@ -473,6 +473,14 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.7.0** — the UX shell, selectable recognised text, and the signing framework.
+
+            The P3.6 UX shell (Home, the tab strip, the icon rail and the All-tools catalogue),
+            P3.7 every-tool-owns-its-panel and the P3.7d shell-defect fixes, P3.8 the
+            selectable-text layer, C-9/U-3 page-operation undo, and P3.9 the signing ceremony,
+            audit trail, verification report and signature fields. The build is the installer the
+            hand test confirmed, now carrying the release version.
+
             **DocuPro 1.6.2** — development version, not a release.
 
             A development marker while the P3.6 UX shell is built toward 1.7.0. The tree moved off
