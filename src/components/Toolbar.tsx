@@ -21,6 +21,9 @@ interface Props {
   /** P3.6 S3.1: forwarded to the View menu's Comments-pane toggle. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /** P3.10.5: forwarded to the View menu's thumbnails-pane toggle. */
+  thumbnailsOpen: boolean;
+  onToggleThumbnails: () => void;
   /**
    * P3.7d D-1: reach the tool catalogue from the Menu. The Menu lives in the toolbar, which the
    * "Hide side panels" chrome toggle does **not** hide, so this is the route back to the
@@ -50,6 +53,8 @@ export function Toolbar({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  thumbnailsOpen,
+  onToggleThumbnails,
   onOpenTools,
   getLayout,
   onSetLayout,
@@ -77,6 +82,8 @@ export function Toolbar({
           getCurrentPage={getCurrentPage}
           commentsOpen={commentsOpen}
           onToggleComments={onToggleComments}
+          thumbnailsOpen={thumbnailsOpen}
+          onToggleThumbnails={onToggleThumbnails}
           onOpenTools={onOpenTools}
           getLayout={getLayout}
           onSetLayout={onSetLayout}

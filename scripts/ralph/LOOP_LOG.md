@@ -5368,3 +5368,17 @@ the library or not -- and then both pins consulted.
   - The facing unit carries `data-align` (`right`/`left`/`center`); `.strip-unit` is full width and aligns with `justify-content`, so the cover sits on the right and an odd tail on the left.
   - Ticking P3.10.4 moves `PROMPT.md`'s "the row you work now" pointer to P3.10.5; Rust count pins are unchanged because this row is frontend-only.
 
+
+## Iteration 100 — P3.10.5 (the thumbnails pane) — green
+- Task: P3.10.5 — add a thumbnails navigation sidebar beside the Library, toggled from the View menu, rendering small-scale pages through the existing page-render command, with a click jumping the viewer to that page.
+- Test: `src/App.layout.test.tsx` P3.10.5 (+3 tests): *opens a sidebar pane beside the Library from the View menu, and closes it again*, *renders thumbnails through the existing page-render command at the thumbnail scale*, *jumps to the page whose thumbnail is clicked*. Red before: **yes** — all three failed because the View menu had no thumbnails toggle and no Thumbnails pane was mounted.
+- Files: `src/components/ThumbnailsPane.tsx` (new), `src/components/Menu.tsx`, `src/components/Toolbar.tsx`, `src/App.tsx`, `src/App.css`, `src/App.layout.test.tsx`; `docs/P3.10-view-modes-DESIGN.md`, `scripts/ralph/{IMPLEMENTATION_PLAN.md,PROMPT.md,LOOP_LOG.md}`.
+- Mutation: (1) `ThumbnailsPane.tsx` `THUMBNAIL_SCALE` 0.25 → 2 → the thumbnail-scale test FAILED, restored green; (2) `ThumbnailsPane.tsx` thumbnail `onClick={() => onSelectPage(page)}` → `() => undefined` → the click-jump test FAILED, restored green; (3) `Menu.tsx` `onToggleThumbnails()` → `void onToggleThumbnails` (call-site) → the open/close test FAILED, restored green; (4) `App.tsx` moved `ThumbnailsPane` inside the Library aside → the beside-the-Library sibling test FAILED, restored green. Each mutation was in the file the guard reads and confirmed in `git diff --stat` before restoring.
+- Gate: cargo fmt --check clean; cargo test **1301 passed / 131 ignored**; cargo test -- --include-ignored **1432 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **483 passed (53 files)**. No Rust test count changed; +3 vitest tests in the existing `App.layout.test.tsx`, so the frontend file pin stays 53.
+- Commit: <filled below>
+- Learned:
+  - `ThumbnailsPane` renders an `<aside aria-label="Thumbnails">` as a sibling of the Library aside in `.workspace`, toggled from the View menu ("Show/Hide thumbnails pane"), closed by default; the pane fetches the authoritative page count and renders each page through `get_document_page_render` at `THUMBNAIL_SCALE = 0.25` (annotations off), using a distinct `Page N thumbnail` alt so the viewer's `Page N` alt is untouched.
+  - Thumbnail clicks reuse `handleOpenHitPage` (the bookmark/search jump path), so clamping and the nonce live in one place and the jump works in every layout.
+  - Focus mode hides `.thumbnails-sidebar`; opening the pane while `chromeHidden` also restores the chrome, matching P3.7d D-4's "a surface the user asks for must become visible".
+  - Observation, not chased: `render.rs::quantise_scale` clamps sub-1.0 scales up to `MIN_SCALE_STEPS` (1.0), so a 0.25 thumbnail and any sub-1.0 fit scale share a cache key; pre-existing for fit width/height, and out of this row's scope.
+  - Ticking P3.10.5 moves `PROMPT.md`'s "the row you work now" pointer to P3.10.6.

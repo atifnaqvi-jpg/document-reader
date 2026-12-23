@@ -2603,10 +2603,15 @@ P3.10.1 first. Do not pick a row up before that.
   and fits the facing width from the sum of the pages' rotated rendered widths. The facing
   unit carries `data-align` (right/left/center) and `.strip-unit` aligns accordingly. Mounted
   tests `src/App.layout.test.tsx` (+4 tests). Next row: P3.10.5.
-- **[ ] P3.10.5 — the thumbnails pane.** a sidebar navigation pane (toggle in the View menu),
+- **[x] P3.10.5 — the thumbnails pane.** a sidebar navigation pane (toggle in the View menu),
   small-scale renders through the existing page-render command, click = jump to that page.
   Acceptance: the pane appears beside the Library; renders call the existing command with the
   thumbnail scale; clicking a thumbnail changes the page.
+  **Landed 2026-12-23:** `ThumbnailsPane.tsx` is a sibling of the Library aside, toggled from the
+  View menu ("Show/Hide thumbnails pane"); each page renders through `get_document_page_render` at
+  `THUMBNAIL_SCALE` (0.25) and clicking a thumbnail jumps the viewer through the existing
+  bookmark/hit jump path; focus mode hides the pane and opening it restores the chrome. Mounted
+  tests `src/App.layout.test.tsx` (+3 tests). Next row: P3.10.6.
 - **[ ] P3.10.6 — close-out.** the memory budget re-measured with facing layouts and recorded
   in the design note; the Reachability table filled with the mounted App tests; `docs/P3-PLAN.md`
   row and `docs/RELEASE-NOTES.md` §1.8.0 written; the six version carriers to 1.8.0; guards green.

@@ -34,6 +34,7 @@ import {
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
+import { ThumbnailsPane } from "./components/ThumbnailsPane";
 import type {
   JumpRequest,
   ViewerFit,
@@ -70,6 +71,9 @@ function Workspace() {
   // the page and is present by default; its own close control hides it, and the View menu brings
   // it back. Design §5.4: a panel that cannot be closed is the anti-pattern this shell removes.
   const [commentsOpen, setCommentsOpen] = useState(true);
+  // Whether the thumbnails navigation pane is showing (P3.10.5, design D5). A reading sidebar
+  // beside the Library, closed until the View menu opens it.
+  const [thumbnailsOpen, setThumbnailsOpen] = useState(false);
   // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
   // the user refused the alternative that removed it — and its own close control hides it. The
   // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
@@ -425,6 +429,14 @@ function Workspace() {
     [selected],
   );
 
+  // P3.10.5: the thumbnails pane's View-menu toggle. Like the `Find text` card (P3.7d D-4), a
+  // surface the user asks for while the side panels are hidden must become visible rather than
+  // mount into the chrome focus mode paints away.
+  const toggleThumbnails = useCallback(() => {
+    if (!thumbnailsOpen && chromeHidden) toggleChrome();
+    setThumbnailsOpen((open) => !open);
+  }, [thumbnailsOpen, chromeHidden, toggleChrome]);
+
   return (
     <div className="app">
       <Toolbar
@@ -442,6 +454,8 @@ function Workspace() {
         getCurrentPage={getCurrentPage}
         commentsOpen={commentsOpen}
         onToggleComments={() => setCommentsOpen((open) => !open)}
+        thumbnailsOpen={thumbnailsOpen}
+        onToggleThumbnails={toggleThumbnails}
         onOpenTools={openToolsPanel}
         getLayout={getLayout}
         onSetLayout={setLayout}
@@ -486,6 +500,17 @@ function Workspace() {
             onForget={handleForget}
           />
         </aside>
+        {/* P3.10.5: the thumbnails navigation pane, beside the Library (design D5, §5). A
+            sibling of the Library in the workspace row, so it sits beside it rather than
+            replacing the page; toggled from the View menu. */}
+        {thumbnailsOpen && selected ? (
+          <ThumbnailsPane
+            entry={selected}
+            currentPage={visiblePage}
+            onSelectPage={handleOpenHitPage}
+            onClose={() => setThumbnailsOpen(false)}
+          />
+        ) : null}
         {/* The search column (P1.7; closable and launched by the `Find text` card since P3.7d
             D-3). It is a reading surface beside the page, so it stays visible by default; its own
             close control hides it, and the catalogue card opens it again. Rendered conditionally

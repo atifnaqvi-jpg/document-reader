@@ -46,6 +46,9 @@ interface Props {
   /** P3.6 S3.1: whether the Comments pane is showing, and the View-menu toggle for it. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /** P3.10.5: whether the thumbnails navigation pane is showing, and its View-menu toggle. */
+  thumbnailsOpen: boolean;
+  onToggleThumbnails: () => void;
   /**
    * P3.7d D-1: open the tool catalogue, restoring its tab if it was closed.
    *
@@ -78,6 +81,8 @@ export function Menu({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  thumbnailsOpen,
+  onToggleThumbnails,
   onOpenTools,
   getLayout,
   onSetLayout,
@@ -262,6 +267,20 @@ export function Menu({
             }}
           >
             {commentsOpen ? "Hide comments pane" : "Show comments pane"}
+          </button>
+          {/* P3.10.5: the thumbnails navigation pane lives beside the Library, toggled from the
+              View menu (design D5, §5). Disabled with no document, like the Comments pane. */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            aria-pressed={thumbnailsOpen}
+            onClick={() => {
+              setOpen(false);
+              onToggleThumbnails();
+            }}
+          >
+            {thumbnailsOpen ? "Hide thumbnails pane" : "Show thumbnails pane"}
           </button>
 
           <p className="menu-group">Page layout</p>

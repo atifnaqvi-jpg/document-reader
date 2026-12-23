@@ -545,3 +545,81 @@ describe("P3.10.4: facing spreads", () => {
   });
 });
 
+
+describe("P3.10.5: the thumbnails pane", () => {
+  const THUMBNAIL_SCALE = 0.25;
+  const thumbnails = () => screen.queryByRole("complementary", { name: "Thumbnails" });
+
+  async function showThumbnails() {
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /show thumbnails pane/i }));
+    await waitFor(() => expect(thumbnails()).not.toBeNull());
+  }
+
+  it("opens a sidebar pane beside the Library from the View menu, and closes it again", async () => {
+    const { fake } = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    // Closed by default.
+    expect(thumbnails()).toBeNull();
+
+    openMenu();
+    const toggle = screen.getByRole("menuitem", { name: /show thumbnails pane/i });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(thumbnails()).not.toBeNull());
+    const pane = thumbnails() as HTMLElement;
+    // The pane is a sidebar beside the Library: a sibling of the Library in the workspace row.
+    expect(pane.parentElement).toBe(library().parentElement);
+    expect(library().nextElementSibling).toBe(pane);
+
+    // The menu reads the pane open and can hide it again.
+    openMenu();
+    const hide = screen.getByRole("menuitem", { name: /hide thumbnails pane/i });
+    expect(hide).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(hide);
+    await waitFor(() => expect(thumbnails()).toBeNull());
+  });
+
+  it("renders thumbnails through the existing page-render command at the thumbnail scale", async () => {
+    const { fake } = shellWithDocument({}, { pages: 3 });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    const before = fake.callsTo("get_document_page_render").length;
+    await showThumbnails();
+
+    const pane = thumbnails() as HTMLElement;
+    await waitFor(() => {
+      expect(within(pane).getByAltText("Page 1 thumbnail")).toBeInTheDocument();
+      expect(within(pane).getByAltText("Page 2 thumbnail")).toBeInTheDocument();
+      expect(within(pane).getByAltText("Page 3 thumbnail")).toBeInTheDocument();
+    });
+
+    const thumbnailCalls = fake
+      .callsTo("get_document_page_render")
+      .slice(before)
+      .filter((call) => Math.abs((call.scale as number) - THUMBNAIL_SCALE) < 1e-4);
+    expect(new Set(thumbnailCalls.map((call) => call.page as number))).toEqual(
+      new Set([0, 1, 2]),
+    );
+  });
+
+  it("jumps to the page whose thumbnail is clicked", async () => {
+    const { fake } = shellWithDocument({}, { pages: 3 });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+    await showThumbnails();
+
+    const pane = thumbnails() as HTMLElement;
+    fireEvent.click(within(pane).getByRole("button", { name: "Go to page 3" }));
+
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
+  });
+});
