@@ -190,6 +190,24 @@ on for this tree.
 
 ---
 
+## 1.7.1 — development version, **not a release** — P3.10 view modes begins
+
+**A development marker, not a shipping artefact.** P3.10 (view modes, zoom-to-fit and the
+thumbnails pane from `docs/P3.10-view-modes-DESIGN.md`) builds toward **1.8.0**, the version
+`docs/P3-PLAN.md` assigns to that phase. This patch has not shipped anything: it moves the tree
+off `1.7.0` so `the_tree_version_is_ahead_of_every_published_tag` accepts commits past `v1.7.0`.
+No build was hand-run and none was published.
+
+**What is in it.** P3.10.1: the viewer's layout model — `ViewerPane` owns `single` /
+`continuous` / `facing` / `continuous-facing` locally, persists it as `reading.layout`, exposes
+`getLayout` / `setLayout` on `ViewerHandle`, and the View menu carries a "Page layout" group.
+Nothing is rendered differently yet; the strip and facing layouts are the later rows.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain.
+
+---
+
 ## 1.7.0 — the UX shell, the selectable-text layer and the signing framework
 
 **DocuPro 1.7.0 — the shell, selectable recognised text, and a signing ceremony.** This is the
