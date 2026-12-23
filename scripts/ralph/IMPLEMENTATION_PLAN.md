@@ -2581,11 +2581,17 @@ P3.10.1 first. Do not pick a row up before that.
   page under the viewport, scrolls a command/jump target into view, and gates the single-page
   render path off while the strip is active. Mounted test `src/App.layout.test.tsx` (+2 tests).
   Next row: P3.10.3.
-- **[ ] P3.10.3 — zoom-to-fit.** Fit page, Fit width, Fit height, Actual size in the View
+- **[x] P3.10.3 — zoom-to-fit.** Fit page, Fit width, Fit height, Actual size in the View
   menu ("Zoom to fit"); scale computed against the page column and re-fitted live when a pane
   opens/closes; Fit height = the tallest page fitted to the viewport height (one scale for the
   strip); Actual size = scale 1.0; persisted (`reading.fit`). Acceptance: Fit width fits the
   page column; opening a side panel re-fits; the choice is read back on the next launch.
+  **Landed 2026-12-23:** `ViewerPane` owns `fit` locally (`page` / `width` / `height` /
+  `actual`), persists `reading.fit`, measures the `.viewer-canvas` content box with
+  `ResizeObserver` and recomputes the continuous scale live; the nominal page size is learned
+  from each page's first render (Fit height fits the tallest page known so far, one scale for
+  the strip); the View menu carries "Zoom to fit"; the viewer root carries `data-fit`. Mounted
+  tests `src/App.layout.test.tsx` (+4 tests). Next row: P3.10.4.
 - **[ ] P3.10.4 — facing spreads.** cover page alone on the right, then 2-up spreads, an odd
   tail alone on the left; spread width from the rotated page dimensions; the page indicator
   shows the range in facing; `step` moves by the spread. Acceptance: a 5-page document in

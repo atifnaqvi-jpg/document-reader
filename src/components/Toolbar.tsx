@@ -2,7 +2,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import type { LibraryEntry } from "../api/types";
 import { Menu } from "./Menu";
 import type { NavigationTarget } from "./Menu";
-import type { ViewerLayout } from "./ViewerPane";
+import type { ViewerFit, ViewerLayout } from "./ViewerPane";
 
 interface Props {
   busy: boolean;
@@ -30,6 +30,9 @@ interface Props {
   /** P3.10.1: forwarded to the View menu's Page layout entries. */
   getLayout: () => ViewerLayout;
   onSetLayout: (layout: ViewerLayout) => void;
+  /** P3.10.3: forwarded to the View menu's Zoom to fit entries. */
+  getFit: () => ViewerFit | null;
+  onSetFit: (fit: ViewerFit) => void;
 }
 
 export function Toolbar({
@@ -50,6 +53,8 @@ export function Toolbar({
   onOpenTools,
   getLayout,
   onSetLayout,
+  getFit,
+  onSetFit,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -75,6 +80,8 @@ export function Toolbar({
           onOpenTools={onOpenTools}
           getLayout={getLayout}
           onSetLayout={onSetLayout}
+          getFit={getFit}
+          onSetFit={onSetFit}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

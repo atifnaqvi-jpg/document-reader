@@ -12,7 +12,7 @@
  * column without depending on how the strip is drawn (P3.10.2, P3.10.4).
  */
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, makeAnnotation, type FakeBackend } from "./test/tauri";
@@ -20,9 +20,69 @@ import type { Annotation, LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
 
+// jsdom has no ResizeObserver and no layout. The viewer measures its page column through
+// ResizeObserver (P3.10.3), so the mounted fit tests supply the observer and the width and
+// height it reports, then deliver a fresh report when a pane opens or closes.
+let columnRect = { width: 0, height: 0 };
+let resizeObservers: MockResizeObserver[] = [];
+const originalResizeObserver = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+
+class MockResizeObserver {
+  private targets = new Set<Element>();
+  private active = true;
+
+  constructor(private callback: ResizeObserverCallback) {
+    resizeObservers.push(this);
+  }
+
+  observe(target: Element) {
+    this.targets.add(target);
+    this.callback(
+      [{ target, contentRect: { ...columnRect } } as unknown as ResizeObserverEntry],
+      this as unknown as ResizeObserver,
+    );
+  }
+
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+
+  disconnect() {
+    this.targets.clear();
+    this.active = false;
+  }
+
+  deliver() {
+    if (!this.active) return;
+    for (const target of this.targets) {
+      this.callback(
+        [{ target, contentRect: { ...columnRect } } as unknown as ResizeObserverEntry],
+        this as unknown as ResizeObserver,
+      );
+    }
+  }
+}
+
+function installFakeColumn(width: number, height: number) {
+  columnRect = { width, height };
+  resizeObservers = [];
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = MockResizeObserver;
+  return {
+    set(nextWidth: number, nextHeight: number) {
+      columnRect = { width: nextWidth, height: nextHeight };
+    },
+    notify() {
+      for (const observer of resizeObservers) observer.deliver();
+    },
+  };
+}
+
 afterEach(() => {
   backend?.teardown();
   backend = null;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = originalResizeObserver;
+  resizeObservers = [];
+  columnRect = { width: 0, height: 0 };
 });
 
 const library = () => screen.getByRole("complementary", { name: "Library" });
@@ -43,7 +103,12 @@ const pdf: LibraryEntry = {
 /** A mounted shell holding one document, with a real persisted app-state map. */
 function shellWithDocument(
   stored: Record<string, string | null> = {},
-  options: { pages?: number; annotations?: Annotation[] } = {},
+  options: {
+    pages?: number;
+    annotations?: Annotation[];
+    /** Nominal (scale-1) page size per page; the fake scales it like the backend does. */
+    pageDims?: (page: number) => { width: number; height: number };
+  } = {},
 ): {
   fake: FakeBackend;
   state: Record<string, string | null>;
@@ -66,12 +131,17 @@ function shellWithDocument(
   fake.on("list_form_fields", () => []);
   fake.on("redact_marks", () => []);
   fake.on("get_document_page_count", () => pageCount);
-  fake.on("get_document_page_render", (args) => ({
-    page: args.page,
-    width: 612,
-    height: 792,
-    bytes: "",
-  }));
+  fake.on("get_document_page_render", (args) => {
+    const page = args.page as number;
+    const scale = args.scale as number;
+    const dims = options.pageDims?.(page) ?? { width: 612, height: 792 };
+    return {
+      page,
+      width: Math.round(dims.width * scale),
+      height: Math.round(dims.height * scale),
+      bytes: "",
+    };
+  });
   fake.on("get_page_text_runs", () => []);
   fake.on("get_index_status", () => null);
   fake.on("compress_availability", () => null);
@@ -217,5 +287,138 @@ describe("P3.10.2: the virtualised strip", () => {
     // and not on the first page's.
     await waitFor(() => expect(within(pageTwo).getByRole("button", { name: "note annotation" })).toBeInTheDocument());
     expect(within(pageOne).queryByRole("button", { name: "note annotation" })).toBeNull();
+  });
+});
+
+describe("P3.10.3: zoom-to-fit", () => {
+  function scales(fake: FakeBackend, page?: number): number[] {
+    return fake
+      .callsTo("get_document_page_render")
+      .filter((call) => page === undefined || call.page === page)
+      .map((call) => call.scale as number);
+  }
+
+  function hasScale(observed: number[], target: number): boolean {
+    return observed.some((scale) => Math.abs(scale - target) < 1e-4);
+  }
+
+  it("fits the page column with Fit width and re-fits live when a pane closes", async () => {
+    const column = installFakeColumn(600, 900);
+    const { fake } = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    expect(screen.getByText("Zoom to fit")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit width" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "width"));
+
+    // The page is 612pt wide at scale 1, so a 600px column fits it at 600/612.
+    await waitFor(() => expect(hasScale(scales(fake, 0), 600 / 612)).toBe(true));
+    const image = await screen.findByAltText("Page 1");
+    await waitFor(() => expect(image).toHaveAttribute("width", "600"));
+
+    // Closing the Comments pane widens the page column; the page re-fits without a new choice.
+    fireEvent.click(screen.getByRole("button", { name: "Close Comments" }));
+    column.set(900, 900);
+    act(() => column.notify());
+
+    await waitFor(() => expect(hasScale(scales(fake, 0), 900 / 612)).toBe(true));
+    await waitFor(() => expect(image).toHaveAttribute("width", "900"));
+  });
+
+  it("fits the tallest page to the viewport height with one scale for the strip", async () => {
+    installFakeColumn(816, 600);
+    const { fake } = shellWithDocument(
+      {},
+      {
+        pages: 3,
+        pageDims: (page) =>
+          page === 1
+            ? { width: 612, height: 1200 }
+            : { width: 612, height: 792 },
+      },
+    );
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Continuous" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-layout", "continuous"));
+    // Both mounted pages render at the manual zoom first, so their nominal sizes are known.
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit height" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "height"));
+
+    // The tallest page is 1200pt; a 600px viewport fits it at 0.5, and the 792pt page in
+    // the same strip is rendered at that same scale.
+    await waitFor(() => expect(hasScale(scales(fake, 0), 0.5)).toBe(true));
+    await waitFor(() => expect(hasScale(scales(fake, 1), 0.5)).toBe(true));
+    await waitFor(() => expect(screen.getByAltText("Page 1")).toHaveAttribute("height", "396"));
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toHaveAttribute("height", "600"));
+  });
+
+  it("renders Actual size at scale 1.0", async () => {
+    installFakeColumn(600, 900);
+    const { fake } = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Actual size" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "actual"));
+
+    await waitFor(() => {
+      const observed = scales(fake, 0);
+      expect(observed[observed.length - 1]).toBe(1);
+    });
+    const image = await screen.findByAltText("Page 1");
+    await waitFor(() => expect(image).toHaveAttribute("width", "612"));
+    expect(image).toHaveAttribute("height", "792");
+  });
+
+  it("reads a persisted fit choice back on the next launch", async () => {
+    installFakeColumn(600, 900);
+    const { fake, state } = shellWithDocument();
+    backend = fake;
+    const first = render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit width" }));
+    await waitFor(() => expect(state["reading.fit"]).toBe("width"));
+    first.unmount();
+
+    const before = fake.callsTo("get_document_page_render").length;
+    render(<Root />);
+    await openDocument();
+
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "width"));
+    // The relaunch re-fits without the user choosing it again.
+    await waitFor(() =>
+      expect(
+        hasScale(
+          fake
+            .callsTo("get_document_page_render")
+            .slice(before)
+            .map((call) => call.scale as number),
+          600 / 612,
+        ),
+      ).toBe(true),
+    );
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Fit width" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("menuitem", { name: "Fit page" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 });

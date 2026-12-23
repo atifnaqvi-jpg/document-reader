@@ -211,6 +211,7 @@ interface StripPageProps {
   onPendingChange: (page: number, values: { name: string; value: string }[]) => void;
   onSignNotice: (page: number, reason: string) => void;
   onHeight: (page: number, height: number) => void;
+  onPageSize: (page: number, rendered: RenderedPage, scale: number) => void;
 }
 
 /** One page in the strip: fetches its own raster and releases it on unmount. */
@@ -229,6 +230,7 @@ function StripPage({
   onPendingChange,
   onSignNotice,
   onHeight,
+  onPageSize,
 }: StripPageProps) {
   const [rendered, setRendered] = useState<RenderedPage | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -241,7 +243,10 @@ function StripPage({
     setError(null);
     getDocumentPageRender(entry.id, page, zoom, annotationsVisible)
       .then((result) => {
-        if (request === requestRef.current) setRendered(result);
+        if (request === requestRef.current) {
+          setRendered(result);
+          onPageSize(page, result, zoom);
+        }
       })
       .catch((cause) => {
         if (request === requestRef.current) setError(toAppError(cause));
@@ -254,7 +259,7 @@ function StripPage({
       // cannot write its raster back into state after unmount.
       requestRef.current += 1;
     };
-  }, [entry.id, page, zoom, annotationsVisible]);
+  }, [entry.id, page, zoom, annotationsVisible, onPageSize]);
 
   // Keep the far-page spacer at the page's real aspect ratio once it has rendered once.
   useEffect(() => {
@@ -312,6 +317,7 @@ export interface ViewerStripProps {
   signNotice: { page: number; reason: string } | null;
   onPendingChange: (page: number, values: { name: string; value: string }[]) => void;
   onSignNotice: (page: number, reason: string) => void;
+  onPageSize: (page: number, rendered: RenderedPage, scale: number) => void;
 }
 
 export function ViewerStrip({
@@ -327,6 +333,7 @@ export function ViewerStrip({
   signNotice,
   onPendingChange,
   onSignNotice,
+  onPageSize,
 }: ViewerStripProps) {
   const units = useMemo(() => stripUnits(pageCount), [pageCount]);
   const activeIndex = Math.max(
@@ -381,6 +388,7 @@ export function ViewerStrip({
                   onPendingChange={onPendingChange}
                   onSignNotice={onSignNotice}
                   onHeight={reportHeight}
+                  onPageSize={onPageSize}
                 />
               ) : (
                 <div

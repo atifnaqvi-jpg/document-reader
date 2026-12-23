@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { addBookmark, listBookmarks, removeBookmark, toAppError } from "../api/invoke";
 import type { AppError, Bookmark, LibraryEntry } from "../api/types";
 import { Notices } from "./Notices";
-import { VIEWER_LAYOUTS } from "./ViewerPane";
-import type { ViewerLayout } from "./ViewerPane";
+import { VIEWER_FIT_LABELS, VIEWER_FITS, VIEWER_LAYOUTS } from "./ViewerPane";
+import type { ViewerFit, ViewerLayout } from "./ViewerPane";
 
 const LAYOUT_LABELS: Record<ViewerLayout, string> = {
   single: "Single",
@@ -56,6 +56,9 @@ interface Props {
   /** P3.10.1: the viewer's layout, read at the moment the menu renders. */
   getLayout: () => ViewerLayout;
   onSetLayout: (layout: ViewerLayout) => void;
+  /** P3.10.3: the viewer's zoom-to-fit choice, read at the moment the menu renders. */
+  getFit: () => ViewerFit | null;
+  onSetFit: (fit: ViewerFit) => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -78,6 +81,8 @@ export function Menu({
   onOpenTools,
   getLayout,
   onSetLayout,
+  getFit,
+  onSetFit,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -273,6 +278,23 @@ export function Menu({
               }}
             >
               {LAYOUT_LABELS[layout]}
+            </button>
+          ))}
+
+          <p className="menu-group">Zoom to fit</p>
+          {VIEWER_FITS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="menuitem"
+              disabled={!entry}
+              aria-pressed={getFit() === option}
+              onClick={() => {
+                setOpen(false);
+                onSetFit(option);
+              }}
+            >
+              {VIEWER_FIT_LABELS[option]}
             </button>
           ))}
 

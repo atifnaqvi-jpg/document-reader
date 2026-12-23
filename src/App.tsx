@@ -34,7 +34,12 @@ import {
 import { Toolbar } from "./components/Toolbar";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
-import type { JumpRequest, ViewerHandle, ViewerLayout } from "./components/ViewerPane";
+import type {
+  JumpRequest,
+  ViewerFit,
+  ViewerHandle,
+  ViewerLayout,
+} from "./components/ViewerPane";
 import type { NavigationTarget } from "./components/Menu";
 import { EditorProvider } from "./state/EditorProvider";
 import { ReadingModeProvider, useReadingMode } from "./state/ReadingMode";
@@ -404,6 +409,12 @@ function Workspace() {
     viewerRef.current?.setLayout(layout);
   }, []);
 
+  // P3.10.3: fit stays local to the viewer too; the menu reaches it through the handle.
+  const getFit = useCallback((): ViewerFit | null => viewerRef.current?.getFit() ?? null, []);
+  const setFit = useCallback((fit: ViewerFit) => {
+    viewerRef.current?.setFit(fit);
+  }, []);
+
   // A comment's page number is already in view-space terms (0-based), so it reuses the
   // bookmark path, which clamps and bumps the nonce in one place.
   const handleOpenHitPage = useCallback(
@@ -434,6 +445,8 @@ function Workspace() {
         onOpenTools={openToolsPanel}
         getLayout={getLayout}
         onSetLayout={setLayout}
+        getFit={getFit}
+        onSetFit={setFit}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

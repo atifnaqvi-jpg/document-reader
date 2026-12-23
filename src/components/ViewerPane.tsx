@@ -43,6 +43,27 @@ function parseLayout(stored: string | null): ViewerLayout {
     : DEFAULT_LAYOUT;
 }
 
+/** Zoom-to-fit choices (P3.10.3, design D10). `null` means the manual zoom is in force. */
+export type ViewerFit = "page" | "width" | "height" | "actual";
+export const VIEWER_FITS: readonly ViewerFit[] = ["page", "width", "height", "actual"];
+export const VIEWER_FIT_LABELS: Record<ViewerFit, string> = {
+  page: "Fit page",
+  width: "Fit width",
+  height: "Fit height",
+  actual: "Actual size",
+};
+/** AppState key for the persisted fit preference (design D6). */
+export const FIT_KEY = "reading.fit";
+
+function parseFit(stored: string | null): ViewerFit | null {
+  return VIEWER_FITS.includes(stored as ViewerFit) ? (stored as ViewerFit) : null;
+}
+
+/** The render scale the provider honours; also keeps a degenerate column from producing 0. */
+function clampFitScale(scale: number): number {
+  return Math.min(8, Math.max(0.1, scale));
+}
+
 /** A request to move the viewer to a page. The nonce makes an identical request (same
  * page, same document — e.g. clicking the same search hit twice) retrigger the effect. */
 export interface JumpRequest {
@@ -67,6 +88,9 @@ export interface ViewerHandle {
   /** P3.10.1: the page layout, local to the viewer like zoom (design D15). */
   getLayout: () => ViewerLayout;
   setLayout: (layout: ViewerLayout) => void;
+  /** P3.10.3: the zoom-to-fit choice, local to the viewer like zoom (design D15). */
+  getFit: () => ViewerFit | null;
+  setFit: (fit: ViewerFit | null) => void;
 }
 
 export const ViewerPane = forwardRef<ViewerHandle, {
@@ -86,6 +110,14 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM);
   const [layout, setLayoutState] = useState<ViewerLayout>(DEFAULT_LAYOUT);
   const [layoutReady, setLayoutReady] = useState(false);
+  const [fit, setFitState] = useState<ViewerFit | null>(null);
+  const [fitReady, setFitReady] = useState(false);
+  /** The page column's usable box (the canvas content box), live from ResizeObserver. */
+  const [column, setColumn] = useState<{ width: number; height: number } | null>(null);
+  /** Nominal (scale 1) page dimensions learned from the first render of each page. */
+  const [pageSizes, setPageSizes] = useState<
+    Record<number, { width: number; height: number }>
+  >({});
   const [rendered, setRendered] = useState<RenderedPage | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -138,6 +170,29 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     pageCount !== null &&
     pageCount > 0;
 
+  // P3.10.3 (design D4/D9/D10): a continuous scale computed from the page column and the page's
+  // nominal size. Fit height fits the tallest page known so far, so the whole strip shares one
+  // scale; Actual size is scale 1.0 (the viewer's nominal). With no geometry or no rendered page
+  // yet, the manual zoom stays in force until both arrive.
+  const fitScale = useMemo(() => {
+    if (fit === null) return null;
+    if (fit === "actual") return 1;
+    if (!column) return null;
+    const known = Object.values(pageSizes);
+    const reference = pageSizes[page] ?? known[0];
+    if (!reference) return null;
+    if (fit === "width") return clampFitScale(column.width / reference.width);
+    const tallest = known.reduce(
+      (max, size) => Math.max(max, size.height),
+      reference.height,
+    );
+    if (fit === "height") return clampFitScale(column.height / tallest);
+    return clampFitScale(
+      Math.min(column.width / reference.width, column.height / reference.height),
+    );
+  }, [fit, column, pageSizes, page]);
+  const effectiveZoom = fitScale ?? zoom;
+
   // Renders are async and can be superseded by a newer page/zoom request. Tracking the
   // in-flight request lets a stale response be dropped instead of flashing over the
   // current page. The backend caches by (doc, page, scale), so a late result is never
@@ -178,6 +233,22 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     setSignNotice({ page: targetPage, reason });
   }, []);
 
+  // First render of a page tells us its nominal size at scale 1 (P3.10.3, design D4/D10). Kept
+  // from the first render so a later fit-scaled render cannot feed back into the fit arithmetic.
+  const reportPageSize = useCallback(
+    (targetPage: number, result: RenderedPage, scale: number) => {
+      if (!(scale > 0)) return;
+      const width = result.width / scale;
+      const height = result.height / scale;
+      if (!(width > 0) || !(height > 0)) return;
+      setPageSizes((current) => {
+        if (current[targetPage]) return current;
+        return { ...current, [targetPage]: { width, height } };
+      });
+    },
+    [],
+  );
+
   // Reset per-document state when the selection changes, so the page number of the
   // previous document does not carry into the new one.
   useEffect(() => {
@@ -192,6 +263,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     // Unsaved edits belong to the document too: carrying them onto another document would write
     // one document's values into another's fields.
     setPendingByPage({});
+    // Page dimensions are a property of this document's pages, so they are re-learned.
+    setPageSizes({});
 
     if (!docId) return;
     let cancelled = false;
@@ -241,6 +314,78 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       // Persistence is best-effort; reading must not break if the DB is unavailable.
     });
   }, [layout, layoutReady]);
+
+  // Persisted zoom-to-fit preference (P3.10.3, design D6), read back on mount and written only
+  // after the read-back so the default cannot overwrite a stored choice before it arrives.
+  useEffect(() => {
+    let cancelled = false;
+    getAppState(FIT_KEY)
+      .then((stored) => {
+        if (!cancelled) setFitState(parseFit(stored));
+      })
+      .catch(() => {
+        // A missing row is the normal first run; keep the default manual zoom.
+      })
+      .finally(() => {
+        if (!cancelled) setFitReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!fitReady) return;
+    void setAppState(FIT_KEY, fit ?? "").catch(() => {
+      // Persistence is best-effort; a failed save must not interrupt reading.
+    });
+  }, [fit, fitReady]);
+
+  // Fit measures the page column as it actually is (design D9): the canvas content box, live
+  // from ResizeObserver, so opening or closing a pane re-fits the page without a new choice.
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element) return;
+
+    const apply = (width: number, height: number) => {
+      if (!(width > 0) || !(height > 0)) return;
+      setColumn((current) =>
+        current &&
+        Math.abs(current.width - width) < 0.5 &&
+        Math.abs(current.height - height) < 0.5
+          ? current
+          : { width, height },
+      );
+    };
+
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      const style = window.getComputedStyle(element);
+      const paddingX =
+        (Number.parseFloat(style.paddingLeft) || 0) +
+        (Number.parseFloat(style.paddingRight) || 0);
+      const paddingY =
+        (Number.parseFloat(style.paddingTop) || 0) +
+        (Number.parseFloat(style.paddingBottom) || 0);
+      apply(rect.width - paddingX, rect.height - paddingY);
+    };
+
+    measure();
+    window.addEventListener("resize", measure);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          apply(entry.contentRect.width, entry.contentRect.height);
+        }
+      });
+      observer.observe(element);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [docId]);
 
   // The form's fields are a property of the document, so they load once per document rather
   // than per page (P3.3 D6). A failure here is not fatal to viewing: the page still renders
@@ -319,11 +464,13 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     const request = ++requestRef.current;
     setRendering(true);
     setError(null);
+    const requestedScale = effectiveZoom;
 
-    getDocumentPageRender(docId, page, zoom, annotationsVisible)
+    getDocumentPageRender(docId, page, requestedScale, annotationsVisible)
       .then((result) => {
         if (request !== requestRef.current) return;
         setRendered(result);
+        reportPageSize(page, result, requestedScale);
       })
       .catch((e) => {
         if (request !== requestRef.current) return;
@@ -332,7 +479,14 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       .finally(() => {
         if (request === requestRef.current) setRendering(false);
       });
-  }, [docId, page, zoom, annotationsVisible, usesStrip]);
+  }, [
+    docId,
+    page,
+    effectiveZoom,
+    annotationsVisible,
+    usesStrip,
+    reportPageSize,
+  ]);
 
   const step = useCallback(
     (delta: number) => {
@@ -358,21 +512,44 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     }
   }, [pageCount]);
 
-  const zoomBy = useCallback((delta: number) => {
-    setZoom((current) => {
-      const index = ZOOM_LEVELS.indexOf(current as (typeof ZOOM_LEVELS)[number]);
-      // An unlisted value (only reachable if the list changes shape) falls back to the
-      // nearest step rather than jumping to an end of the range.
-      const from = index === -1 ? ZOOM_LEVELS.indexOf(DEFAULT_ZOOM) : index;
-      const next = Math.min(Math.max(from + delta, 0), ZOOM_LEVELS.length - 1);
-      return ZOOM_LEVELS[next];
-    });
-  }, []);
+  const zoomBy = useCallback(
+    (delta: number) => {
+      setFitState(null);
+      setZoom((current) => {
+        const base = fit !== null ? effectiveZoom : current;
+        // Fit can sit at an unlisted scale, so step from the nearest listed level.
+        let index = 0;
+        let best = Infinity;
+        ZOOM_LEVELS.forEach((level, position) => {
+          const distance = Math.abs(level - base);
+          if (distance < best) {
+            best = distance;
+            index = position;
+          }
+        });
+        const next = Math.min(Math.max(index + delta, 0), ZOOM_LEVELS.length - 1);
+        return ZOOM_LEVELS[next];
+      });
+    },
+    [fit, effectiveZoom],
+  );
 
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const setLayout = useCallback((next: ViewerLayout) => {
     setLayoutState(parseLayout(next));
+  }, []);
+
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  const setFit = useCallback((next: ViewerFit | null) => {
+    setFitState(next === null ? null : parseFit(next));
+  }, []);
+
+  const chooseZoom = useCallback((value: string) => {
+    if (value === "fit") return;
+    setFitState(null);
+    setZoom(Number(value));
   }, []);
 
   // Report the visible page upward for the editor's benefit. Kept in a ref too, so a
@@ -445,8 +622,10 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       getCurrentPage: () => pageRef.current,
       getLayout: () => layoutRef.current,
       setLayout,
+      getFit: () => fitRef.current,
+      setFit,
     }),
-    [step, goToFirst, goToLast, zoomBy, setLayout],
+    [step, goToFirst, goToLast, zoomBy, setLayout, setFit],
   );
 
   // Keyboard navigation: a reader is a keyboard-first surface, and arrows/PageUp/Down
@@ -500,7 +679,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const lastPage = pageCount !== null ? pageCount - 1 : null;
 
   return (
-    <div className="viewer" data-layout={layout}>
+    <div className="viewer" data-layout={layout} data-fit={fit ?? "none"}>
       <header className="viewer-header">
         <h1>{entry.title ?? "(untitled)"}</h1>
         <div className="viewer-controls">
@@ -525,9 +704,17 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           </button>
           <label className="zoom-control">
             Zoom
-            <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+            <select
+              value={fit ? "fit" : String(zoom)}
+              onChange={(event) => chooseZoom(event.target.value)}
+            >
+              {fit ? (
+                <option value="fit">
+                  {VIEWER_FIT_LABELS[fit]} ({Math.round(effectiveZoom * 100)}%)
+                </option>
+              ) : null}
               {ZOOM_LEVELS.map((level) => (
-                <option key={level} value={level}>
+                <option key={level} value={String(level)}>
                   {Math.round(level * 100)}%
                 </option>
               ))}
@@ -584,7 +771,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               entry={entry}
               pageCount={pageCount ?? 0}
               activePage={page}
-              zoom={zoom}
+              zoom={effectiveZoom}
               annotationsVisible={annotationsVisible}
               allAnnotations={allAnnotations}
               runs={pageRuns}
@@ -593,6 +780,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               signNotice={signNotice}
               onPendingChange={reportPending}
               onSignNotice={reportSignNotice}
+              onPageSize={reportPageSize}
             />
             {fillError ? (
               <p className="form-error" role="alert">
@@ -618,7 +806,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
                 entry={entry}
                 page={page}
                 rendered={rendered}
-                zoom={zoom}
+                zoom={effectiveZoom}
                 annotations={allAnnotations.filter((row) => row.page === page)}
                 runs={pageRuns}
                 formFields={formFields}
