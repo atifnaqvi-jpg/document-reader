@@ -2548,7 +2548,7 @@ starting any row; it says Documenso is the reference, not a code port (AGPLv3, s
 finds P3.8 or C-9/U-3 open and a P3.9 row closed must **not** start the P3.9 row: report
 `NEXT BLOCKED` naming which of the two prerequisites is still open.
 
-## P3.10 — View modes, zoom-to-fit and the thumbnails pane (scheduled 2026-12-23; target 1.8.0) — **[~] all six rows landed at 1.8.0** (awaiting the installer hand test, Q9)
+## P3.10 — View modes, zoom-to-fit and the thumbnails pane (scheduled 2026-12-23; target 1.8.0) — **[x] CLOSED at v1.8.0** (2026-12-24, hand-confirmed installer)
 
 **The design is `docs/P3.10-view-modes-DESIGN.md` (governed; 26 decisions frozen, grilled with the
 operator 2026-12-23). Read it before any row.** The phase finishes the P3.6 row's undelivered
@@ -2556,7 +2556,7 @@ half: page layouts (single / continuous / facing / continuous facing), zoom-to-f
 fit width / fit height / actual size), and a thumbnails navigation pane. **Not in scope:**
 autoscroll, the zoom floating menu, and the rest of `docs/P3-PLAN.md` §2.
 
-**All six rows landed 2026-12-23; the phase is `[~]`, awaiting the installer hand test (Q9).**
+**All six rows landed 2026-12-23; the phase CLOSED at v1.8.0 on 2026-12-24** — the user hand-tested `DocuPro_1.8.0_x64-setup.exe` (run 51473774098 at 1f3c1e8, sha-256 825d0bfb…) and confirmed it. See `docs/P3-PLAN.md` § P3.10 CLOSED at v1.8.0.
 Six rows, dependency order. P3.10.1–P3.10.6 are `[x]`; no P3.10 row is startable. The phase is
 not closed until the user confirms an installer (Q9).
 

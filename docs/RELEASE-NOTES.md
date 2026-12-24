@@ -198,9 +198,19 @@ from the View menu, a **zoom-to-fit** choice (Fit page, Fit width, Fit height, A
 **thumbnails** navigation pane beside the Library. This is the P3.10 phase's version
 (`docs/P3.10-view-modes-DESIGN.md`), finishing what the P3.6 row was named for.
 
-**Built and awaiting the installer hand test (Q9).** The six rows P3.10.1–P3.10.6 have landed and
-the gate is green, but no installer has been built or hand-tested under this number yet; the
-phase stays open until the user confirms one. It is not tagged or published.
+**Hand-tested and closed (Q9).** The user tested the installer `DocuPro_1.8.0_x64-setup.exe`
+(53,014,860 bytes, sha-256 `825d0bfbccd8703369a00dd89381ec90cf55f464af3ffc3fe4d0098728d2846f`, run
+`51473774098` at `1f3c1e8`) on 2026-12-24 and confirmed it: *"I tested and everything works"*.
+
+**The first 1.8.0 installer was broken, and the fix is in this release's history.** Run
+`51464399068` at `5b57c7b` shipped `DocuPro_1.8.0_x64-setup.exe` (53,023,600 bytes) whose hand
+test on a 10-page A4 document found the page sizes wrong in Fit page, Actual size and 100%, and
+two pages of a facing spread at different sizes. The render cache keyed a scale quantised to
+1/4 steps with a **1.0x floor** while rendering at the exact requested scale, so every sub-1.0
+request was served the cached 1.0x raster — the old 0.5/0.75 zoom steps had the same defect.
+Fixed in `1f3c1e8`: the floor is 0.25x and the raster is rendered at the same step the key
+names; the frontend mirrors the rule for page size and overlay geometry. The build in this
+release is the fixed one.
 
 ### What the viewer gains
 

@@ -33,7 +33,7 @@ re-verified since.
   (53,010,811 bytes, sha-256 `127c3511…`, run `50852504114` at `8d490a0`), re-versioned to
   1.7.0 and tagged. **P3.6 view modes (continuous/facing layouts, fit page/fit width,
    thumbnails) did not ship in 1.7.0; it was promoted to P3.10, whose six rows
-   (P3.10.1–P3.10.6) are all `[x]` at 1.8.0, built and awaiting the installer hand test (Q9)**
+   (P3.10.1–P3.10.6) are all `[x]` at 1.8.0 and the phase CLOSED at v1.8.0** on the user's hand test (2026-12-24) of `DocuPro_1.8.0_x64-setup.exe` (run 51473774098 at 1f3c1e8).**
    (`docs/P3-PLAN.md` §1).
 - **Test posture:** **1304** plain / **131** ignored, and **1435** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **53**
@@ -78,9 +78,9 @@ ours, listed in §4) / **Out** (charter or rejected).
 |---|---|---|
 | Single-page display, zoom, page nav, keyboard | Have | P1; `ViewerPane` |
 | Fullscreen / focus mode + menu | Have | P1.9, permission-guarded |
-| Continuous / facing / continuous-facing layouts | **Have** (1.8.0, P3.10; built, awaiting hand test) | `ViewerPane` layouts and `ViewerStrip`; cover alone right, 2-up spreads, odd tail left |
-| Fit page / fit width / fit height / actual size | **Have** (1.8.0, P3.10; built, awaiting hand test) | View menu "Zoom to fit"; `reading.fit`; measured against the page column and re-fitted live |
-| Thumbnails pane, autoscroll, zoom floating menu | **Partial** — thumbnails pane **Have** (1.8.0, P3.10; built, awaiting hand test); autoscroll and the zoom floating menu remain Missing | `ThumbnailsPane.tsx` renders pages through the page-render command at 0.25; the other two stay in the optional ledger |
+| Continuous / facing / continuous-facing layouts | **Have** (1.8.0, P3.10; hand-tested, closed) | `ViewerPane` layouts and `ViewerStrip`; cover alone right, 2-up spreads, odd tail left |
+| Fit page / fit width / fit height / actual size | **Have** (1.8.0, P3.10; hand-tested, closed) | View menu "Zoom to fit"; `reading.fit`; measured against the page column and re-fitted live |
+| Thumbnails pane, autoscroll, zoom floating menu | **Partial** — thumbnails pane **Have** (1.8.0, P3.10; hand-tested, closed); autoscroll and the zoom floating menu remain Missing | `ThumbnailsPane.tsx` renders pages through the page-render command at 0.25; the other two stay in the optional ledger |
 | Bookmarks panel | Have | backend + menu UI |
 | Full-text search over the library, annotation text indexed, hit→jump | Have | FTS5; **exceeds** the report's find baseline |
 | Themes (light/dark), tabbed reading mode | Have | tabs-of-documents itself is Missing (P3.6) |
@@ -194,7 +194,7 @@ gaps → polish.
    P3.3 forms ✅ → P3.3a Fill & Sign ✅ → P3.4 organize completion + compress ✅ →
    P3.5 OCR ✅ → P3.6a/P3.6 UX shell ✅ (closed v1.7.0) → P3.7 ✅ → P3.7d ✅ → P3.8 the
    selectable-text layer ✅ → C-9/U-3 ✅ → P3.9 signing framework ✅ (all closed v1.7.0) →
-   P3.10 view modes: rows P3.10.1–P3.10.6 all `[x]` at 1.8.0, built and awaiting the installer
+   P3.10 view modes: rows P3.10.1–P3.10.6 all `[x]` at 1.8.0 and closed at v1.8.0 on the user's hand test of the installer (2026-12-24)
    hand test (Q9). **Not shipped:** the optional-later ledger in `docs/P3-PLAN.md` §2.
 3. Optional-later list and the two Out-forever lists close the matrix.
 

@@ -303,7 +303,7 @@ fn p3_10_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         "docs/P3-PLAN.md §1 no longer carries a `P3.10` row; the phase plan is where the \
          programme's order and status live",
     );
-    for needle in ["1.8.0", "P3.10.1", "P3.10.6", "awaiting", "Q9"] {
+    for needle in ["1.8.0", "P3.10.1", "P3.10.6", "CLOSED", "Q9"] {
         assert!(
             row.contains(needle),
             "docs/P3-PLAN.md's P3.10 row must state `{needle}` after the close-out; the row is \
@@ -334,9 +334,14 @@ fn p3_10_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         );
     }
     assert!(
-        lower.contains("awaiting"),
-        "docs/RELEASE-NOTES.md §1.8.0 must say the build awaits the hand test; the phase closes \
+        lower.contains("hand-tested"),
+        "docs/RELEASE-NOTES.md §1.8.0 must say the build was hand-tested; the phase closes \
          on the installer hand test (Q9), not on a green gate"
+    );
+    assert!(
+        lower.contains("825d0bfb"),
+        "docs/RELEASE-NOTES.md §1.8.0 must carry the hand-tested installer's sha256; a close \
+         that does not name the artifact is a claim without evidence"
     );
 }
 
