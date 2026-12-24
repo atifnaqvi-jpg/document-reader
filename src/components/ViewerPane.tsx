@@ -18,7 +18,7 @@ import {
 } from "../api/invoke";
 import type { AppError, FormField, LibraryEntry, RenderedPage } from "../api/types";
 import { EncryptedBanner } from "./TextEdit";
-import { PageStage, ViewerStrip, stripUnits } from "./ViewerStrip";
+import { PageStage, ViewerStrip, quantisedScale, stripUnits } from "./ViewerStrip";
 import { useEditor } from "../state/EditorProvider";
 
 /** Zoom levels offered by the viewer. Scale multiplies the PDF's nominal 96 DPI. */
@@ -484,7 +484,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       .then((result) => {
         if (request !== requestRef.current) return;
         setRendered(result);
-        reportPageSize(page, result, requestedScale);
+        reportPageSize(page, result, quantisedScale(requestedScale));
       })
       .catch((e) => {
         if (request !== requestRef.current) return;

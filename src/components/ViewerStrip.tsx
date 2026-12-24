@@ -85,6 +85,26 @@ function pagePoints(rendered: RenderedPage, scale: number): number {
   return rendered.height / safeScale;
 }
 
+/**
+ * The scale the backend really renders at (P3.10.3 / render.rs `quantised_scale`): the cache
+ * key quantises the requested scale to 1/4 steps from 0.25x to 8x, and the raster is rendered
+ * at that same step so the key and the pixels agree. Dividing a raster's pixel width by the
+ * *requested* scale would therefore be wrong by up to a quarter step \u2014 the 1.8.0 hand test
+ * caught pages measured at the wrong size after a sub-1.0 fit. Mirror the rule here.
+ */
+export const QUANTISED_SCALE_STEP = 0.25;
+export const MIN_QUANTISED_STEPS = 1;
+export const MAX_QUANTISED_STEPS = 32;
+
+export function quantisedScale(scale: number): number {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    return MIN_QUANTISED_STEPS * QUANTISED_SCALE_STEP;
+  }
+  const steps = Math.round(scale / QUANTISED_SCALE_STEP);
+  const clamped = Math.min(Math.max(steps, MIN_QUANTISED_STEPS), MAX_QUANTISED_STEPS);
+  return clamped * QUANTISED_SCALE_STEP;
+}
+
 export function pageMetrics(
   rendered: RenderedPage,
   pageNumber: number,
@@ -141,7 +161,7 @@ export function PageStage({
     redactionMarks,
     addRedactionMark,
   } = useEditor();
-  const metrics = pageMetrics(rendered, page, zoom);
+  const metrics = pageMetrics(rendered, page, quantisedScale(zoom));
   const handlePending = useCallback(
     (values: { name: string; value: string }[]) => onPendingChange(page, values),
     [onPendingChange, page],
@@ -274,7 +294,7 @@ function StripPage({
       .then((result) => {
         if (request === requestRef.current) {
           setRendered(result);
-          onPageSize(page, result, zoom);
+          onPageSize(page, result, quantisedScale(zoom));
         }
       })
       .catch((cause) => {
@@ -293,7 +313,7 @@ function StripPage({
   // Keep the far-page spacer at the page's real aspect ratio once it has rendered once.
   useEffect(() => {
     if (!rendered) return;
-    const scale = zoom > 0 ? zoom : 1;
+    const scale = quantisedScale(zoom);
     onHeight(page, rendered.height / scale);
   }, [page, rendered, zoom, onHeight]);
 

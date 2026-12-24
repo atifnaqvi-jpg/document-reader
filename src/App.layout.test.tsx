@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, makeAnnotation, type FakeBackend } from "./test/tauri";
 import type { Annotation, LibraryEntry } from "./api/types";
+import { quantisedScale } from "./components/ViewerStrip";
 
 let backend: FakeBackend | null = null;
 
@@ -133,7 +134,10 @@ function shellWithDocument(
   fake.on("get_document_page_count", () => pageCount);
   fake.on("get_document_page_render", (args) => {
     const page = args.page as number;
-    const scale = args.scale as number;
+    // The backend quantises the scale to 1/4 steps and renders at that step (render.rs
+    // `quantised_scale`), so the fake must do the same or the viewer would be tested against
+    // a renderer that no user runs — the 1.8.0 hand test found the page at the wrong size.
+    const scale = quantisedScale(args.scale as number);
     const dims = options.pageDims?.(page) ?? { width: 612, height: 792 };
     return {
       page,
@@ -314,10 +318,13 @@ describe("P3.10.3: zoom-to-fit", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Fit width" }));
     await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "width"));
 
-    // The page is 612pt wide at scale 1, so a 600px column fits it at 600/612.
+    // The page is 612pt wide at scale 1, so a 600px column fits it at 600/612 = 0.98, which
+    // quantises to the 1.0 step (render.rs quantised_scale). The test asserts the scale the
+    // viewer asks for AND the raster the backend really returns — 612px, a quarter-step
+    // over the column, the accepted difference the design records (D4).
     await waitFor(() => expect(hasScale(scales(fake, 0), 600 / 612)).toBe(true));
     const image = await screen.findByAltText("Page 1");
-    await waitFor(() => expect(image).toHaveAttribute("width", "600"));
+    await waitFor(() => expect(image).toHaveAttribute("width", "612"));
 
     // Closing the Comments pane widens the page column; the page re-fits without a new choice.
     fireEvent.click(screen.getByRole("button", { name: "Close Comments" }));
@@ -325,7 +332,7 @@ describe("P3.10.3: zoom-to-fit", () => {
     act(() => column.notify());
 
     await waitFor(() => expect(hasScale(scales(fake, 0), 900 / 612)).toBe(true));
-    await waitFor(() => expect(image).toHaveAttribute("width", "900"));
+    await waitFor(() => expect(image).toHaveAttribute("width", "918")); // 612 * 1.5
   });
 
   it("fits the tallest page to the viewport height with one scale for the strip", async () => {
@@ -621,5 +628,47 @@ describe("P3.10.5: the thumbnails pane", () => {
 
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
+  });
+});
+
+describe("P3.10.3: the quantised render scale", () => {
+  it("buckets a sub-1.0 fit scale into its own 1/4 step, never 1.0", () => {
+    // The 1.8.0 hand-test defect: a fit at 58% collided with the 1.0x cache entry.
+    expect(quantisedScale(0.58)).toBe(0.5);
+    expect(quantisedScale(0.5)).toBe(0.5);
+    expect(quantisedScale(0.75)).toBe(0.75);
+    expect(quantisedScale(1.0)).toBe(1.0);
+    // Absurd scales clamp to the first step (0.25), not to 1.0.
+    expect(quantisedScale(0)).toBe(0.25);
+    expect(quantisedScale(-5)).toBe(0.25);
+    expect(quantisedScale(1000)).toBe(8);
+  });
+});
+
+describe("P3.10.3: a sub-1.0 fit renders at its own quantised scale", () => {
+  it("does not show a 0.58 fit page at the 1.0x raster", async () => {
+    // The 1.8.0 hand-test defect: Fit page in a 600px column on a 595pt-wide page is a fit
+    // scale of ~0.58; the old cache key floored at 1.0 and served the 1.0x raster, so the
+    // page showed at 100% while the control said 58%. It must be the 0.5 bucket instead.
+    // A 600x900 column on the 595x842 page is a fit of 1.008 -> the 1.0 step; narrow the
+    // column to 345x489 so the fit is 0.58, the value the hand test hit.
+    const column = installFakeColumn(345, 489);
+    const { fake } = shellWithDocument({}, { pages: 1, pageDims: () => ({ width: 595, height: 842 }) });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit page" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-fit", "page"));
+
+    const image = await screen.findByAltText("Page 1");
+    // 595 * 0.5 = 297.5 -> 298: the 0.5 bucket, never the 1.0x raster (595) the old key served.
+    await waitFor(() => expect(image).toHaveAttribute("width", "298"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Comments" }));
+    column.set(900, 900);
+    act(() => column.notify());
+    await waitFor(() => expect(image).not.toHaveAttribute("width", "298"));
   });
 });

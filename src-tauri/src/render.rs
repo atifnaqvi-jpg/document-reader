@@ -34,8 +34,22 @@ pub const DEFAULT_RENDER_CACHE_BYTES: usize = 200 * 1024 * 1024;
 /// produce a new cache entry every frame. Quantised to 1/4 steps across the range the
 /// provider will actually honour (see its own scale clamp).
 const SCALE_STEP: f32 = 0.25;
-const MIN_SCALE_STEPS: u16 = 4; // 1.0×
+/// The quantisation floor is the provider's own minimum scale (0.1× clamped up to the
+/// first step, 0.25×) — NOT 1.0×. It was 4 steps (1.0×) until 2026-12-24, and
+/// because the key was quantised while the raster was rendered at the exact requested
+/// scale, every sub-1.0 request (the fixed zoom list's 0.5/0.75, and a fit scale like
+/// 0.58) collided with the 1.0× key and was served the 1.0× raster: the page showed at
+/// 100% while the control said 58%, and two pages in a facing spread rendered at
+/// different sizes depending on which hit the cache first. Found by the 1.8.0 hand test.
+const MIN_SCALE_STEPS: u16 = 1; // 0.25×
 const MAX_SCALE_STEPS: u16 = 32; // 8.0×
+
+/// The quantised scale a request is rendered at, derived from the same step the cache key
+/// uses — so the key and the pixels can never disagree. An unquantised scale would make
+/// the key's bucket a lie about the raster inside it.
+fn quantised_scale(scale: f32) -> f32 {
+    f32::from(quantise_scale(scale)) * SCALE_STEP
+}
 
 /// Identifies one cached raster (P1-D3): `(doc_id, page, scale, annotations)`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -301,7 +315,7 @@ impl RenderService {
             path,
             content_hash,
             page,
-            scale,
+            quantised_scale(scale),
             annotations,
         )?;
         // Encode once, here: the cached value is exactly what goes over IPC, so a hit
@@ -521,6 +535,35 @@ mod tests {
         assert_eq!(quantise_scale(-5.0), MIN_SCALE_STEPS);
         assert_eq!(quantise_scale(f32::NAN), MIN_SCALE_STEPS);
         assert_eq!(quantise_scale(1_000.0), MAX_SCALE_STEPS);
+    }
+
+    /// The 1.8.0 hand-test defect: a sub-1.0 request (fit scale 0.58) must NOT collide with
+    /// the 1.0x cache entry, and the raster must be rendered at the quantised scale the key
+    /// names — never the exact request while the key says something else.
+    #[test]
+    fn a_sub_one_scale_has_its_own_entry_and_renders_at_the_quantised_scale() {
+        // A fit scale below 1.0 is its own bucket, not the 1.0 one.
+        assert_ne!(
+            RenderKey::new("doc", 0, 0.58, true).scale_steps,
+            RenderKey::new("doc", 0, 1.0, true).scale_steps,
+            "a 0.58 fit scale and 1.0 must not share a cache key"
+        );
+        // The old fixed zoom steps too — 0.5 and 0.75 were also served the 1.0 raster.
+        assert_ne!(
+            RenderKey::new("doc", 0, 0.5, true).scale_steps,
+            RenderKey::new("doc", 0, 1.0, true).scale_steps
+        );
+        assert_ne!(
+            RenderKey::new("doc", 0, 0.75, true).scale_steps,
+            RenderKey::new("doc", 0, 1.0, true).scale_steps
+        );
+        // The scale the raster is rendered at is the key's own bucketed scale.
+        assert_eq!(quantised_scale(0.58), 0.5);
+        assert_eq!(quantised_scale(1.0), 1.0);
+        assert_eq!(quantised_scale(0.5), 0.5);
+        // The floor is the first step, not 1.0: an absurd scale clamps to 0.25, not 1.0.
+        assert_eq!(quantised_scale(0.0), SCALE_STEP);
+        assert_eq!(quantised_scale(-5.0), SCALE_STEP);
     }
 
     #[test]

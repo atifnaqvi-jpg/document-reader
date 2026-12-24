@@ -35,7 +35,7 @@ re-verified since.
    thumbnails) did not ship in 1.7.0; it was promoted to P3.10, whose six rows
    (P3.10.1–P3.10.6) are all `[x]` at 1.8.0, built and awaiting the installer hand test (Q9)**
    (`docs/P3-PLAN.md` §1).
-- **Test posture:** **1303** plain / **131** ignored, and **1434** with `--include-ignored` (the
+- **Test posture:** **1304** plain / **131** ignored, and **1435** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **53**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
