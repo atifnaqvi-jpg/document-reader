@@ -70,6 +70,8 @@ only if it is missing.
 - ✅ **v1.6.1** — search finds the words on a scanned page (OCR fixes).
 - ✅ **v1.7.0** — the UX shell (Home, tabs, icon rail, All-tools catalogue), every tool owns its
   panel, the selectable-text layer, page-operation undo, and the signing framework.
+- ✅ **v1.8.0** — view modes (single / continuous / facing / continuous facing), zoom-to-fit
+  (fit page / fit width / fit height / actual size), and the thumbnails pane.
 
 ## Stack
 
@@ -79,10 +81,11 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.7.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.8.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
-an audit trail, organised, compressed, and filled. The UX shell and the P3.6a rulings are
-in 1.7.0; view modes (P3.6 as named) and the optional-later ledger are not.
+an audit trail, organised, compressed, and filled. 1.7.0 delivered the UX shell (Home, tabs,
+icon rail, All-tools catalogue) and 1.8.0 the view modes and thumbnails; the optional-later
+ledger is not scheduled.
 
 - ✅ P0 — Skeleton: app shell, provider seam, SQLite schema, full command surface.
 - ✅ P1 — Read PDF: PDFium rendering, page navigation, zoom, text extraction,
