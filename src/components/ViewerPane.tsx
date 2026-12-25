@@ -11,12 +11,19 @@ import {
   getAppState,
   getDocumentPageCount,
   getDocumentPageRender,
+  getPageTextRuns,
   listFormFields,
   saveFormFields,
   setAppState,
   toAppError,
 } from "../api/invoke";
-import type { AppError, FormField, LibraryEntry, RenderedPage } from "../api/types";
+import type {
+  AppError,
+  FormField,
+  LibraryEntry,
+  PageTextRun,
+  RenderedPage,
+} from "../api/types";
 import { EncryptedBanner } from "./TextEdit";
 import { PageStage, ViewerStrip, quantisedScale, stripUnits } from "./ViewerStrip";
 import { useEditor } from "../state/EditorProvider";
@@ -96,6 +103,9 @@ export interface ViewerHandle {
   /** P3.11.1: whether the page column is autoscrolling (design D2). */
   getAutoscroll: () => boolean;
   toggleAutoscroll: () => void;
+  /** P3.11.3: whether the viewer is showing the reflow text view (design D4). */
+  getReflow: () => boolean;
+  toggleReflow: () => void;
 }
 
 export const ViewerPane = forwardRef<ViewerHandle, {
@@ -119,6 +129,11 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [fitReady, setFitReady] = useState(false);
   /** P3.11.1: autoscroll is a viewer mode local to this pane, not persisted (design D2). */
   const [autoscroll, setAutoscrollState] = useState(false);
+  /** P3.11.3: the reading reflow view (design D4), also a local viewer mode. */
+  const [reflow, setReflowState] = useState(false);
+  const [reflowRuns, setReflowRuns] = useState<PageTextRun[]>([]);
+  const [reflowLoading, setReflowLoading] = useState(false);
+  const [reflowError, setReflowError] = useState<AppError | null>(null);
   /** P3.11.2: where the zoom floating menu is anchored, in viewer coordinates; null = closed. */
   const [zoomMenu, setZoomMenu] = useState<{ x: number; y: number } | null>(null);
   /** The page column's usable box (the canvas content box), live from ResizeObserver. */
@@ -291,6 +306,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     setPageSizes({});
     // Autoscroll belongs to the reading session of the document it was started in.
     setAutoscrollState(false);
+    setReflowState(false);
 
     if (!docId) return;
     let cancelled = false;
@@ -485,7 +501,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   }, [jumpPage, jumpNonce]);
 
   useEffect(() => {
-    if (!docId || usesStrip) return;
+    if (!docId || usesStrip || reflow) return;
 
     const request = ++requestRef.current;
     setRendering(true);
@@ -511,8 +527,39 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     effectiveZoom,
     annotationsVisible,
     usesStrip,
+    reflow,
     reportPageSize,
   ]);
+
+  // P3.11.3 (design D4): the reflow reading view shows the current page's extracted text.
+  // Fetched only while reflow is on, so ordinary reading pays nothing for the extraction.
+  useEffect(() => {
+    if (!reflow || !docId) {
+      setReflowRuns([]);
+      setReflowError(null);
+      setReflowLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setReflowLoading(true);
+    setReflowError(null);
+    getPageTextRuns(docId, page)
+      .then((runs) => {
+        if (!cancelled) setReflowRuns(runs);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setReflowRuns([]);
+          setReflowError(toAppError(e));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReflowLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reflow, docId, page]);
 
   const step = useCallback(
     (delta: number) => {
@@ -588,6 +635,12 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   autoscrollRef.current = autoscroll;
   const toggleAutoscroll = useCallback(() => {
     setAutoscrollState((on) => !on);
+  }, []);
+
+  const reflowRef = useRef(reflow);
+  reflowRef.current = reflow;
+  const toggleReflow = useCallback(() => {
+    setReflowState((on) => !on);
   }, []);
   // P3.11.1 (design D2): pause while a pointer or key is held, resume on release.
   const autoscrollPausedRef = useRef(false);
@@ -753,8 +806,10 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       setFit,
       getAutoscroll: () => autoscrollRef.current,
       toggleAutoscroll,
+      getReflow: () => reflowRef.current,
+      toggleReflow,
     }),
-    [step, goToFirst, goToLast, zoomBy, setLayout, setFit, toggleAutoscroll],
+    [step, goToFirst, goToLast, zoomBy, setLayout, setFit, toggleAutoscroll, toggleReflow],
   );
 
   // Keyboard navigation: a reader is a keyboard-first surface, and arrows/PageUp/Down
@@ -831,6 +886,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       data-layout={layout}
       data-fit={fit ?? "none"}
       data-autoscroll={autoscroll ? "on" : "off"}
+      data-reflow={reflow ? "on" : "off"}
     >
       <header className="viewer-header">
         <h1>{entry.title ?? "(untitled)"}</h1>
@@ -915,7 +971,33 @@ export const ViewerPane = forwardRef<ViewerHandle, {
         ref={canvasRef}
         onScroll={handleCanvasScroll}
       >
-        {usesStrip ? (
+        {reflow ? (
+          <>
+            {reflowError ? (
+              <p className="form-error" role="alert">
+                Could not extract this page's text. {reflowError.message}
+              </p>
+            ) : null}
+            {reflowLoading && reflowRuns.length === 0 ? (
+              <p className="muted">Loading text…</p>
+            ) : null}
+            <div className="reflow-view">
+              {/* P3.11.3 (design D4): a reading view, not the page of record; the text is
+                  the page's extracted runs, one font, no page image. */}
+              <article className="reflow-column" aria-label="Reflow text">
+                {reflowRuns.length > 0 ? (
+                  reflowRuns.map((run, index) => (
+                    <p className="reflow-line" key={`${run.runId.opIndex}-${index}`}>
+                      {run.text}
+                    </p>
+                  ))
+                ) : reflowLoading ? null : (
+                  <p className="muted">This page has no extractable text.</p>
+                )}
+              </article>
+            </div>
+          </>
+        ) : usesStrip ? (
           <>
             <ViewerStrip
               entry={entry}

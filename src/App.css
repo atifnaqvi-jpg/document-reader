@@ -1109,6 +1109,31 @@ button:disabled {
   padding: 4px 8px;
 }
 
+/* P3.11.3 (design D4): the reflow reading view. A single-column, resizable text column in
+   one font, with no page image. `resize: horizontal` needs a non-visible overflow. */
+.reflow-view {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.reflow-column {
+  width: min(68ch, 100%);
+  min-width: 24ch;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 0 auto;
+  padding: 8px 16px 24px;
+  overflow: auto;
+  resize: horizontal;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.reflow-line {
+  margin: 0 0 0.7em;
+  white-space: pre-wrap;
+}
+
 .zoom-menu button[aria-current="true"] {
   border-color: var(--accent);
 }

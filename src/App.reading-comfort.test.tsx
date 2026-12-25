@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
-import type { LibraryEntry } from "./api/types";
+import type { LibraryEntry, PageTextRun } from "./api/types";
 import { quantisedScale } from "./components/ViewerStrip";
 
 let backend: FakeBackend | null = null;
@@ -112,6 +112,22 @@ function installFrameClock() {
       window.requestAnimationFrame = originalRaf;
       window.cancelAnimationFrame = originalCancel;
     },
+  };
+}
+
+function makeRun(text: string, opIndex: number): PageTextRun {
+  return {
+    runId: { opIndex, operandPath: [0] },
+    text,
+    operator: "Tj",
+    fontKey: "F1",
+    fontName: "Helvetica",
+    fontSize: 12,
+    rect: { x0: 72, y0: 600, x1: 300, y1: 612 },
+    width: 200,
+    admissibility: { editable: true, gate: null, message: null },
+    pairConfidence: "strong",
+    fragmentCount: 1,
   };
 }
 
@@ -218,6 +234,66 @@ describe("P3.11.1: autoscroll", () => {
       now += 2000;
     }
     clock.restore();
+  });
+});
+
+describe("P3.11.3: reading reflow", () => {
+  it("renders the page's text runs as a single column and restores the page when left", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    fake.on("get_page_text_runs", (args) => {
+      const page = args.page as number;
+      if (page === 0) {
+        return [
+          makeRun("The first page opens the story.", 1),
+          makeRun("Its second line continues.", 2),
+        ];
+      }
+      if (page === 1) return [makeRun("The second page carries the plot.", 3)];
+      return [];
+    });
+    render(<Root />);
+    await openDocument();
+
+    // The page image is the default view of record.
+    await waitFor(() => expect(screen.getByAltText("Page 1")).toBeInTheDocument());
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reflow" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-reflow", "on"));
+
+    const column = screen.getByRole("article", { name: "Reflow text" });
+    await waitFor(() =>
+      expect(column).toHaveTextContent("The first page opens the story."),
+    );
+    expect(column).toHaveTextContent("Its second line continues.");
+    // The reflow view is text, not the page image.
+    expect(screen.queryByAltText("Page 1")).toBeNull();
+
+    // The choice reads back as pressed, and the page is still navigable while reflowing.
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Reflow" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Main menu" })).toBeNull());
+
+    fireEvent.click(screen.getByLabelText("Next page"));
+    await waitFor(() =>
+      expect(screen.getByText("2 / 3")).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(column).toHaveTextContent("The second page carries the plot."),
+    );
+    expect(column).not.toHaveTextContent("The first page opens the story.");
+
+    // Leaving reflow restores the page view at the page the reader was on.
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reflow" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-reflow", "off"));
+    await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
+    expect(screen.queryByRole("article", { name: "Reflow text" })).toBeNull();
   });
 });
 

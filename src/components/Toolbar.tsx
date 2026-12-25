@@ -39,6 +39,9 @@ interface Props {
   /** P3.11.1: forwarded to the View menu's Autoscroll toggle. */
   getAutoscroll: () => boolean;
   onToggleAutoscroll: () => void;
+  /** P3.11.3: forwarded to the View menu's Reflow toggle. */
+  getReflow: () => boolean;
+  onToggleReflow: () => void;
 }
 
 export function Toolbar({
@@ -65,6 +68,8 @@ export function Toolbar({
   onSetFit,
   getAutoscroll,
   onToggleAutoscroll,
+  getReflow,
+  onToggleReflow,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -96,6 +101,8 @@ export function Toolbar({
           onSetFit={onSetFit}
           getAutoscroll={getAutoscroll}
           onToggleAutoscroll={onToggleAutoscroll}
+          getReflow={getReflow}
+          onToggleReflow={onToggleReflow}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

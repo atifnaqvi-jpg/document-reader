@@ -65,6 +65,9 @@ interface Props {
   /** P3.11.1: whether the viewer is autoscrolling, read at the moment the menu renders. */
   getAutoscroll: () => boolean;
   onToggleAutoscroll: () => void;
+  /** P3.11.3: whether the viewer is in the reflow reading view. */
+  getReflow: () => boolean;
+  onToggleReflow: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -93,6 +96,8 @@ export function Menu({
   onSetFit,
   getAutoscroll,
   onToggleAutoscroll,
+  getReflow,
+  onToggleReflow,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -300,6 +305,20 @@ export function Menu({
             }}
           >
             Autoscroll
+          </button>
+
+          {/* P3.11.3: reflow is a reading view, not an editing surface (design D4, §5). */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            aria-pressed={getReflow()}
+            onClick={() => {
+              setOpen(false);
+              onToggleReflow();
+            }}
+          >
+            Reflow
           </button>
 
           <p className="menu-group">Page layout</p>

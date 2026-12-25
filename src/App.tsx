@@ -428,6 +428,12 @@ function Workspace() {
     viewerRef.current?.toggleAutoscroll();
   }, []);
 
+  // P3.11.3: reflow is local to the viewer too (design D4).
+  const getReflow = useCallback(() => viewerRef.current?.getReflow() ?? false, []);
+  const toggleReflow = useCallback(() => {
+    viewerRef.current?.toggleReflow();
+  }, []);
+
   // A comment's page number is already in view-space terms (0-based), so it reuses the
   // bookmark path, which clamps and bumps the nonce in one place.
   const handleOpenHitPage = useCallback(
@@ -472,6 +478,8 @@ function Workspace() {
         onSetFit={setFit}
         getAutoscroll={getAutoscroll}
         onToggleAutoscroll={toggleAutoscroll}
+        getReflow={getReflow}
+        onToggleReflow={toggleReflow}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (
