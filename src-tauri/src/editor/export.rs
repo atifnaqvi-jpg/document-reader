@@ -126,7 +126,8 @@ fn append_marks(
             | AnnotationKind::Squiggly
             | AnnotationKind::FreeText(_)
             | AnnotationKind::Line { .. }
-            | AnnotationKind::Oval => continue,
+            | AnnotationKind::Oval
+            | AnnotationKind::Image => continue,
         };
 
         operations.push(Operation::new("q", vec![]));
@@ -197,7 +198,8 @@ fn append_marks(
             | AnnotationKind::Squiggly
             | AnnotationKind::FreeText(_)
             | AnnotationKind::Line { .. }
-            | AnnotationKind::Oval => {}
+            | AnnotationKind::Oval
+            | AnnotationKind::Image => {}
         }
 
         operations.push(Operation::new("Q", vec![]));

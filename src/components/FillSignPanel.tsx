@@ -1,7 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { useEditor } from "../state/EditorProvider";
 import { getPageTextRuns } from "../api/invoke";
 import type { PageTextRun } from "../api/types";
+import { VISUAL_SIGNATURE_LABEL, type SignatureImage } from "../state/fillsign";
+
+/**
+ * Reads a chosen PNG/JPEG file into the base64 payload a signature row carries.
+ *
+ * The webview has no filesystem permission, so the file is read through `FileReader` as a data
+ * URL and split at the comma; the mime is the file's own type, checked against the two formats
+ * the backend accepts rather than trusted from the browser.
+ */
+function readSignatureImage(file: File): Promise<SignatureImage> {
+  if (file.type !== "image/png" && file.type !== "image/jpeg") {
+    return Promise.reject(
+      new Error("Only PNG and JPEG images can be placed as a signature."),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      const comma = result.indexOf(",");
+      if (!result.startsWith("data:") || comma < 0) {
+        reject(new Error("That image could not be read."));
+        return;
+      }
+      resolve({ mime: file.type as SignatureImage["mime"], data: result.slice(comma + 1) });
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("That image could not be read."));
+    reader.readAsDataURL(file);
+  });
+}
 
 /**
  * The Fill & Sign control (P3.3a §5).
@@ -21,7 +51,8 @@ import type { PageTextRun } from "../api/types";
  * * **No certificate, no level, no verdict.** That is `SignDialog`'s cryptographic flow. I-F6 says
  *   no code path may return a cryptographic verdict for a visual overlay, so the words "valid",
  *   "verified" and "certified" do not appear here at all.
- * * **No image signature.** Q1 deferred it to its own unit with its own design and hand test.
+ * * **No verdict, even for the image kind.** The image is the third kind (P3.12.1); it is still
+ *   a visual overlay, so it keeps the same disclosure and never reaches the signature badge.
  */
 export function FillSignPanel({
   documentId,
@@ -37,12 +68,15 @@ export function FillSignPanel({
     setFillSignKind,
     fillSignText,
     setFillSignText,
+    fillSignImage,
+    setFillSignImage,
     redactMode,
     textEditMode,
   } = useEditor();
 
   const [runs, setRuns] = useState<PageTextRun[]>([]);
   const [loading, setLoading] = useState(false);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
 
   /**
    * The page's text runs, for snapping.
@@ -77,6 +111,22 @@ export function FillSignPanel({
   const toggle = useCallback(() => {
     setFillSignMode(!fillSignMode);
   }, [fillSignMode, setFillSignMode]);
+
+  const chooseImage = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const chosen = await readSignatureImage(file);
+        setFillSignImage(chosen);
+        setImageNotice(null);
+      } catch (error) {
+        setFillSignImage(null);
+        setImageNotice(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [setFillSignImage],
+  );
 
   if (!documentId) {
     return (
@@ -125,6 +175,15 @@ export function FillSignPanel({
           />
           Typed
         </label>
+        <label>
+          <input
+            type="radio"
+            name="fillsign-kind"
+            checked={fillSignKind === "image"}
+            onChange={() => setFillSignKind("image")}
+          />
+          Image
+        </label>
       </fieldset>
 
       {fillSignKind === "typed" ? (
@@ -139,6 +198,32 @@ export function FillSignPanel({
         </label>
       ) : null}
 
+      {fillSignKind === "image" ? (
+        <div className="fillsign-image">
+          <label>
+            Signature image
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              onChange={(event) => void chooseImage(event)}
+            />
+          </label>
+          {imageNotice ? <p role="alert">{imageNotice}</p> : null}
+          {fillSignImage ? (
+            <>
+              <img
+                src={`data:${fillSignImage.mime};base64,${fillSignImage.data}`}
+                alt="signature image preview"
+                style={{ maxWidth: "100%", maxHeight: 96 }}
+              />
+              <p className="muted" data-testid="fillsign-image-label">
+                {VISUAL_SIGNATURE_LABEL}
+              </p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
       <button type="button" onClick={toggle} aria-pressed={fillSignMode}>
         {fillSignMode ? "Stop placing" : "Place a signature"}
       </button>
@@ -149,7 +234,11 @@ export function FillSignPanel({
             ? "Measuring the page…"
             : usable > 0
               ? `Move over a line to see where the signature will land, then ${
-                  fillSignKind === "typed" ? "click" : "draw"
+                  fillSignKind === "typed"
+                    ? "click"
+                    : fillSignKind === "image"
+                      ? "drag a box"
+                      : "draw"
                 }. ${usable} line${usable === 1 ? "" : "s"} can be snapped to.`
               : // Honest about a weaker experience rather than silently degrading: with nothing to
                 // snap to the mark still lands, it just lands where the pointer was.

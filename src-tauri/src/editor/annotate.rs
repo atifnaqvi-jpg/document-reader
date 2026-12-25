@@ -83,6 +83,14 @@ struct LineBlob {
     color: Option<String>,
 }
 
+/// An image annotation: the box it occupies plus the base64 PNG/JPEG payload.
+#[derive(serde::Deserialize)]
+struct ImageBlob {
+    rect: [f32; 4],
+    #[serde(default)]
+    image: Option<crate::editor::image::ImagePayload>,
+}
+
 #[derive(serde::Deserialize)]
 struct ShapeBlob {
     rect: [f32; 4],
@@ -243,12 +251,25 @@ fn signature_label_rect(annotation: &Annotation) -> Result<Option<PdfRect>, AppE
             })?;
             rect_from(&parsed.rect)
         }
+        // An image signature: the box the image is drawn into. The payload is checked too, so a
+        // flagged image with nothing to draw fails the save rather than earning a label on empty
+        // page.
+        AnnotationKind::Image => {
+            let parsed: ImageBlob = serde_json::from_value(blob).map_err(|error| {
+                AppError::Other(format!("annotation {}: {error}", annotation.id))
+            })?;
+            if parsed.image.is_none() {
+                return Err(no_label_error(&annotation.id));
+            }
+            rect_from(&parsed.rect)
+        }
         // Every other kind is refused rather than labelled: a highlight is not a signature, and
         // labelling one would put a legal disclosure on a page the user never signed.
         _ => {
             return Err(AppError::Other(format!(
                 "annotation {} is flagged as a visual signature but is a {}, which cannot carry a \
-                 signature; only ink and free text can, so the flag is wrong and the save stops",
+                 signature; only ink, free text and image can, so the flag is wrong and the save \
+                 stops",
                 annotation.id,
                 annotation.kind.as_str()
             )))
@@ -383,9 +404,10 @@ pub fn appearance_for(annotation: &Annotation) -> Result<Option<Appearance>, App
         // Free text is not flattenable yet either, but for a different reason: its appearance
         // is text, and the flattening pass draws shapes. Left for the same reason as ink --
         // a box around the text is not the text.
-        AnnotationKind::FreeText(_) | AnnotationKind::Line { .. } | AnnotationKind::Oval => {
-            Ok(None)
-        }
+        AnnotationKind::FreeText(_)
+        | AnnotationKind::Line { .. }
+        | AnnotationKind::Oval
+        | AnnotationKind::Image => Ok(None),
     }
 }
 
@@ -633,6 +655,24 @@ fn dictionary_for(
                 Err(error) if error.to_string().contains("distinct endpoints") => Err(error),
                 Err(error) => Err(error),
             }
+        }
+        // An image annotation embeds the decoded image as an XObject and draws it in `/AP /N`.
+        AnnotationKind::Image => {
+            let parsed: ImageBlob = serde_json::from_value(blob).map_err(|error| {
+                AppError::Other(format!("annotation {}: {error}", annotation.id))
+            })?;
+            let payload = parsed.image.ok_or_else(|| {
+                AppError::Other(format!(
+                    "annotation {} is an image annotation but carries no image payload",
+                    annotation.id
+                ))
+            })?;
+            let decoded = crate::editor::image::decode(&payload.mime, &payload.data)?;
+            Ok(Some(lopdf_write::image_annotation_dictionary(
+                document,
+                rect_from(&parsed.rect),
+                &decoded,
+            )?))
         }
         // A free-text annotation is the first kind whose *text* is part of its appearance, so
         // the blob's `rect` is the box and `contents` is what goes in it. A callout adds a

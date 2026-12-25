@@ -193,6 +193,9 @@ pub enum AnnotationKind {
     /// P3.1 (D-A4): the old `shape` name, which `parse` aliases here on read.
     Rect,
     Oval,
+    /// P3.12.1: an image placed from Fill & Sign (or any image annotation). Its blob carries a
+    /// `rect` and a base64 PNG/JPEG payload; the writer decodes it into an image XObject.
+    Image,
 }
 
 impl AnnotationKind {
@@ -211,6 +214,7 @@ impl AnnotationKind {
             AnnotationKind::Line { arrow: true } => "arrow",
             AnnotationKind::Rect => "rect",
             AnnotationKind::Oval => "oval",
+            AnnotationKind::Image => "image",
         }
     }
 
@@ -229,6 +233,7 @@ impl AnnotationKind {
             "arrow" => Some(AnnotationKind::Line { arrow: true }),
             "rect" => Some(AnnotationKind::Rect),
             "oval" => Some(AnnotationKind::Oval),
+            "image" => Some(AnnotationKind::Image),
             // D-A4: `shape` is retired as a *name*, not as a row. Rows written by a build
             // before P3.1 say `shape`; they become `rect` here, on read, so no DB migration
             // is needed and a downgrade still finds rows it understands.
@@ -800,6 +805,7 @@ mod tests {
             AnnotationKind::Line { arrow: true },
             AnnotationKind::Rect,
             AnnotationKind::Oval,
+            AnnotationKind::Image,
         ];
         for kind in kinds {
             assert_eq!(
@@ -895,6 +901,7 @@ mod tests {
             AnnotationKind::Line { arrow: true },
             AnnotationKind::Rect,
             AnnotationKind::Oval,
+            AnnotationKind::Image,
         ]
     }
 }

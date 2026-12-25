@@ -11,7 +11,8 @@
 //! and survives "delete annotation" -- so stamps are used only for live
 //! rendering, never for persistence (P2-D3).
 
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
+use lopdf::content::{Content, Operation};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::editor::annotate::appearance;
 use crate::editor::geometry::PdfRect;
@@ -186,6 +187,11 @@ pub fn annotation_dictionary(
         // 12.5.6.8). Like ink and line it needs an appearance (D-A8): `/Circle` tells a viewer
         // the shape but nothing about its stroke, so a viewer that draws only `/AP` would show
         // an unstyled default.
+        AnnotationKind::Image => {
+            return Err(AppError::Other(
+                "image annotations are written from their image payload".to_string(),
+            ))
+        }
         AnnotationKind::Oval => {
             let appearance_stream = appearance::oval_appearance(rect.width(), rect.height(), color);
             let appearance_id = document.add_object(appearance_stream);
@@ -464,6 +470,120 @@ pub fn save_to_bytes(document: &mut Document) -> Result<Vec<u8>, AppError> {
         .save_to(&mut buffer)
         .map_err(|error| AppError::Other(format!("could not write pdf: {error}")))?;
     Ok(buffer)
+}
+
+/// Builds a `/Stamp` annotation whose `/AP /N` draws an embedded image XObject.
+///
+/// The image is written as `/DeviceRGB` 8-bit (the decoder normalised the source colour model), with
+/// an optional `/SMask` `/DeviceGray` plane for alpha.
+pub fn image_annotation_dictionary(
+    document: &mut Document,
+    rect: PdfRect,
+    image: &crate::editor::image::DecodedImage,
+) -> Result<Dictionary, AppError> {
+    let rect = rect.normalised();
+    if !rect.is_drawable() {
+        return Err(AppError::Other(
+            "annotation area is too small to draw".to_string(),
+        ));
+    }
+
+    let image_id = add_image_xobject(document, image)?;
+    let width = rect.width();
+    let height = rect.height();
+
+    let operations = vec![
+        Operation::new("q", vec![]),
+        Operation::new(
+            "cm",
+            vec![
+                Object::Real(width),
+                Object::Real(0.0),
+                Object::Real(0.0),
+                Object::Real(height),
+                Object::Real(0.0),
+                Object::Real(0.0),
+            ],
+        ),
+        Operation::new("Do", vec![Object::Name(b"Im0".to_vec())]),
+        Operation::new("Q", vec![]),
+    ];
+    let content = Content { operations }.encode().map_err(|error| {
+        AppError::Other(format!("could not encode the image appearance: {error}"))
+    })?;
+    let appearance = Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => Object::Array(vec![
+                Object::Real(0.0),
+                Object::Real(0.0),
+                Object::Real(width),
+                Object::Real(height),
+            ]),
+            "Resources" => dictionary! {
+                "XObject" => dictionary! {
+                    "Im0" => Object::Reference(image_id),
+                },
+            },
+        },
+        content,
+    );
+    let appearance_id = document.add_object(appearance);
+
+    Ok(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Stamp",
+        "Rect" => Object::Array(vec![
+            Object::Real(rect.x0),
+            Object::Real(rect.y0),
+            Object::Real(rect.x1),
+            Object::Real(rect.y1),
+        ]),
+        "F" => Object::Integer(4),
+        "AP" => dictionary! {
+            "N" => Object::Reference(appearance_id),
+        },
+    })
+}
+
+fn add_image_xobject(
+    document: &mut Document,
+    image: &crate::editor::image::DecodedImage,
+) -> Result<ObjectId, AppError> {
+    let mut dict = dictionary! {
+        "Type" => "XObject",
+        "Subtype" => "Image",
+        "Width" => Object::Integer(image.width as i64),
+        "Height" => Object::Integer(image.height as i64),
+        "ColorSpace" => Object::Name(b"DeviceRGB".to_vec()),
+        "BitsPerComponent" => Object::Integer(8),
+    };
+
+    if let Some(alpha) = &image.alpha {
+        let mut mask = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => Object::Integer(image.width as i64),
+                "Height" => Object::Integer(image.height as i64),
+                "ColorSpace" => Object::Name(b"DeviceGray".to_vec()),
+                "BitsPerComponent" => Object::Integer(8),
+            },
+            alpha.clone(),
+        );
+        mask.compress().map_err(|error| {
+            AppError::Other(format!("could not compress the image mask: {error}"))
+        })?;
+        let mask_id = document.add_object(mask);
+        dict.set("SMask", Object::Reference(mask_id));
+    }
+
+    let mut stream = Stream::new(dict, image.rgb.clone());
+    stream
+        .compress()
+        .map_err(|error| AppError::Other(format!("could not compress the image: {error}")))?;
+    Ok(document.add_object(stream))
 }
 
 #[cfg(test)]

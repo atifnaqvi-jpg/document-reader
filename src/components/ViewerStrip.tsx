@@ -158,6 +158,7 @@ export function PageStage({
     fillSignMode,
     fillSignKind,
     fillSignText,
+    fillSignImage,
     redactionMarks,
     addRedactionMark,
   } = useEditor();
@@ -208,6 +209,7 @@ export function PageStage({
           runs={runs}
           mode={fillSignKind}
           typedText={fillSignText}
+          image={fillSignImage}
           onRefused={(reason) => onSignNotice(page, reason)}
         />
       ) : (

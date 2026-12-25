@@ -110,6 +110,7 @@ const KIND_LABELS: Record<string, string> = {
   arrow: "Arrow",
   rect: "Rectangle",
   oval: "Oval",
+  image: "Image",
 };
 
 interface Thread {

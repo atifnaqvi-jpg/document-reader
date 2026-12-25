@@ -185,9 +185,12 @@ describe("P3.6 S2.1: the rail offers every shipped annotation kind exactly once"
     const offered: AnnotationKind[] = RAIL_MODES.flatMap((entry) =>
       entry.variants.map((variant) => variant.kind),
     );
-    // Exactly the shipped set: a kind added without a rail entry leaves a tool unreachable from
-    // the mode surface, and a duplicate would put one kind under two modes.
-    expect([...offered].sort()).toEqual([...ANNOTATION_KINDS].sort());
+    // Exactly the shipped rail set: a kind added without a rail entry leaves a tool unreachable
+    // from the mode surface, and a duplicate would put one kind under two modes. `image` is the
+    // one deliberate exclusion (P3.12.1): images are placed from Fill & Sign, not drawn here.
+    const railKinds = ANNOTATION_KINDS.filter((kind) => kind !== "image");
+    expect([...offered].sort()).toEqual([...railKinds].sort());
+    expect(offered).not.toContain("image");
     expect(new Set(offered).size).toBe(offered.length);
   });
 });

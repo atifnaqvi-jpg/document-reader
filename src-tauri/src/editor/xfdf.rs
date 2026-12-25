@@ -92,6 +92,9 @@ fn element_for(kind: AnnotationKind) -> Option<&'static str> {
         AnnotationKind::Line { .. } => Some("line"),
         AnnotationKind::Rect => Some("square"),
         AnnotationKind::Oval => Some("circle"),
+        // XFDF has no image payload; an image row is counted as unsupported on export rather
+        // than flattened into a link or a square that is not what the user placed.
+        AnnotationKind::Image => None,
     }
 }
 
@@ -421,6 +424,7 @@ fn kind_subject(kind: AnnotationKind) -> &'static str {
         AnnotationKind::Line { arrow: true } => "Arrow",
         AnnotationKind::Rect => "Square",
         AnnotationKind::Oval => "Circle",
+        AnnotationKind::Image => "Image",
     }
 }
 

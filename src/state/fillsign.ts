@@ -42,7 +42,39 @@ export const DESCENT_EM = 0.216;
 export const MAX_CORRECTION_EM = 1;
 
 /** Which kind of signature the surface places. */
-export type SignatureMode = "drawn" | "typed";
+export type SignatureMode = "drawn" | "typed" | "image";
+
+/**
+ * The disclosure Q3 approved word for word (P3.3a §10.3). It is written into page content by the
+ * backend and shown beside the placed image here so the user sees the same sentence in the app
+ * and in the file.
+ */
+export const VISUAL_SIGNATURE_LABEL =
+  "Visual signature \u2014 no cryptographic weight. This is not a digital signature.";
+
+/** The image payload chosen in the Fill & Sign panel: a PNG or JPEG as base64. */
+export interface SignatureImage {
+  mime: "image/png" | "image/jpeg";
+  data: string;
+}
+
+/** The blob a placed image signature writes. */
+export function signatureImageData(
+  rect: { x0: number; y0: number; x1: number; y1: number },
+  image: SignatureImage,
+): {
+  v: 1;
+  rect: [number, number, number, number];
+  visualSignature: true;
+  image: SignatureImage;
+} {
+  return {
+    v: 1,
+    rect: [rect.x0, rect.y0, rect.x1, rect.y1],
+    visualSignature: true,
+    image,
+  };
+}
 
 /**
  * A snap target resolved from a text run.

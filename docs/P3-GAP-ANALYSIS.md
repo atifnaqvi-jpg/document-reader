@@ -37,8 +37,8 @@ re-verified since.
    (`docs/P3-PLAN.md` §1). **P3.11 (reading comfort: autoscroll, the zoom floating menu, reading
   reflow, read aloud, Windows shell preview/thumbnail handlers, the default-PDF manager) has rows
   P3.11.1–P3.11.6 all `[x]` at 1.9.0 and is built awaiting the installer hand test (Q9).**
-- **Test posture:** **1323** plain / **131** ignored, and **1454** with `--include-ignored` (the
-  Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **54**
+- **Test posture:** **1329** plain / **131** ignored, and **1460** with `--include-ignored` (the
+  Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **55**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
 - **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed

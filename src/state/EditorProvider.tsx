@@ -41,7 +41,7 @@ import type {
   ToolStyle,
 } from "../api/types";
 import { ANNOTATION_KINDS, commonOf, sameTextRunId } from "../api/types";
-import type { SignatureMode } from "./fillsign";
+import type { SignatureImage, SignatureMode } from "./fillsign";
 
 /**
  * Editing state (docs/P2-DESIGN.md D7/D10).
@@ -243,6 +243,9 @@ interface EditorContextValue {
   /** The typed signature's text, collected before placement. */
   fillSignText: string;
   setFillSignText: (text: string) => void;
+  /** The image signature chosen in the panel (PNG/JPEG), placed by the surface. */
+  fillSignImage: SignatureImage | null;
+  setFillSignImage: (image: SignatureImage | null) => void;
   setRedactMode: (on: boolean) => void;
   /** Pending redaction marks for the open document, from the database. */
   redactionMarks: RedactionMark[];
@@ -303,6 +306,7 @@ export const DEFAULT_STYLES: Record<AnnotationKind, ToolStyle> = {
   callout: { color: "#111418", opacity: 1 },
   typewriter: { color: "#111418", opacity: 1 },
   ink: { color: "#111418", opacity: 1 },
+  image: { color: "#111418", opacity: 1 },
   line: { color: "#d1242f", opacity: 1 },
   arrow: { color: "#d1242f", opacity: 1 },
   rect: { color: "#1f6feb", opacity: 1 },
@@ -382,6 +386,7 @@ export function EditorProvider({
   const [fillSignMode, setFillSignModeState] = useState(false);
   const [fillSignKind, setFillSignKind] = useState<SignatureMode>("drawn");
   const [fillSignText, setFillSignText] = useState("");
+  const [fillSignImage, setFillSignImage] = useState<SignatureImage | null>(null);
   const [redactionMarks, setRedactionMarks] = useState<RedactionMark[]>([]);
   const [selectedRun, setSelectedRun] = useState<PageTextRun | null>(null);
   const [selection, setSelection] = useState<PageTextRun[]>([]);
@@ -1099,6 +1104,8 @@ export function EditorProvider({
       setFillSignKind,
       fillSignText,
       setFillSignText,
+      fillSignImage,
+      setFillSignImage,
       setRedactMode,
       redactionMarks,
       refreshRedactionMarks,
@@ -1151,6 +1158,8 @@ export function EditorProvider({
       setFillSignKind,
       fillSignText,
       setFillSignText,
+      fillSignImage,
+      setFillSignImage,
       selectedRun,
       selection,
       selectRun,

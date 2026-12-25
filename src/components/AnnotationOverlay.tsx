@@ -9,7 +9,9 @@ import type {
   NoteData,
   ShapeData,
   LineData,
+  ImageData,
 } from "../api/types";
+import { VISUAL_SIGNATURE_LABEL } from "../state/fillsign";
 import { parseAnnotationData } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
 import {
@@ -660,6 +662,68 @@ function AnnotationMark({
           <NoteEditor annotation={annotation} style={{ left: box.x + side, top: box.y }} />
         ) : null}
       </>
+    );
+  }
+
+  // An image signature is the image itself plus the permanent disclosure, never a verdict badge.
+  if (annotation.kind === "image") {
+    const imageData = data as ImageData;
+    const rect = imageData.rect;
+    if (!rect || !imageData.image) return null;
+    const box = pdfToPage(
+      { x0: rect[0], y0: rect[1], x1: rect[2], y1: rect[3] },
+      metrics.scale,
+      metrics.pageHeightPoints,
+    );
+    const src = `data:${imageData.image.mime};base64,${imageData.image.data}`;
+    return (
+      <div
+        className="annotation-image-signature"
+        data-testid="image-signature-mark"
+        style={{
+          position: "absolute",
+          left: box.x,
+          top: box.y,
+          width: box.width,
+          height: box.height,
+          pointerEvents: "auto",
+        }}
+      >
+        <button
+          type="button"
+          className={className}
+          onClick={onSelect}
+          aria-label="image signature"
+          style={{
+            display: "block",
+            width: "100%",
+            height: "100%",
+            padding: 0,
+            border: 0,
+            background: "transparent",
+          }}
+        >
+          <img
+            src={src}
+            alt="image signature"
+            style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
+          />
+        </button>
+        <span
+          className="visual-signature-label"
+          data-testid="visual-signature-label"
+          style={{
+            position: "absolute",
+            left: 0,
+            top: "100%",
+            whiteSpace: "nowrap",
+            fontSize: 10,
+            color: "#595959",
+          }}
+        >
+          {VISUAL_SIGNATURE_LABEL}
+        </span>
+      </div>
     );
   }
 

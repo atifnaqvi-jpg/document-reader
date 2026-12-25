@@ -53,6 +53,7 @@ const TOOL_LABELS: Record<AnnotationKind, string> = {
   arrow: "Arrow",
   rect: "Box",
   oval: "Oval",
+  image: "Image",
 };
 
 /**
@@ -63,6 +64,13 @@ const TOOL_LABELS: Record<AnnotationKind, string> = {
  * would make the assertion vacuous.
  */
 const CARRIES_OPACITY: AnnotationKind[] = ["highlight", "underline", "strikeout", "squiggly"];
+
+/**
+ * Kinds with no rail tool and therefore no style panel: `image` is placed from Fill & Sign (P3.12.1),
+ * not drawn from the rail. Listed rather than omitted so the coverage assertion below still forces a
+ * decision for every new kind.
+ */
+const NOT_A_RAIL_TOOL: AnnotationKind[] = ["image"];
 
 /** Kinds whose blob demonstrably has no opacity field. */
 const NO_OPACITY: AnnotationKind[] = [
@@ -145,7 +153,7 @@ describe("D16: the opacity control is only where opacity is stored", () => {
 
     // Every kind is covered by one of the two lists, so adding a fourteenth kind to
     // AnnotationKind without deciding here is a failure rather than an omission.
-    const covered = [...CARRIES_OPACITY, ...NO_OPACITY].sort();
+    const covered = [...CARRIES_OPACITY, ...NO_OPACITY, ...NOT_A_RAIL_TOOL].sort();
     expect(covered).toEqual(Object.keys(TOOL_LABELS).sort());
   });
 

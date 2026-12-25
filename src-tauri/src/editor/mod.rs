@@ -11,6 +11,7 @@ pub mod export;
 pub mod forms;
 pub mod gc;
 pub mod geometry;
+pub mod image;
 pub mod lopdf_write;
 pub mod migrate;
 pub mod object_gc;

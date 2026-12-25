@@ -2651,7 +2651,7 @@ The phase **CLOSED at v1.9.0** on 2026-12-25: the user hand-tested `DocuPro_1.9.
 **Design: `docs/P3.12-forms-leftovers-DESIGN.md` (governed; decisions frozen). Read it before any
 row.** Runs after P3.11. **Not started.**
 
-- **[ ] P3.12.1 — image Fill & Sign.** A PNG/JPEG image placed as a page overlay with the permanent "Visual signature — no cryptographic weight" label; no cryptographic verdict.
+- **[x] P3.12.1 — image Fill & Sign.** A PNG/JPEG image placed as a page overlay with the permanent "Visual signature — no cryptographic weight" label; no cryptographic verdict.
 - **[ ] P3.12.2 — form field authoring.** A Prepare Form mode creating a field (text, checkbox, radio, list, dropdown, signature) with a name, position, size and required flag, saved as a real AcroForm field.
 - **[ ] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
 - **[ ] P3.12.4 — auto-detect form fields.** A detect pass proposing fields from the page's text runs; the user accepts a proposal (never auto-created silently).

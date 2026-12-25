@@ -1,0 +1,193 @@
+/**
+ * P3.12: forms & signing leftovers.
+ *
+ * Mounted-App tests for P3.12.1 (image Fill & Sign). The feature is reached the way a user reaches
+ * it: All tools -> Fill & Sign -> Image, pick a PNG, place it on the page, and read the placed
+ * mark. The label wording is the Q3-approved sentence and the image must never carry a
+ * cryptographic badge (D-F8 / I-F6).
+ */
+
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Root } from "./root";
+import { installFakeBackend, type FakeBackend } from "./test/tauri";
+import type { Annotation, LibraryEntry } from "./api/types";
+import { VISUAL_SIGNATURE_LABEL } from "./state/fillsign";
+
+let backend: FakeBackend | null = null;
+
+afterEach(() => {
+  backend?.teardown();
+  backend = null;
+});
+
+const pdf: LibraryEntry = {
+  id: "maastricht",
+  title: "Maastricht",
+  author: null,
+  pages: 3,
+  format: "pdf",
+  path: "/books/maastricht.pdf",
+  missing: false,
+  addedAt: 1,
+  lastOpenedAt: 2,
+  encrypted: false,
+};
+
+const PNG_BYTES = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+
+function expectedBase64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** A mounted shell whose annotation table is real enough to re-render after a placement. */
+function shellWithDocument(): FakeBackend {
+  const rows: Annotation[] = [];
+  const fake = installFakeBackend();
+  fake.on("list_library", () => [pdf]);
+  fake.on("get_app_state", () => null);
+  fake.on("set_app_state", () => null);
+  fake.on("plugin:window|is_fullscreen", () => false);
+  fake.on("list_annotations", () => rows);
+  fake.on("list_form_fields", () => []);
+  fake.on("redact_marks", () => []);
+  fake.on("get_page_text_runs", () => []);
+  fake.on("get_document_page_count", () => 3);
+  fake.on("get_document_page_render", (args) => ({
+    page: args.page as number,
+    width: 612,
+    height: 792,
+    pngBase64: "",
+  }));
+  fake.on("compress_availability", () => null);
+  fake.on("signature_badge", () => ({
+    badge: "unsigned",
+    lines: ["this document carries no signature"],
+    isGreen: false,
+    certificationLevel: null,
+  }));
+  fake.on("add_annotation", (args) => {
+    const row: Annotation = {
+      id: `ann-${rows.length + 1}`,
+      documentId: "maastricht",
+      page: args.page as number,
+      kind: args.kind as Annotation["kind"],
+      data: args.data as string,
+      text: (args.text as string | null) ?? null,
+      createdAt: 1,
+      modifiedAt: 1,
+    };
+    rows.push(row);
+    return row;
+  });
+  return fake;
+}
+
+const library = () => screen.getByRole("complementary", { name: "Library" });
+const settings = () => screen.getByRole("region", { name: "Tool settings" });
+const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
+
+async function openDocument() {
+  fireEvent.click(await within(library()).findByText("Maastricht"));
+  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+}
+
+function openFillSign() {
+  fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+  fireEvent.click(within(grid()).getByRole("button", { name: "Fill & Sign" }));
+  fireEvent.click(within(settings()).getByRole("radio", { name: /image/i }));
+}
+
+function pointer(target: HTMLElement, type: string, x: number, y: number) {
+  const event = new MouseEvent(type, {
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(event, "pointerId", { value: 1 });
+  fireEvent(target, event);
+}
+
+describe("P3.12.1 — image Fill & Sign", () => {
+  it("places a PNG overlay on the page with the permanent label and no cryptographic badge", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    openFillSign();
+    const fileInput = within(settings()).getByLabelText(/signature image/i);
+    const file = new File([PNG_BYTES], "signature.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(await within(settings()).findByAltText("signature image preview")).toBeInTheDocument();
+    expect(within(settings()).getByTestId("fillsign-image-label")).toHaveTextContent(
+      VISUAL_SIGNATURE_LABEL,
+    );
+
+    fireEvent.click(within(settings()).getByRole("button", { name: /place a signature/i }));
+    const surface = screen.getByTestId("fillsign-surface");
+    pointer(surface, "pointerdown", 100, 300);
+    pointer(surface, "pointermove", 250, 380);
+    pointer(surface, "pointerup", 250, 380);
+
+    await waitFor(() => expect(backend!.callsTo("add_annotation")).toHaveLength(1));
+    const call = backend!.callsTo("add_annotation")[0];
+    expect(call.kind).toBe("image");
+    const blob = JSON.parse(call.data as string) as {
+      visualSignature?: boolean;
+      rect?: number[];
+      image?: { mime?: string; data?: string };
+    };
+    expect(blob.visualSignature).toBe(true);
+    expect(blob.rect).toHaveLength(4);
+    expect(blob.image?.mime).toBe("image/png");
+    expect(blob.image?.data).toBe(expectedBase64(PNG_BYTES));
+
+    // Stop placing so the page overlay (not the placement surface) is mounted.
+    fireEvent.click(within(settings()).getByRole("button", { name: /stop placing/i }));
+
+    const mark = await screen.findByTestId("image-signature-mark");
+    const image = within(mark).getByRole("img", { name: "image signature" });
+    expect(image.getAttribute("src")).toBe(
+      `data:image/png;base64,${expectedBase64(PNG_BYTES)}`,
+    );
+    expect(within(mark).getByTestId("visual-signature-label")).toHaveTextContent(
+      VISUAL_SIGNATURE_LABEL,
+    );
+
+    // No cryptographic verdict: the document's badge stays unsigned, and the overlay is not a
+    // green/valid badge.
+    expect(document.querySelector(".sig-badge--valid")).toBeNull();
+    const badge = document.querySelector(".sig-badge");
+    expect(badge?.getAttribute("data-state")).toBe("unsigned");
+    expect(mark.closest(".sig-badge-wrap")).toBeNull();
+  });
+
+  it("refuses a non-PNG/JPEG file and a placement with no image chosen", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    openFillSign();
+    const gif = new File([new Uint8Array([71, 73, 70, 56, 57, 97])], "sig.gif", {
+      type: "image/gif",
+    });
+    fireEvent.change(within(settings()).getByLabelText(/signature image/i), {
+      target: { files: [gif] },
+    });
+    expect(
+      await within(settings()).findByText(/only png and jpeg/i),
+    ).toBeInTheDocument();
+    expect(within(settings()).queryByAltText("signature image preview")).toBeNull();
+
+    fireEvent.click(within(settings()).getByRole("button", { name: /place a signature/i }));
+    const surface = screen.getByTestId("fillsign-surface");
+    pointer(surface, "pointerdown", 100, 300);
+    pointer(surface, "pointermove", 250, 380);
+    pointer(surface, "pointerup", 250, 380);
+
+    expect(await screen.findByTestId("page-toast")).toHaveTextContent(/choose a png or jpeg/i);
+    expect(backend.callsTo("add_annotation")).toHaveLength(0);
+  });
+});

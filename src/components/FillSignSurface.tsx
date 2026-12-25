@@ -4,14 +4,16 @@ import { useEditor } from "../state/EditorProvider";
 import {
   snapTargetAt,
   signatureFreeTextData,
+  signatureImageData,
   signatureInkData,
+  type SignatureImage,
   type SignatureMode,
   type SnapTarget,
 } from "../state/fillsign";
 
 export type { SignatureMode };
 import type { PageMetrics } from "./AnnotationOverlay";
-import { pdfToPage, pointToPdf } from "../state/geometry";
+import { dragToRect, isDrawable, pdfToPage, pointToPdf, type UiRect } from "../state/geometry";
 
 /**
  * The Fill & Sign placement surface (`docs/P3.3a-fill-and-sign-DESIGN.md` §5, §10).
@@ -61,6 +63,8 @@ export interface FillSignSurfaceProps {
   typedText: string;
   /** Called when the placement is rejected, so the reason reaches the user rather than the log. */
   onRefused?: (reason: string) => void;
+  /** The image chosen in the panel, required in `image` mode. */
+  image?: SignatureImage | null;
 }
 
 interface Point {
@@ -80,12 +84,15 @@ export function FillSignSurface({
   mode,
   typedText,
   onRefused,
+  image = null,
 }: FillSignSurfaceProps) {
   const { create } = useEditor();
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const [inkPoints, setInkPoints] = useState<Point[]>([]);
   const [preview, setPreview] = useState<SnapTarget | null>(null);
+  const [imageDraft, setImageDraft] = useState<UiRect | null>(null);
   const drawing = useRef(false);
+  const imageStart = useRef<Point | null>(null);
 
   /** Pointer position relative to the overlay, which is what all geometry assumes. */
   const localPoint = useCallback((event: React.PointerEvent): Point => {
@@ -124,10 +131,16 @@ export function FillSignSurface({
     (event: React.PointerEvent) => {
       if (!metrics) return;
       event.currentTarget.setPointerCapture?.(event.pointerId);
+      const point = localPoint(event);
+      if (mode === "image") {
+        imageStart.current = point;
+        setImageDraft({ x: point.x, y: point.y, width: 0, height: 0 });
+        return;
+      }
       drawing.current = true;
-      setInkPoints([localPoint(event)]);
+      setInkPoints([point]);
     },
-    [localPoint, metrics],
+    [localPoint, metrics, mode],
   );
 
   const handlePointerMove = useCallback(
@@ -135,6 +148,10 @@ export function FillSignSurface({
       if (!metrics) return;
       const point = localPoint(event);
 
+      if (mode === "image" && imageStart.current) {
+        setImageDraft(dragToRect(imageStart.current, point));
+        return;
+      }
       if (drawing.current) {
         setInkPoints((previous) => [...previous, point]);
         return;
@@ -143,7 +160,7 @@ export function FillSignSurface({
       // silent. Nothing is previewed for a suspicious box because there is nothing honest to show.
       setPreview(targetAt(point));
     },
-    [localPoint, metrics, targetAt],
+    [localPoint, metrics, mode, targetAt],
   );
 
   const handlePointerLeave = useCallback(() => {
@@ -154,6 +171,39 @@ export function FillSignSurface({
     async (event: React.PointerEvent) => {
       if (!metrics) return;
       const point = localPoint(event);
+      if (mode === "image") {
+        const start = imageStart.current ?? point;
+        imageStart.current = null;
+        const box = dragToRect(start, point);
+        setImageDraft(null);
+        if (!image) {
+          onRefused?.("Choose a PNG or JPEG image before placing an image signature.");
+          return;
+        }
+        if (!isDrawable(box, metrics.scale)) {
+          onRefused?.("That box is too small to place the image.");
+          return;
+        }
+        const [a, b] = [
+          pointToPdf(box.x, box.y, metrics.scale, metrics.pageHeightPoints),
+          pointToPdf(box.x + box.width, box.y + box.height, metrics.scale, metrics.pageHeightPoints),
+        ];
+        await create(
+          metrics.pageNumber,
+          "image" as AnnotationKind,
+          signatureImageData(
+            {
+              x0: Math.min(a[0], b[0]),
+              y0: Math.min(a[1], b[1]),
+              x1: Math.max(a[0], b[0]),
+              y1: Math.max(a[1], b[1]),
+            },
+            image,
+          ),
+          null,
+        );
+        return;
+      }
       drawing.current = false;
       const points = [...inkPoints, point];
       setInkPoints([]);
@@ -207,7 +257,7 @@ export function FillSignSurface({
         null,
       );
     },
-    [create, inkPoints, localPoint, metrics, mode, onRefused, targetAt, typedText],
+    [create, image, inkPoints, localPoint, metrics, mode, onRefused, targetAt, typedText],
   );
 
   const previewBox = useMemo(() => {
@@ -244,6 +294,20 @@ export function FillSignSurface({
             top: previewBox.y,
             width: previewBox.width,
             height: previewBox.height,
+            border: "1px dashed #1a73e8",
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
+      {imageDraft ? (
+        <div
+          data-testid="fillsign-image-preview"
+          style={{
+            position: "absolute",
+            left: imageDraft.x,
+            top: imageDraft.y,
+            width: imageDraft.width,
+            height: imageDraft.height,
             border: "1px dashed #1a73e8",
             pointerEvents: "none",
           }}

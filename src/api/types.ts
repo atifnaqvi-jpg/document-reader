@@ -64,7 +64,8 @@ export type AnnotationKind =
   | "line"
   | "arrow"
   | "rect"
-  | "oval";
+  | "oval"
+  | "image";
 
 /**
  * Geometry of an annotation, stored as schema-versioned JSON (P2-D4) so a new tool
@@ -94,6 +95,15 @@ export interface ShapeData {
   v: 1;
   rect: [number, number, number, number];
   color?: string;
+}
+
+/** An image overlay (P3.12.1). `image` carries the base64 PNG/JPEG chosen in Fill & Sign. */
+export interface ImageData {
+  v: 1;
+  rect: [number, number, number, number];
+  image?: { mime: string; data: string };
+  color?: string;
+  visualSignature?: true;
 }
 
 /**
@@ -167,7 +177,8 @@ export type AnnotationData =
   | InkData
   | ShapeData
   | FreeTextData
-  | LineData;
+  | LineData
+  | ImageData;
 
 /** Mirrors `model::Annotation` (P2-D4). `text` is denormalised for the FTS index (D5). */
 export interface Annotation {
@@ -203,6 +214,7 @@ export const ANNOTATION_KINDS: AnnotationKind[] = [
   "arrow",
   "rect",
   "oval",
+  "image",
 ];
 
 /**
