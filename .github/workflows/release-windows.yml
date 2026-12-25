@@ -486,9 +486,11 @@ jobs:
             engine, Windows Explorer preview/thumbnail handlers, and Settings -> Default PDF with
             explicit user confirmation. Still offline and local-first.
 
-            **Built and awaiting the installer hand test (Q9).** All six rows P3.11.1-P3.11.6 have
-            landed and the gate is green; no installer has been hand-tested under this number yet
-            and the phase stays open until one is confirmed. Not tagged or published.
+            **Hand-tested and closed (Q9).** The user tested the installer
+            `DocuPro_1.9.0_x64-setup.exe` (53,339,056 bytes, sha-256 `ab00749f…`, run `51833190516` at
+            `1be016d`) on 2026-12-25 and confirmed it. Read aloud took three fixes on the hand test
+            (stderr capture, wait for the child, the temp-file lock); the build in this release is
+            the fixed one.
 
             **DocuPro 1.8.1** — development version, not a release.
 
