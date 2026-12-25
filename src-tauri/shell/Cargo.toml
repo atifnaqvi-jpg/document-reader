@@ -1,6 +1,6 @@
 [package]
 name = "docupro-shell"
-version = "1.9.0"
+version = "1.9.1"
 description = "DocuPro Windows shell thumbnail and preview handlers (read-only, offline)"
 license = "MIT OR Apache-2.0"
 edition = "2021"

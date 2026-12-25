@@ -19,6 +19,19 @@ record. Release tags keep their names.
 
 ---
 
+## 1.9.1 — development version, **not a release** — P3.12 forms & signing leftovers begins
+
+**A development marker, not a shipping artefact.** P3.12 (forms & signing leftovers: image Fill &
+Sign, form field authoring, barcode fields, auto-detect form fields, FDF form-data import/export —
+`docs/P3.12-forms-leftovers-DESIGN.md`) builds toward **1.10.0**. The tree moved off 1.9.0 so
+commits past the published `v1.9.0` stay ahead of every published tag
+(`the_tree_version_is_ahead_of_every_published_tag`). Nothing shipped under this number.
+
+The minimum supported version is still **rust 1.90**. Verified on **rust 1.91.0**, the pinned
+toolchain.
+
+---
+
 ## 1.9.0 — Reading comfort: autoscroll, zoom menu, reflow, read-aloud, shell handlers and default PDF
 
 **DocuPro 1.9.0 — reading comfort.** Six small viewer and OS items from the P3.11 phase

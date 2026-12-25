@@ -479,6 +479,12 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.9.1** — development version, not a release.
+
+            A development marker while P3.12 (forms & signing leftovers) is built toward 1.10.0.
+            The tree moved off 1.9.0 so it stays ahead of the last published tag; nothing shipped
+            under this number.
+
             **DocuPro 1.9.0** — Reading comfort: autoscroll, zoom menu, reflow, read-aloud, shell handlers and default PDF.
 
             Six viewer and OS items from P3.11 (docs/P3.11-reading-comfort-DESIGN.md): autoscroll,
