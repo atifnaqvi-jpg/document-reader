@@ -1,8 +1,9 @@
 //! The release must not lie about its own version, and a version must not ship nameless.
 //!
-//! Six copies of the version number exist: `package.json`, the two in `package-lock.json`
+//! Eight copies of the version number exist: `package.json`, the two in `package-lock.json`
 //! (root and the root package entry), `src-tauri/tauri.conf.json` (which names the
-//! installer), `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`. A bump that misses one
+//! installer), `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and the Windows shell handler's
+//! `src-tauri/shell/Cargo.toml` and `src-tauri/shell/Cargo.lock`. A bump that misses one
 //! produces an installer named `0.5.0` that reports `0.4.5` internally, and a stale
 //! `Cargo.lock` survives `cargo metadata --no-deps`, so nothing else notices. That is not
 //! hypothetical here: `package-lock.json` had drifted to `0.2.1` while everything else was
@@ -42,9 +43,9 @@ fn json_version(path: &Path, pointer: &str) -> String {
 
 /// Reads `version` out of the `[package]` table, which is the only `version` key we own in
 /// that file (dependency entries carry their own).
-fn cargo_toml_version() -> String {
+fn cargo_toml_version(path: &Path) -> String {
     let mut in_package = false;
-    for line in read(&repo_root().join("src-tauri/Cargo.toml")).lines() {
+    for line in read(path).lines() {
         let line = line.trim();
         if line.starts_with('[') {
             in_package = line == "[package]";
@@ -59,13 +60,13 @@ fn cargo_toml_version() -> String {
             }
         }
     }
-    panic!("no `version` key under `[package]` in Cargo.toml");
+    panic!("no `version` key under `[package]` in {}", path.display());
 }
 
 /// Reads the `document-reader` package entry out of `Cargo.lock`. A stale lock keeps the
 /// old version here while `cargo metadata --no-deps` stays silent.
-fn cargo_lock_version() -> String {
-    let text = read(&repo_root().join("src-tauri/Cargo.lock"));
+fn cargo_lock_version(path: &Path, package: &str) -> String {
+    let text = read(path);
     let mut name: Option<String> = None;
     for line in text.lines() {
         let line = line.trim();
@@ -78,18 +79,21 @@ fn cargo_lock_version() -> String {
             continue;
         }
         if let Some(rest) = line.strip_prefix("version = ") {
-            if name.as_deref() == Some("document-reader") {
+            if name.as_deref() == Some(package) {
                 return rest.trim_matches('"').to_string();
             }
         }
     }
-    panic!("no `[[package]] name = \"document-reader\"` entry in Cargo.lock");
+    panic!(
+        "no `[[package]] name = \"{package}\"` entry in {}",
+        path.display()
+    );
 }
 
 #[test]
 fn every_release_carrier_reports_the_same_version() {
     let root = repo_root();
-    let crate_version = cargo_toml_version();
+    let crate_version = cargo_toml_version(&root.join("src-tauri/Cargo.toml"));
 
     let carriers = [
         (
@@ -109,7 +113,18 @@ fn every_release_carrier_reports_the_same_version() {
             json_version(&root.join("src-tauri/tauri.conf.json"), "/version"),
         ),
         ("src-tauri/Cargo.toml", crate_version.clone()),
-        ("src-tauri/Cargo.lock", cargo_lock_version()),
+        (
+            "src-tauri/Cargo.lock",
+            cargo_lock_version(&root.join("src-tauri/Cargo.lock"), "document-reader"),
+        ),
+        (
+            "src-tauri/shell/Cargo.toml",
+            cargo_toml_version(&root.join("src-tauri/shell/Cargo.toml")),
+        ),
+        (
+            "src-tauri/shell/Cargo.lock",
+            cargo_lock_version(&root.join("src-tauri/shell/Cargo.lock"), "docupro-shell"),
+        ),
     ];
 
     let disagreements: Vec<String> = carriers
@@ -151,7 +166,7 @@ fn release_section(version: &str) -> Option<String> {
 
 #[test]
 fn the_shipped_version_has_release_notes() {
-    let version = cargo_toml_version();
+    let version = cargo_toml_version(&repo_root().join("src-tauri/Cargo.toml"));
 
     assert!(
         release_section(&version).is_some(),
@@ -290,8 +305,10 @@ fn the_tree_version_is_ahead_of_every_published_tag() {
         return;
     }
 
-    let current = parse_semver(&cargo_toml_version())
-        .unwrap_or_else(|| panic!("Cargo.toml version is not plain semver: three numbers"));
+    let current = parse_semver(&cargo_toml_version(
+        &repo_root().join("src-tauri/Cargo.toml"),
+    ))
+    .unwrap_or_else(|| panic!("Cargo.toml version is not plain semver: three numbers"));
 
     assert!(
         current > highest,
@@ -886,7 +903,7 @@ fn pinned_toolchain() -> (u64, u64) {
 /// Mutation-verified: changing either number so it disagrees with the tree fails the test.
 #[test]
 fn the_release_notes_name_the_toolchain_the_build_was_verified_on() {
-    let version = cargo_toml_version();
+    let version = cargo_toml_version(&repo_root().join("src-tauri/Cargo.toml"));
     let section = release_section(&version)
         .unwrap_or_else(|| panic!("docs/RELEASE-NOTES.md has no `## {version}` section"));
     let lower = section.to_lowercase();

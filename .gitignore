@@ -5,6 +5,8 @@ dist/
 
 # Rust / Tauri
 src-tauri/target/
+src-tauri/shell/target/
+src-tauri/resources/shell/*.dll
 src-tauri/gen/
 
 # Editor / OS

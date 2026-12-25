@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "product": "DocuPro",
+  "handler_dll": "docupro_shell.dll",
+  "prog_id": "DocuPro.PDF",
+  "extension": ".pdf",
+  "read_only": true,
+  "network": false,
+  "registry_root": "HKCU\\Software\\Classes",
+  "handlers": [
+    {
+      "kind": "thumbnail",
+      "name": "DocuPro PDF Thumbnail Handler",
+      "clsid": "{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E61}",
+      "shell_ext_key": "{e357fccd-a995-4576-b01f-234630154e96}",
+      "interface": "IThumbnailProvider",
+      "interface_iid": "e357fccd-a995-4576-b01f-234630154e96",
+      "initializer": "IInitializeWithStream",
+      "initializer_iid": "b824b49d-22ac-4161-ac8a-9916e8fa3f7f"
+    },
+    {
+      "kind": "preview",
+      "name": "DocuPro PDF Preview Handler",
+      "clsid": "{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E62}",
+      "shell_ext_key": "{8895b1c6-b41f-4c1c-a562-0d564250836f}",
+      "interface": "IPreviewHandler",
+      "interface_iid": "8895b1c6-b41f-4c1c-a562-0d564250836f",
+      "initializer": "IInitializeWithFile",
+      "initializer_iid": "b7d14566-0509-4cce-a71f-0a554233bd9b"
+    }
+  ]
+}

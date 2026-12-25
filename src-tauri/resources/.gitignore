@@ -39,3 +39,9 @@ qpdf/*.exe-*.exe
 ocr/*.exe
 ocr/*.dll
 ocr/tessdata/*.traineddata
+
+# P3.11.5: the shell handler *contract* (manifest) is vendored and must travel with the tree;
+# the handler DLL itself is built by scripts/build-shell-handlers.ps1 and stays untracked.
+!shell/
+!shell/registration-manifest.json
+shell/*.dll

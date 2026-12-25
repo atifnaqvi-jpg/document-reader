@@ -236,10 +236,13 @@ fn read(relative: &str) -> String {
 /// raster). 2026-12-23 (P3.10.6): 1301 -> **1303**, +2 in `tests/p3_10_closeout.rs`: the close-out record
 /// guard (design note memory table and reachability rows, P3-PLAN row, RELEASE-NOTES §1.8.0) and
 /// its parser self-test. Neither is `#[ignore]`d, so `1434 - 131 = 1303` holds.
+/// 2026-12-25 (P3.11.5): 1308 -> **1315**, +7 cross-platform `tests/shell_handlers.rs` guards
+/// (the manifest, the installer hook, the bundle and both Windows build wirings). None is
+/// `#[ignore]`d, so `1446 - 131 = 1315` holds.
 /// 2026-12-25 (P3.11.4): 1304 -> **1308**, +4 in `tests/reading_aloud.rs` (the fake speech
 /// engine seam: page text reaches the engine, blank text is refused, stopping reaches the
 /// engine, and an OS failure is reported). None is `#[ignore]`d, so `1439 - 131 = 1308` holds.
-pub const PLAIN_PASSED: usize = 1308;
+pub const PLAIN_PASSED: usize = 1315;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -369,8 +372,9 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-24: 1434 -> **1435**, the same +1 render regression test. `1435 - 131 = 1304` holds.
 /// 2026-12-23 (P3.10.6): 1432 -> **1434**, the same +2 close-out guard tests (all plain, none
 /// `#[ignore]`d). `1434 - 131 = 1303` holds.
+/// 2026-12-25 (P3.11.5): 1439 -> **1446**, the same +7 shell-handler registry tests.
 /// 2026-12-25 (P3.11.4): 1435 -> **1439**, the same +4 cross-platform read-aloud tests.
-pub const INCLUDED_PASSED: usize = 1439;
+pub const INCLUDED_PASSED: usize = 1446;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -420,8 +424,12 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-19 (P3.9.5): 1287 -> **1294**, the same +7 `tests/signature_fields.rs` tests.
 /// 2026-12-19 (P3.9.6): 1294 -> **1301**, the same +7 partial-signing and report tests.
 /// 2026-12-24: 1303 -> **1304**, the same +1 render regression test. 2026-12-23 (P3.10.6): 1301 -> **1303**, the same +2 close-out guard tests.
+/// 2026-12-25 (P3.11.5): 1308 -> **1315**, +7 cross-platform `tests/shell_handlers.rs` guards
+/// (the manifest, the installer hook, the bundle and both Windows build wirings). None is
+/// `#[ignore]`d, so `1446 - 131 = 1315` holds.
+/// 2026-12-25 (P3.11.5): 1308 -> **1315**, the same +7 shell-handler registry tests.
 /// 2026-12-25 (P3.11.4): 1304 -> **1308**, the same +4 read-aloud tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1308;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1315;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -576,9 +584,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1308;
 /// 2026-12-24: 1412 -> **1413**, the same +1 cross-platform render regression test.
 /// `1435 - 3 - 20 + 3 - 1 - 1 = 1413`. 2026-12-23 (P3.10.6): 1409 -> **1412**, the same +2
 /// cross-platform close-out guard tests.
+/// 2026-12-25 (P3.11.5): 1417 -> **1424**, the same +7 cross-platform shell-handler tests.
+/// `1446 - 3 - 20 + 3 - 1 - 1 = 1424`.
 /// 2026-12-25 (P3.11.4): 1413 -> **1417**, the same +4 cross-platform read-aloud tests.
 /// `1439 - 3 - 20 + 3 - 1 - 1 = 1417`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1417;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1424;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

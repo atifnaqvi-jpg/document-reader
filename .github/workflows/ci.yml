@@ -406,8 +406,8 @@ jobs:
           # below what the tree reports, and a floor that far below cannot notice tests that stop
           # being collected -- which is the only thing it is for. The value is held identical to
           # `tests/test_count_pins.rs`; that file fails if this line and the source disagree.
-          if [ "$passed" -lt 1308 ]; then
-            echo "::error::only $passed tests ran; 1308 is the measured baseline. A test stopped being collected."
+          if [ "$passed" -lt 1315 ]; then
+            echo "::error::only $passed tests ran; 1315 is the measured baseline. A test stopped being collected."
             exit 1
           fi
 
@@ -479,6 +479,13 @@ jobs:
       - name: Fetch the recognition payload
         shell: pwsh
         run: ./scripts/fetch-tesseract.ps1
+
+      # P3.11.5: `tauri.windows.conf.json` also declares `resources/shell/docupro_shell.dll`, and
+      # tauri-build resolves every declared resource during the build script. The package must be
+      # produced before the first cargo command or a fresh checkout fails before any test runs.
+      - name: Build the shell handler package
+        shell: pwsh
+        run: ./scripts/build-shell-handlers.ps1
 
       # Compile-only: validates the v1 target without code signing or packaging.
       - name: cargo check
@@ -663,7 +670,7 @@ jobs:
           # of row 9 actually executed (47368926498): `1217 passed, 0 ignored`, exactly as derived.
           # The figure above (1249) is P3.5's and the derivation block describes that tree; it has
           # not been re-totalled since. The current floor is the measured Linux INCLUDED_PASSED
-          # (1439) less the Linux-only tests: `1439 - 3 - 20 + 3 - 1 - 1 = 1417` (the first
+          # (1446) less the Linux-only tests: `1446 - 3 - 20 + 3 - 1 - 1 = 1424` (the first
           # `- 1` is the one Windows-only test the two new `App.css` guards displace, so the delta
           # still nets out; the last `- 1` is P3.9.1's `cfg(not(windows))` store-refusal test).
           # P3.7d D-2 moved it 1329 -> 1330 with one new cross-platform text guard; D-6 moved it
@@ -681,7 +688,7 @@ jobs:
           #
           # This number and `CI_WINDOWS_PASSED_FLOOR` in `tests/test_count_pins.rs` are held
           # identical by that guard, so they cannot drift apart quietly.
-          if ($passed -lt 1417) {
+          if ($passed -lt 1424) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

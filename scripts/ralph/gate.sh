@@ -68,6 +68,7 @@ fi
 # ci-exempt: ./scripts/fetch-pdfium.ps1 ;; covers: none ;; pwsh fetches the Windows DLL; this machine loads resources/libpdfium.so
 # ci-exempt: ./scripts/fetch-qpdf.ps1 ;; covers: none ;; pwsh fetches the Windows qpdf sidecar; this machine already has the payload, and tests/qpdf_bundle.rs hashes it when present
 # ci-exempt: ./scripts/fetch-tesseract.ps1 ;; covers: none ;; pwsh fetches the Windows recognition payload; the script is a build-input fetch, not a check, and this machine already has the payload. tests/ocr_gates.rs hashes it when present and reports "absent" rather than passing when it is not
+# ci-exempt: ./scripts/build-shell-handlers.ps1 ;; covers: none ;; Windows-only shell handler package build; tests/shell_handlers.rs guards the manifest, hook and wiring on Linux
 # ci-exempt: cargo check --target x86_64-pc-windows-msvc ;; covers: none ;; Windows-only target; no toolchain for it here
 # ci-exempt: cargo test --test memory -- --include-ignored --nocapture ;; covers: cargo test "$@" ;; the gate's ignored shape runs the same target with the local library
 # ci-exempt: $output = cargo test --test embed_acceptance ;; covers: cargo test "$@" ;; same, one test, same library
@@ -411,9 +412,9 @@ fi
 # 2026-12-11 (D22): 126 -> 127, `d22_a_page_with_a_partial_text_layer_reports_what_it_did`. It
 # rasterises a fixture through a real PDFium to pin the hybrid page the user's scans hit, so it is
 # `#[ignore]`d here for the same reason as the D21 rows.
-PIN_PLAIN_PASSED=1308
+PIN_PLAIN_PASSED=1315
 PIN_PLAIN_IGNORED=131
-PIN_IGNORED_PASSED=1439
+PIN_IGNORED_PASSED=1446
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts
