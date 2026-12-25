@@ -234,13 +234,7 @@ fn p3_11_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     // docs/P3-PLAN.md — the P3.11 row records the delivered rows and the pending hand test.
     let plan = read(&root.join("docs/P3-PLAN.md"));
     let row = plan_row(&plan, "P3.11").expect("docs/P3-PLAN.md §1 carries a P3.11 row");
-    for needle in [
-        "1.9.0",
-        "P3.11.1",
-        "P3.11.6",
-        "CLOSED",
-        "Q9",
-    ] {
+    for needle in ["1.9.0", "P3.11.1", "P3.11.6", "CLOSED", "Q9"] {
         assert!(
             row.contains(needle),
             "docs/P3-PLAN.md's P3.11 row must state `{needle}` after the close-out"
