@@ -50,22 +50,13 @@ mod windows_engine {
     use std::io::Read;
     use std::io::Write;
     use std::os::windows::process::CommandExt;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::{Mutex, OnceLock};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use tempfile::NamedTempFile;
 
     /// Keeps the console window of the child process hidden.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    /// The speech child is given this long to fail before the call reports success.
-    ///
-    /// The 1.9.0 hand test (2026-12-25) found read aloud silent on a machine whose PowerShell
-    /// *does* speak: the child was spawned with stderr to `Stdio::null()`, so a PowerShell error
-    /// (a bad argument, a missing assembly, a killed child) was invisible \u2014 the call returned
-    /// `Ok` and the toggle stayed on with no sound. The spawn now captures stderr and waits a
-    /// short moment: an immediate failure is reported with the child's own words instead of
-    /// being swallowed.
-    const SPEAK_SETTLE: Duration = Duration::from_millis(700);
     const SPEAK_SCRIPT: &str = "Add-Type -AssemblyName System.Speech; \
         $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
         $s.Speak([System.IO.File]::ReadAllText($env:DOCUPRO_SPEECH_TEXT, [System.Text.Encoding]::UTF8))";
@@ -132,52 +123,73 @@ mod windows_engine {
                 })?;
 
             // Drain stderr on its own thread so a chatty child can never block on a full pipe.
+            // The 1.9.0 hand test (2026-12-25) found read aloud silent on a machine whose
+            // PowerShell speaks: the child's stderr was `Stdio::null()`, so a PowerShell error
+            // was invisible and the call returned Ok. Capture it and wait for the child: a
+            // non-zero exit or any stderr is reported with the child's own words.
             let mut stderr_pipe = child.stderr.take();
             let stderr = std::thread::spawn(move || {
-                let mut buffer = String::new();
+                let mut bytes = Vec::new();
                 if let Some(pipe) = stderr_pipe.as_mut() {
-                    let mut bytes = Vec::new();
                     let _ = pipe.read_to_end(&mut bytes);
-                    buffer = String::from_utf8_lossy(&bytes).trim().to_string();
                 }
-                buffer
+                String::from_utf8_lossy(&bytes).trim().to_string()
             });
 
-            // Wait a short moment for an immediate failure. A speaking child is still running
-            // when the settle time ends and is left to speak; a child that has already exited
-            // with a failure gets its own stderr reported instead of a silent success.
-            let deadline = Instant::now() + SPEAK_SETTLE;
-            loop {
-                match child.try_wait() {
-                    Ok(Some(status)) => {
-                        let message = stderr.join().unwrap_or_default();
-                        if !status.success() || !message.is_empty() {
-                            return Err(AppError::Other(format!(
-                                "the Windows speech engine failed ({status}): {message}"
-                            )));
-                        }
-                        return Ok(());
+            {
+                let mut guard = self
+                    .current
+                    .lock()
+                    .map_err(|_| AppError::Other("speech state lock poisoned".to_string()))?;
+                *guard = Some(Utterance { child, _text: file });
+            }
+
+            // Wait for the utterance to finish, polling so `stop()` can take and kill it.
+            enum Poll {
+                Stopped,
+                Running,
+                Exited(ExitStatus),
+                Failed(String),
+            }
+            let status = loop {
+                let polled = {
+                    let mut guard = match self.current.lock() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    match guard.as_mut() {
+                        Some(utterance) => match utterance.child.try_wait() {
+                            Ok(Some(status)) => {
+                                guard.take();
+                                Poll::Exited(status)
+                            }
+                            Ok(None) => Poll::Running,
+                            Err(error) => Poll::Failed(error.to_string()),
+                        },
+                        // `stop()` took the utterance: the user asked for it to stop.
+                        None => Poll::Stopped,
                     }
-                    Ok(None) => {
-                        if Instant::now() >= deadline {
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(25));
-                    }
-                    Err(error) => {
+                };
+                match polled {
+                    Poll::Stopped => return Ok(()),
+                    Poll::Running => std::thread::sleep(Duration::from_millis(40)),
+                    Poll::Exited(status) => break status,
+                    Poll::Failed(error) => {
                         return Err(AppError::Other(format!(
                             "could not check the Windows speech engine: {error}"
                         )));
                     }
                 }
-            }
+            };
 
-            let mut guard = self
-                .current
-                .lock()
-                .map_err(|_| AppError::Other("speech state lock poisoned".to_string()))?;
-            *guard = Some(Utterance { child, _text: file });
-            Ok(())
+            let message = stderr.join().unwrap_or_default();
+            if status.success() && message.is_empty() {
+                Ok(())
+            } else {
+                Err(AppError::Other(format!(
+                    "the Windows speech engine failed ({status}): {message}"
+                )))
+            }
         }
 
         fn stop(&self) -> Result<(), AppError> {
@@ -205,14 +217,7 @@ mod windows_engine {
 
     fn check_voices() -> Result<(), String> {
         let output = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                VOICE_SCRIPT,
-            ])
+            .args(["-NoProfile", "-Command", VOICE_SCRIPT])
             .stdin(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .output()
