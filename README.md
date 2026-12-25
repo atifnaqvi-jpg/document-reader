@@ -72,6 +72,8 @@ only if it is missing.
   panel, the selectable-text layer, page-operation undo, and the signing framework.
 - ✅ **v1.8.0** — view modes (single / continuous / facing / continuous facing), zoom-to-fit
   (fit page / fit width / fit height / actual size), and the thumbnails pane.
+- ✅ **v1.9.0** — reading comfort: autoscroll, zoom floating menu, reading reflow, read aloud,
+  Explorer preview/thumbnail handlers, default-PDF manager.
 
 ## Stack
 
@@ -81,7 +83,7 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.8.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.9.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
 an audit trail, organised, compressed, and filled. 1.7.0 delivered the UX shell (Home, tabs,
 icon rail, All-tools catalogue) and 1.8.0 the view modes and thumbnails; the optional-later
