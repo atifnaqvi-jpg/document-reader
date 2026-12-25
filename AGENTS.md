@@ -395,7 +395,7 @@ later phase that wants one back changes the key and the guard in the same commit
 - `docs/P3-GAP-ANALYSIS.md` — the full-parity inventory (B-1, produced 2026-11-01 at the
   user's direction): what shipped, what diverges deliberately, what remains, per Acrobat
   feature domain.
-- `docs/P3-PLAN.md` — the post-1.0.0 programme (P3.1…P3.10). Phases stay stage-gated:
+- `docs/P3-PLAN.md` — the post-1.0.0 programme (P3.1…P3.13). Phases stay stage-gated:
   freeze a design → sign-off → implement → gate. No P3 phase starts before 1.0.0 ships.
 - `docs/reference/document-reader-capabilities.md` — the parity capability baseline
   (distilled facts, stable §-anchors; the P3 docs reference these anchors). The fuller,

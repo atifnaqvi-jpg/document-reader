@@ -2630,6 +2630,46 @@ the overlay anchors stay.
 
 ---
 
+## P3.11 — Reading comfort (scheduled 2026-12-25; target 1.9.0)
+
+**Design: `docs/P3.11-reading-comfort-DESIGN.md` (governed; decisions frozen). Read it before any
+row.** Autoscroll, the zoom floating menu, reading reflow, read-aloud, OS shell preview/thumbnail
+handlers, default-PDF manager. **Not started** — the loop starts on the operator's word, P3.11.1
+first.
+
+- **[ ] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
+- **[ ] P3.11.2 — the zoom floating menu.** Ctrl+scroll / wheel zoom shows a floating menu overlaying the page with the zoom steps; choosing a step applies it.
+- **[ ] P3.11.3 — reading reflow.** View-menu "Reflow": a single-column text view built from the extracted text; the page remains the document of record; leaving restores the page.
+- **[ ] P3.11.4 — read aloud.** View-menu "Read aloud": reads the current page's text through the OS speech engine (no network); stops on navigation.
+- **[ ] P3.11.5 — OS shell preview/thumbnail handlers.** A Windows shell extension registering a thumbnail and a preview handler for PDFs (read-only).
+- **[ ] P3.11.6 — default-PDF manager + close-out.** A Settings row registering/removing DocuPro as the default PDF handler (user-confirmed); Reachability table; docs; `RELEASE-NOTES.md` §1.9.0; carriers to 1.9.0.
+
+---
+
+## P3.12 — Forms & signing leftovers (scheduled 2026-12-25; target 1.10.0)
+
+**Design: `docs/P3.12-forms-leftovers-DESIGN.md` (governed; decisions frozen). Read it before any
+row.** Runs after P3.11. **Not started.**
+
+- **[ ] P3.12.1 — image Fill & Sign.** A PNG/JPEG image placed as a page overlay with the permanent "Visual signature — no cryptographic weight" label; no cryptographic verdict.
+- **[ ] P3.12.2 — form field authoring.** A Prepare Form mode creating a field (text, checkbox, radio, list, dropdown, signature) with a name, position, size and required flag, saved as a real AcroForm field.
+- **[ ] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
+- **[ ] P3.12.4 — auto-detect form fields.** A detect pass proposing fields from the page's text runs; the user accepts a proposal (never auto-created silently).
+- **[ ] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF; Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0.
+
+---
+
+## P3.13 — Text editing polish: overflow-edit UX (scheduled 2026-12-25; target 1.11.0)
+
+**Design: `docs/P3.13-text-editing-polish-DESIGN.md` (governed; decisions frozen). Read it before
+any row.** Runs after P3.12. **Not started.**
+
+- **[ ] P3.13.1 — in-refusal alternatives.** On a fits-width refusal, offer shrink-the-replacement, reduce the run's font size, or extend to the following line when one follows.
+- **[ ] P3.13.2 — multi-line growth.** Allow the replacement to span the end-of-line boundary as a multi-line reflow when a following line exists and the line-level path refuses.
+- **[ ] P3.13.3 — copy affordance + close-out.** A copy-to-clipboard action in the refusal message; Reachability table; docs; `RELEASE-NOTES.md` §1.11.0; carriers to 1.11.0.
+
+---
+
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[x] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
