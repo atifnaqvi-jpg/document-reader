@@ -174,6 +174,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
     // The form layer's only write control (P3.3 D8), always mounted beside the page.
     find: () => screen.getByRole("button", { name: "Save form edits" }),
   },
+  "prepare-form": {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Prepare Form" }),
+  },
   protect: {
     kind: "dialog",
     trigger: "Protect…",

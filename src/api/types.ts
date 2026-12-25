@@ -317,6 +317,30 @@ export interface FillResult {
   fields: FormField[];
 }
 
+/** The six field types Prepare Form can create (P3.12.2). */
+export type FormFieldAuthorType =
+  | "text"
+  | "checkbox"
+  | "radio"
+  | "list"
+  | "dropdown"
+  | "signature";
+
+/**
+ * One field the Prepare Form surface asks the backend to create (P3.12.2).
+ *
+ * `page` is zero-based and `rect` is `[x0, y0, x1, y1]` in PDF points, matching `FormField`.
+ * `options` is required for `radio`, `list` and `dropdown` and ignored for the other types.
+ */
+export interface NewFormField {
+  name: string;
+  fieldType: FormFieldAuthorType;
+  page: number;
+  rect: [number, number, number, number];
+  required: boolean;
+  options: string[];
+}
+
 export interface AppError {
   code: string;
   message: string;

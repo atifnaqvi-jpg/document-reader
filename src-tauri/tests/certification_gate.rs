@@ -121,6 +121,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // must be governed exactly as the single-field command is. Listing it here is what makes the
     // inverse guard (`no_command_calls_the_gate_without_being_listed`) able to see it at all.
     ("save_form_fields", "FormFill"),
+    // P3.12.2: creating a form field edits the document's form data just as filling does; the
+    // same kind and the same refusal at `P=1`.
+    ("create_form_field", "FormFill"),
     // Content surgery. Refused at every level, `P=3` included.
     ("rotate_page", "Content"),
     ("delete_pages", "Content"),
@@ -296,6 +299,7 @@ fn the_gate_runs_before_the_mutation_in_each_command() {
         ("redact_mark_with", "redactions::add("),
         ("redact_search_with", "redactions::add_many("),
         ("redact_apply_with", "write_derived("),
+        ("create_form_field", "editor::forms::create_field_to("),
     ];
 
     for (command, write) in first_write {

@@ -14,6 +14,7 @@ import type {
   DefaultPdfStatus,
   DocumentMeta,
   FillResult,
+  NewFormField,
   FormField,
   IndexStatus,
   IndexSummary,
@@ -332,6 +333,16 @@ export const fillFormField = (documentId: string, field: string, value: string) 
  */
 export const saveFormFields = (documentId: string, values: { name: string; value: string }[]) =>
   invoke<FillResult>("save_form_fields", { documentId, values });
+
+/**
+ * Creates one AcroForm field and writes a new sibling copy (P3.12.2).
+ *
+ * The field is written as a real widget with an `/AP /N` appearance and appended to `/AcroForm
+ * /Fields` through an incremental revision, so the source stays untouched. The returned `fields`
+ * are re-read from the written copy, never echoed from the request.
+ */
+export const createFormField = (documentId: string, field: NewFormField) =>
+  invoke<FillResult>("create_form_field", { documentId, field });
 
 /**
  * Overwrites the original file in place with the document's annotations (P2-D2).

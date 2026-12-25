@@ -84,6 +84,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     needsDocument: true,
   },
   {
+    id: "prepare-form",
+    label: "Prepare Form",
+    hint: "Create text, checkbox, radio, list, dropdown and signature fields",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
     id: "protect",
     label: "Protect a PDF",
     hint: "Write a copy with a password and permissions",
@@ -191,4 +198,5 @@ export type PanelToolId =
   | "textedit"
   | "ocr"
   | "protect"
-  | "certificate";
+  | "certificate"
+  | "prepare-form";

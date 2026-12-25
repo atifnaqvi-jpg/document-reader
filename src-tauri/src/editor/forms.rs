@@ -33,7 +33,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use lopdf::{Document, IncrementalDocument, Object, ObjectId};
+use lopdf::content::{Content, Operation};
+use lopdf::{dictionary, Document, IncrementalDocument, Object, ObjectId, Stream};
 
 use crate::model::AppError;
 
@@ -276,6 +277,7 @@ fn collect_fields(
             continue;
         };
 
+        let carries_type_here = dictionary.has(b"FT");
         let inherited = Inherited {
             name: inherited
                 .as_ref()
@@ -293,6 +295,14 @@ fn collect_fields(
                 .and_then(|ff| ff.as_i64().ok())
                 .or_else(|| inherited.as_ref().and_then(|parent| parent.flags)),
             children: Vec::new(),
+            field_id: if carries_type_here {
+                Some(id)
+            } else {
+                inherited.as_ref().and_then(|parent| parent.field_id)
+            },
+            value: get_resolved(document, dictionary, b"V")
+                .and_then(object_text)
+                .or_else(|| inherited.as_ref().and_then(|parent| parent.value.clone())),
         };
 
         // The qualified name: a segment with no `/T` contributes nothing, which is how a widget
@@ -331,6 +341,8 @@ fn collect_fields(
                 field_type: inherited.field_type.clone(),
                 flags: inherited.flags,
                 children: kids,
+                field_id: inherited.field_id,
+                value: inherited.value.clone(),
             };
             let before = fields.len();
             collect_fields(document, Some(child_inherited), fields, locations)?;
@@ -361,7 +373,7 @@ fn collect_fields(
         let locations_entry = locations
             .entry(name.clone())
             .or_insert_with(|| FieldLocations {
-                field_id: id,
+                field_id: inherited.field_id.unwrap_or(id),
                 widget_ids: Vec::new(),
             });
         let field_id = locations_entry.field_id;
@@ -408,6 +420,12 @@ struct Inherited {
     field_type: Option<String>,
     flags: Option<i64>,
     children: Vec<Object>,
+    /// The ancestor that carries `/FT`, if any. A radio group's parent is that dictionary and
+    /// `/V` belongs on it; the kids are widgets with no `/FT` of their own.
+    field_id: Option<ObjectId>,
+    /// The value an ancestor carries, so a radio group's `/V` on its parent is visible through
+    /// the kid widgets the read walks.
+    value: Option<String>,
 }
 
 /// Folds a second view of the same field into the first.
@@ -472,7 +490,8 @@ fn describe_field(
 
     let value = dictionary
         .and_then(|dictionary| get_resolved(document, dictionary, b"V"))
-        .and_then(object_text);
+        .and_then(object_text)
+        .or_else(|| inherited.value.clone());
 
     let mut states = Vec::new();
     let mut rects = Vec::new();
@@ -687,6 +706,677 @@ fn decode_text_string(bytes: &[u8]) -> String {
     } else {
         String::from_utf8_lossy(bytes).to_string()
     }
+}
+
+/// A field the Prepare Form surface asks this build to create (P3.12.2).
+///
+/// `field_type` is one of `text`, `checkbox`, `radio`, `list`, `dropdown`, `signature`. `page` is
+/// zero-based, matching [`FormField::rect_pages`]. `options` is required for `radio`, `list` and
+/// `dropdown` and ignored for the other three.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewField {
+    pub name: String,
+    pub field_type: String,
+    pub page: u32,
+    pub rect: [f32; 4],
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+/// The result of one successful field creation.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateOutcome {
+    /// Where the copy carrying the new field was written.
+    pub path: String,
+    /// How many fields were created.
+    pub created: usize,
+}
+
+/// The field shape, validated before any object is built.
+enum FieldShape {
+    Text,
+    Checkbox,
+    Radio,
+    List,
+    Dropdown,
+    Signature,
+}
+
+impl FieldShape {
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "text" => Some(FieldShape::Text),
+            "checkbox" => Some(FieldShape::Checkbox),
+            "radio" => Some(FieldShape::Radio),
+            "list" => Some(FieldShape::List),
+            "dropdown" => Some(FieldShape::Dropdown),
+            "signature" => Some(FieldShape::Signature),
+            _ => None,
+        }
+    }
+
+    fn field_type(&self) -> &'static str {
+        match self {
+            FieldShape::Text => "Tx",
+            FieldShape::Checkbox | FieldShape::Radio => "Btn",
+            FieldShape::List | FieldShape::Dropdown => "Ch",
+            FieldShape::Signature => "Sig",
+        }
+    }
+}
+
+/// Builds the `/AP /N` appearance stream for a field box or button.
+///
+/// `mark` draws a check inside the box; otherwise the stream is an empty white box with a border.
+/// The box is in the widget's own space (its `/BBox` starts at the origin), matching the appearance
+/// discipline the annotation writer uses.
+fn field_appearance(width: f32, height: f32, mark: bool) -> Stream {
+    let mut operations = vec![
+        Operation::new("q", vec![]),
+        Operation::new("rg", vec![1.into(), 1.into(), 1.into()]),
+        Operation::new(
+            "re",
+            vec![
+                Object::Real(0.0),
+                Object::Real(0.0),
+                Object::Real(width),
+                Object::Real(height),
+            ],
+        ),
+        Operation::new("f", vec![]),
+        Operation::new(
+            "RG",
+            vec![Object::Real(0.0), Object::Real(0.0), Object::Real(0.0)],
+        ),
+        Operation::new("w", vec![Object::Real(1.0)]),
+        Operation::new(
+            "re",
+            vec![
+                Object::Real(0.5),
+                Object::Real(0.5),
+                Object::Real((width - 1.0).max(0.0)),
+                Object::Real((height - 1.0).max(0.0)),
+            ],
+        ),
+        Operation::new("S", vec![]),
+    ];
+    if mark {
+        let x0 = width * 0.22;
+        let y0 = height * 0.5;
+        let x1 = width * 0.45;
+        let y1 = height * 0.2;
+        let x2 = width * 0.8;
+        let y2 = height * 0.8;
+        operations.push(Operation::new("w", vec![Object::Real(2.0)]));
+        operations.push(Operation::new(
+            "m",
+            vec![Object::Real(x0), Object::Real(y0)],
+        ));
+        operations.push(Operation::new(
+            "l",
+            vec![Object::Real(x1), Object::Real(y1)],
+        ));
+        operations.push(Operation::new(
+            "l",
+            vec![Object::Real(x2), Object::Real(y2)],
+        ));
+        operations.push(Operation::new("S", vec![]));
+    }
+    operations.push(Operation::new("Q", vec![]));
+
+    let content = Content { operations };
+    let mut stream = Stream::new(
+        lopdf::Dictionary::new(),
+        content.encode().unwrap_or_default(),
+    );
+    stream.dict.set("Type", Object::Name(b"XObject".to_vec()));
+    stream.dict.set("Subtype", Object::Name(b"Form".to_vec()));
+    stream.dict.set(
+        "BBox",
+        Object::Array(vec![
+            Object::Real(0.0),
+            Object::Real(0.0),
+            Object::Real(width),
+            Object::Real(height),
+        ]),
+    );
+    stream
+}
+
+/// Encodes a text string for a PDF dictionary, using UTF-16BE with a BOM when it is not ASCII.
+fn pdf_text_object(text: &str) -> Object {
+    if text.is_ascii() {
+        Object::string_literal(text.as_bytes())
+    } else {
+        let mut bytes = vec![0xFE, 0xFF];
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_be_bytes());
+        }
+        Object::String(bytes, lopdf::StringFormat::Literal)
+    }
+}
+
+fn normalised_rect(rect: [f32; 4]) -> Result<[f32; 4], AppError> {
+    if !rect.iter().all(|value| value.is_finite()) {
+        return Err(AppError::Other(
+            "the field rectangle must contain finite numbers".to_string(),
+        ));
+    }
+    let normalised = [
+        rect[0].min(rect[2]),
+        rect[1].min(rect[3]),
+        rect[0].max(rect[2]),
+        rect[1].max(rect[3]),
+    ];
+    let width = normalised[2] - normalised[0];
+    let height = normalised[3] - normalised[1];
+    if width < 1.0 || height < 1.0 {
+        return Err(AppError::Other(
+            "the field rectangle is too small to place a widget".to_string(),
+        ));
+    }
+    Ok(normalised)
+}
+
+fn validate_new_field(field: &NewField) -> Result<FieldShape, AppError> {
+    if field.name.trim().is_empty() {
+        return Err(AppError::Other("the field needs a name".to_string()));
+    }
+    let shape = FieldShape::parse(&field.field_type).ok_or_else(|| {
+        AppError::Other(format!(
+            "the field type \"{}\" is not one this build can create",
+            field.field_type
+        ))
+    })?;
+    let rect = normalised_rect(field.rect)?;
+
+    let needs_options = matches!(
+        shape,
+        FieldShape::Radio | FieldShape::List | FieldShape::Dropdown
+    );
+    if needs_options {
+        let minimum = if matches!(shape, FieldShape::Radio) {
+            2
+        } else {
+            1
+        };
+        if field.options.len() < minimum {
+            return Err(AppError::Other(format!(
+                "a {} field needs at least {} option(s)",
+                field.field_type, minimum
+            )));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for option in &field.options {
+            if option.trim().is_empty() {
+                return Err(AppError::Other(
+                    "a field option cannot be empty".to_string(),
+                ));
+            }
+            if matches!(shape, FieldShape::Radio) && option == "Off" {
+                return Err(AppError::Other(
+                    "a radio option cannot be named \"Off\"".to_string(),
+                ));
+            }
+            if !seen.insert(option.clone()) {
+                return Err(AppError::Other(format!(
+                    "the option \"{option}\" is listed more than once"
+                )));
+            }
+        }
+        if matches!(shape, FieldShape::Radio) {
+            let per_option = (rect[3] - rect[1]) / field.options.len() as f32;
+            if per_option < 4.0 {
+                return Err(AppError::Other(
+                    "the rectangle is too short for one radio option per row".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(shape)
+}
+
+/// Creates `field` as a real AcroForm field and writes an incrementally-appended copy at `target`.
+///
+/// The edited-copy discipline is the same one `fill_to` uses: the source bytes stay verbatim as
+/// the first revision, every new object is appended, and the saved bytes are re-read before the
+/// call succeeds. The original file is never touched.
+pub fn create_field_to<F>(
+    source: &Path,
+    target: &Path,
+    field: &NewField,
+    exists: F,
+) -> Result<CreateOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    let source_bytes = std::fs::read(source)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+
+    let level = crate::editor::signature::verify::enforceable_level(&source_bytes, source);
+    crate::editor::signature::editpolicy::check(
+        level,
+        crate::editor::signature::editpolicy::EditKind::FormFill,
+    )?;
+
+    let bytes = append_field(&source_bytes, field)?;
+    verify_created(&bytes, field)?;
+
+    let final_path = if exists(target) {
+        crate::editor::save::next_edited_path(target, exists)?
+    } else {
+        target.to_path_buf()
+    };
+    crate::editor::save::write_atomically(&final_path, &bytes)?;
+    Ok(CreateOutcome {
+        path: final_path.to_string_lossy().to_string(),
+        created: 1,
+    })
+}
+
+fn verify_created(bytes: &[u8], field: &NewField) -> Result<(), AppError> {
+    let form = open_bytes(bytes.to_vec())?;
+    let Some(created) = form.field(&field.name) else {
+        return Err(AppError::Other(format!(
+            "the field \"{}\" was not present after saving",
+            field.name
+        )));
+    };
+    let shape = validate_new_field(field)?;
+    let expected_type = shape.field_type();
+    if created.field_type != expected_type {
+        return Err(AppError::Other(format!(
+            "the saved field type is /{}, expected /{expected_type}",
+            created.field_type
+        )));
+    }
+    if field.required && created.flags & 2 == 0 {
+        return Err(AppError::Other(
+            "the required flag did not persist on the saved field".to_string(),
+        ));
+    }
+    if matches!(shape, FieldShape::Radio) {
+        if !created.radio {
+            return Err(AppError::Other(
+                "the radio flag did not persist on the saved field".to_string(),
+            ));
+        }
+        if created.states != field.options {
+            return Err(AppError::Other(
+                "the radio states did not persist on the saved field".to_string(),
+            ));
+        }
+        if created.rects.len() != field.options.len() {
+            return Err(AppError::Other(
+                "the radio widgets did not all persist".to_string(),
+            ));
+        }
+    } else {
+        let expected = normalised_rect(field.rect)?;
+        if !created.rects.contains(&expected) {
+            return Err(AppError::Other(
+                "the saved field's rectangle does not match the request".to_string(),
+            ));
+        }
+    }
+    if matches!(shape, FieldShape::List | FieldShape::Dropdown) && created.options != field.options
+    {
+        return Err(AppError::Other(
+            "the saved field's options do not match the request".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppError> {
+    let shape = validate_new_field(field)?;
+    let rect = normalised_rect(field.rect)?;
+    let previous = Document::load_mem(source_bytes)
+        .map_err(|error| AppError::Other(format!("could not open PDF: {error}")))?;
+    if has_xfa(&previous)? {
+        return Err(AppError::XfaFormUnsupported);
+    }
+
+    let mut existing_fields = Vec::new();
+    let mut existing_locations = BTreeMap::new();
+    collect_fields(
+        &previous,
+        None,
+        &mut existing_fields,
+        &mut existing_locations,
+    )?;
+    if existing_fields
+        .iter()
+        .any(|existing| existing.name == field.name)
+    {
+        return Err(AppError::Other(format!(
+            "a field named \"{}\" already exists in this document",
+            field.name
+        )));
+    }
+
+    let page_id = previous
+        .get_pages()
+        .get(&(field.page + 1))
+        .copied()
+        .ok_or_else(|| {
+            AppError::Other(format!(
+                "page {} does not exist in this document",
+                field.page + 1
+            ))
+        })?;
+    let catalog_id = previous
+        .trailer
+        .get(b"Root")
+        .and_then(Object::as_reference)
+        .map_err(|_| AppError::Other("this document has no catalog".to_string()))?;
+
+    let existing_form: Option<(Option<ObjectId>, lopdf::Dictionary)> = previous
+        .catalog()
+        .ok()
+        .and_then(|catalog| catalog.get(b"AcroForm").ok())
+        .and_then(|value| match value {
+            Object::Reference(id) => previous
+                .get_object(*id)
+                .ok()
+                .and_then(|object| object.as_dict().ok())
+                .cloned()
+                .map(|form| (Some(*id), form)),
+            other => other.as_dict().ok().cloned().map(|form| (None, form)),
+        });
+    let existing_entries: Vec<Object> = existing_form
+        .as_ref()
+        .map(|(_, form)| match form.get(b"Fields") {
+            Ok(Object::Reference(id)) => previous
+                .get_object(*id)
+                .ok()
+                .and_then(|object| object.as_array().ok())
+                .cloned()
+                .unwrap_or_default(),
+            Ok(Object::Array(entries)) => entries.clone(),
+            _ => Vec::new(),
+        })
+        .unwrap_or_default();
+
+    let mut incremental = IncrementalDocument::create_from(source_bytes.to_vec(), previous);
+
+    let (field_ref, annot_refs) = match shape {
+        FieldShape::Radio => {
+            build_radio_group(&mut incremental, field, &rect, page_id, shape.field_type())?
+        }
+        FieldShape::Checkbox => {
+            let id = build_single_field(
+                &mut incremental,
+                field,
+                &rect,
+                page_id,
+                shape.field_type(),
+                true,
+            )?;
+            (Object::Reference(id), vec![Object::Reference(id)])
+        }
+        other => {
+            let id = build_single_field(
+                &mut incremental,
+                field,
+                &rect,
+                page_id,
+                other.field_type(),
+                false,
+            )?;
+            (Object::Reference(id), vec![Object::Reference(id)])
+        }
+    };
+
+    // Stage the page and append the widget(s) to its /Annots.
+    incremental
+        .opt_clone_object_to_new_document(page_id)
+        .map_err(|error| AppError::Other(format!("could not stage the page: {error}")))?;
+    let existing_annots = incremental
+        .new_document
+        .get_object(page_id)
+        .ok()
+        .and_then(|object| object.as_dict().ok())
+        .and_then(|page| page.get(b"Annots").ok().cloned());
+    match existing_annots {
+        Some(Object::Array(mut entries)) => {
+            entries.extend(annot_refs.clone());
+            incremental
+                .new_document
+                .get_object_mut(page_id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| AppError::Other("the page is not a dictionary".to_string()))?
+                .set("Annots", Object::Array(entries));
+        }
+        Some(Object::Reference(annots_id)) => {
+            incremental
+                .opt_clone_object_to_new_document(annots_id)
+                .map_err(|error| AppError::Other(format!("could not stage /Annots: {error}")))?;
+            incremental
+                .new_document
+                .get_object_mut(annots_id)
+                .and_then(Object::as_array_mut)
+                .map_err(|_| AppError::Other("/Annots is not an array".to_string()))?
+                .extend(annot_refs);
+        }
+        _ => {
+            incremental
+                .new_document
+                .get_object_mut(page_id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| AppError::Other("the page is not a dictionary".to_string()))?
+                .set("Annots", Object::Array(annot_refs));
+        }
+    }
+
+    // Stage the catalog and extend (or create) the /AcroForm.
+    incremental
+        .opt_clone_object_to_new_document(catalog_id)
+        .map_err(|error| AppError::Other(format!("could not stage the catalog: {error}")))?;
+    let mut form_dictionary = existing_form
+        .as_ref()
+        .map(|(_, form)| form.clone())
+        .unwrap_or_default();
+    let mut fields = existing_entries;
+    fields.push(field_ref);
+    form_dictionary.set("Fields", Object::Array(fields));
+    form_dictionary.set("NeedAppearances", Object::Boolean(true));
+    if !form_dictionary.has(b"DA") {
+        form_dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
+    }
+    let mut resources = form_dictionary
+        .get(b"DR")
+        .ok()
+        .and_then(|value| value.as_dict().ok())
+        .cloned()
+        .unwrap_or_default();
+    let mut fonts = resources
+        .get(b"Font")
+        .ok()
+        .and_then(|value| value.as_dict().ok())
+        .cloned()
+        .unwrap_or_default();
+    if !fonts.has(b"Helv") {
+        let font_id = incremental.new_document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        fonts.set("Helv", Object::Reference(font_id));
+        resources.set("Font", Object::Dictionary(fonts));
+        form_dictionary.set("DR", Object::Dictionary(resources));
+    }
+
+    match existing_form.as_ref().and_then(|(id, _)| *id) {
+        Some(form_id) => {
+            incremental
+                .opt_clone_object_to_new_document(form_id)
+                .map_err(|error| AppError::Other(format!("could not stage /AcroForm: {error}")))?;
+            incremental
+                .new_document
+                .set_object(form_id, Object::Dictionary(form_dictionary));
+        }
+        None => {
+            let catalog = incremental
+                .new_document
+                .get_object_mut(catalog_id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| AppError::Other("the catalog is not a dictionary".to_string()))?;
+            catalog.set("AcroForm", Object::Dictionary(form_dictionary));
+        }
+    }
+
+    let mut bytes = Vec::new();
+    incremental.save_to(&mut bytes).map_err(|error| {
+        AppError::Other(format!("could not append the form-field revision: {error}"))
+    })?;
+    Ok(bytes)
+}
+
+/// Builds one merged field/widget dictionary (text, checkbox, choice or signature).
+fn build_single_field(
+    incremental: &mut IncrementalDocument,
+    field: &NewField,
+    rect: &[f32; 4],
+    page_id: ObjectId,
+    pdf_type: &str,
+    checkbox: bool,
+) -> Result<ObjectId, AppError> {
+    let width = rect[2] - rect[0];
+    let height = rect[3] - rect[1];
+    let rect_array = vec![
+        Object::Real(rect[0]),
+        Object::Real(rect[1]),
+        Object::Real(rect[2]),
+        Object::Real(rect[3]),
+    ];
+    let mut flags = if field.required { 2_i64 } else { 0 };
+    if field.field_type == "dropdown" {
+        flags |= 262_144;
+    }
+
+    let mut dictionary = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => Object::Name(pdf_type.as_bytes().to_vec()),
+        "T" => pdf_text_object(&field.name),
+        "Rect" => Object::Array(rect_array),
+        "F" => Object::Integer(4),
+        "P" => Object::Reference(page_id),
+    };
+    if flags != 0 {
+        dictionary.set("Ff", Object::Integer(flags));
+    }
+
+    if checkbox {
+        let on_id = incremental
+            .new_document
+            .add_object(field_appearance(width, height, true));
+        let off_id = incremental
+            .new_document
+            .add_object(field_appearance(width, height, false));
+        dictionary.set(
+            "AP",
+            dictionary! {
+                "N" => dictionary! {
+                    "Yes" => Object::Reference(on_id),
+                    "Off" => Object::Reference(off_id),
+                },
+            },
+        );
+        dictionary.set("AS", Object::Name(b"Off".to_vec()));
+        dictionary.set("V", Object::Name(b"Off".to_vec()));
+        dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
+    } else {
+        let appearance_id = incremental
+            .new_document
+            .add_object(field_appearance(width, height, false));
+        dictionary.set(
+            "AP",
+            dictionary! { "N" => Object::Reference(appearance_id) },
+        );
+        if matches!(field.field_type.as_str(), "text" | "list" | "dropdown") {
+            dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
+        }
+        if matches!(field.field_type.as_str(), "list" | "dropdown") {
+            dictionary.set(
+                "Opt",
+                Object::Array(field.options.iter().map(|o| pdf_text_object(o)).collect()),
+            );
+        }
+    }
+
+    Ok(incremental.new_document.add_object(dictionary))
+}
+
+/// Builds a radio group: a parent field carrying `/FT`, `/T`, `/Ff` and `/Kids`, with one widget
+/// kid per option stacked inside the requested rectangle.
+fn build_radio_group(
+    incremental: &mut IncrementalDocument,
+    field: &NewField,
+    rect: &[f32; 4],
+    page_id: ObjectId,
+    pdf_type: &str,
+) -> Result<(Object, Vec<Object>), AppError> {
+    let parent_id = incremental.new_document.new_object_id();
+    let flags = 32_768 | if field.required { 2 } else { 0 };
+    let count = field.options.len();
+    let height = rect[3] - rect[1];
+    let step = height / count as f32;
+    let mut kid_refs = Vec::new();
+    let mut annot_refs = Vec::new();
+
+    for (index, option) in field.options.iter().enumerate() {
+        let y1 = rect[3] - step * index as f32;
+        let y0 = y1 - step;
+        let width = rect[2] - rect[0];
+        let kid_height = y1 - y0;
+        let on_id = incremental
+            .new_document
+            .add_object(field_appearance(width, kid_height, true));
+        let off_id = incremental
+            .new_document
+            .add_object(field_appearance(width, kid_height, false));
+        let kid = incremental.new_document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Widget",
+            "Rect" => Object::Array(vec![
+                Object::Real(rect[0]),
+                Object::Real(y0),
+                Object::Real(rect[2]),
+                Object::Real(y1),
+            ]),
+            "F" => Object::Integer(4),
+            "P" => Object::Reference(page_id),
+            "Parent" => Object::Reference(parent_id),
+            "AS" => Object::Name(b"Off".to_vec()),
+            "AP" => dictionary! {
+                "N" => dictionary! {
+                    option.as_bytes().to_vec() => Object::Reference(on_id),
+                    "Off" => Object::Reference(off_id),
+                },
+            },
+        });
+        kid_refs.push(Object::Reference(kid));
+        annot_refs.push(Object::Reference(kid));
+    }
+
+    let parent = dictionary! {
+        "FT" => Object::Name(pdf_type.as_bytes().to_vec()),
+        "T" => pdf_text_object(&field.name),
+        "Ff" => Object::Integer(flags),
+        "Kids" => Object::Array(kid_refs),
+        "V" => Object::Name(b"Off".to_vec()),
+    };
+    incremental
+        .new_document
+        .set_object(parent_id, Object::Dictionary(parent));
+
+    Ok((Object::Reference(parent_id), annot_refs))
 }
 
 /// One value the caller wants written into one field.
@@ -1115,7 +1805,6 @@ impl PlannedWrite {
 mod tests {
     use super::*;
     use crate::editor::testpdf;
-    use lopdf::dictionary;
 
     fn open_fixture(bytes: Vec<u8>) -> OpenForm {
         open_bytes(bytes).expect("the fixture opens")

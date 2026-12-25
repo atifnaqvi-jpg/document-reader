@@ -412,9 +412,9 @@ fi
 # 2026-12-11 (D22): 126 -> 127, `d22_a_page_with_a_partial_text_layer_reports_what_it_did`. It
 # rasterises a fixture through a real PDFium to pin the hybrid page the user's scans hit, so it is
 # `#[ignore]`d here for the same reason as the D21 rows.
-PIN_PLAIN_PASSED=1329
+PIN_PLAIN_PASSED=1335
 PIN_PLAIN_IGNORED=131
-PIN_IGNORED_PASSED=1460
+PIN_IGNORED_PASSED=1466
 PIN_IGNORED_IGNORED=0
 
 # Run one cargo test shape, print its counts, and assert them against a pin. Prints the counts

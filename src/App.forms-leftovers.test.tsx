@@ -1,17 +1,18 @@
 /**
  * P3.12: forms & signing leftovers.
  *
- * Mounted-App tests for P3.12.1 (image Fill & Sign). The feature is reached the way a user reaches
- * it: All tools -> Fill & Sign -> Image, pick a PNG, place it on the page, and read the placed
- * mark. The label wording is the Q3-approved sentence and the image must never carry a
- * cryptographic badge (D-F8 / I-F6).
+ * Mounted-App tests for P3.12.1 (image Fill & Sign) and P3.12.2 (form field authoring). Each
+ * feature is reached the way a user reaches it: All tools -> Fill & Sign -> Image, pick a PNG,
+ * place it on the page, and read the placed mark; and All tools -> Prepare Form, name the field,
+ * set its position, size and required flag, and create it. The label wording is the Q3-approved
+ * sentence and the image must never carry a cryptographic badge (D-F8 / I-F6).
  */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
-import type { Annotation, LibraryEntry } from "./api/types";
+import type { Annotation, FormField, LibraryEntry } from "./api/types";
 import { VISUAL_SIGNATURE_LABEL } from "./state/fillsign";
 
 let backend: FakeBackend | null = null;
@@ -96,6 +97,28 @@ function openFillSign() {
   fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
   fireEvent.click(within(grid()).getByRole("button", { name: "Fill & Sign" }));
   fireEvent.click(within(settings()).getByRole("radio", { name: /image/i }));
+}
+
+function openPrepareForm() {
+  fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+  fireEvent.click(within(grid()).getByRole("button", { name: "Prepare Form" }));
+}
+
+function textField(overrides: Partial<FormField> = {}): FormField {
+  return {
+    name: "customer_name",
+    fieldType: "Tx",
+    flags: 2,
+    value: null,
+    states: [],
+    options: [],
+    selectedIndices: [],
+    rects: [[100, 600, 300, 630]],
+    rectPages: [0],
+    readOnly: false,
+    radio: false,
+    ...overrides,
+  };
 }
 
 function pointer(target: HTMLElement, type: string, x: number, y: number) {
@@ -189,5 +212,99 @@ describe("P3.12.1 — image Fill & Sign", () => {
 
     expect(await screen.findByTestId("page-toast")).toHaveTextContent(/choose a png or jpeg/i);
     expect(backend.callsTo("add_annotation")).toHaveLength(0);
+  });
+});
+
+describe("P3.12.2 — form field authoring", () => {
+  it("creates a required text field through Prepare Form and shows the saved copy", async () => {
+    backend = shellWithDocument();
+    backend.on("create_form_field", () => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [textField()],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+
+    fireEvent.change(within(panel).getByLabelText("Field name"), {
+      target: { value: "customer_name" },
+    });
+    fireEvent.change(within(panel).getByLabelText("X"), { target: { value: "100" } });
+    fireEvent.change(within(panel).getByLabelText("Y"), { target: { value: "600" } });
+    fireEvent.change(within(panel).getByLabelText("Width"), { target: { value: "200" } });
+    fireEvent.change(within(panel).getByLabelText("Height"), { target: { value: "30" } });
+    fireEvent.click(within(panel).getByLabelText("Required"));
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+      documentId: "maastricht",
+      field: {
+        name: "customer_name",
+        fieldType: "text",
+        page: 0,
+        rect: [100, 600, 300, 630],
+        required: true,
+        options: [],
+      },
+    });
+
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "/books/maastricht-edited.pdf",
+    );
+    expect(within(panel).getByRole("status")).toHaveTextContent("customer_name");
+  });
+
+  it("offers the six field types and sends options for a radio group", async () => {
+    backend = shellWithDocument();
+    backend.on("create_form_field", () => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [textField({ name: "color", fieldType: "Btn", states: ["Red", "Blue"], radio: true })],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    const type = within(panel).getByLabelText("Field type");
+    expect(within(type).getAllByRole("option").map((option) => option.textContent?.trim())).toEqual([
+      "Text",
+      "Checkbox",
+      "Radio group",
+      "List box",
+      "Dropdown",
+      "Signature",
+    ]);
+
+    fireEvent.change(within(panel).getByLabelText("Field name"), {
+      target: { value: "color" },
+    });
+    fireEvent.change(type, { target: { value: "radio" } });
+    fireEvent.change(within(panel).getByLabelText("Options"), {
+      target: { value: "Red\nBlue" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    const call = backend!.callsTo("create_form_field")[0] as unknown as {
+      field: { fieldType: string; options: string[] };
+    };
+    expect(call.field.fieldType).toBe("radio");
+    expect(call.field.options).toEqual(["Red", "Blue"]);
+  });
+
+  it("refuses a field with no name without calling the backend", async () => {
+    backend = shellWithDocument();
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(/needs a name/i);
+    expect(backend.callsTo("create_form_field")).toHaveLength(0);
   });
 });

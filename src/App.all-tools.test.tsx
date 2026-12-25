@@ -113,6 +113,7 @@ describe("P3.6 S4.1: the All tools catalogue", () => {
       "textedit",
       "fillsign",
       "forms",
+      "prepare-form",
       "protect",
       "redact",
       "certificate",

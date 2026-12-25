@@ -1414,6 +1414,46 @@ pub fn save_form_fields(
     })
 }
 
+/// Creates one AcroForm field and writes a **new** sibling copy (P3.12.2).
+///
+/// The field is written as a real widget with an `/AP /N` appearance and appended to `/AcroForm
+/// /Fields` through an incremental revision, so the source bytes stay verbatim as the first
+/// revision. The returned fields are re-read from the written copy, never echoed from the request.
+///
+/// Gated at `EditKind::FormFill` for the same reason as the fill commands: it edits the document's
+/// form data and is refused at certification level `P=1`.
+#[tauri::command]
+pub fn create_form_field(
+    db: State<'_, Db>,
+    document_id: String,
+    field: crate::editor::forms::NewField,
+) -> Result<FillResult, AppError> {
+    let original_path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &original_path,
+        crate::editor::signature::editpolicy::EditKind::FormFill,
+    )?;
+
+    let target = crate::editor::save::next_edited_path(Path::new(&original_path), |candidate| {
+        candidate.exists()
+    })?;
+    let outcome = crate::editor::forms::create_field_to(
+        Path::new(&original_path),
+        &target,
+        &field,
+        |candidate| candidate.exists(),
+    )?;
+
+    let written = std::fs::read(&outcome.path)
+        .map_err(|error| AppError::Other(format!("could not read {}: {error}", outcome.path)))?;
+    let fields = crate::editor::forms::open_bytes(written)?.fields().to_vec();
+
+    Ok(FillResult {
+        path: outcome.path,
+        fields,
+    })
+}
+
 /// Re-inserts a deleted annotation under its original id, for undo (P2-D7).
 ///
 /// Takes the whole row rather than rebuilding it from the current DB state: the row is
