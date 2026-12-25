@@ -53,7 +53,6 @@ mod windows_engine {
     use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
-    use tempfile::NamedTempFile;
 
     /// Keeps the console window of the child process hidden.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -66,8 +65,14 @@ mod windows_engine {
 
     struct Utterance {
         child: Child,
-        /// Held only so the UTF-8 text file outlives the child reading it.
-        _text: NamedTempFile,
+        /// The persisted UTF-8 text file the child reads; removed when the utterance ends.
+        text: std::path::PathBuf,
+    }
+
+    impl Drop for Utterance {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.text);
+        }
     }
 
     pub struct OsSpeechEngine {
@@ -96,6 +101,12 @@ mod windows_engine {
             if let Err(message) = self.voices.get_or_init(check_voices) {
                 return Err(AppError::Other(message.clone()));
             }
+            // The text goes through a temp FILE, and the file must be CLOSED before the
+            // child starts: a `NamedTempFile` keeps the handle open for its lifetime, and on
+            // Windows the child's `[System.IO.File]::ReadAllText` is refused with "the process
+            // cannot access the file ... because it is being used by another process" (the
+            // 1.9.0 hand test, 2026-12-25). Persist the file (closing it) and hand the child
+            // the path; it is removed when the utterance ends.
             let mut file = tempfile::Builder::new()
                 .prefix("docupro-speech-")
                 .suffix(".txt")
@@ -108,9 +119,15 @@ mod windows_engine {
                 .map_err(|error| {
                     AppError::Other(format!("could not write read-aloud text: {error}"))
                 })?;
+            // `into_temp_path` drops the `File` handle (so the child can open the file) and
+            // `keep` stops the TempPath from deleting it; the Utterance removes it on drop.
+            let path = file.into_temp_path().keep().map_err(|error| {
+                AppError::Other(format!("could not keep read-aloud text: {error}"))
+            })?;
+            let text_path = path.to_string_lossy().to_string();
             let mut child = Command::new("powershell.exe")
                 .args(["-NoProfile", "-Command", SPEAK_SCRIPT])
-                .env("DOCUPRO_SPEECH_TEXT", file.path())
+                .env("DOCUPRO_SPEECH_TEXT", &text_path)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
@@ -141,7 +158,10 @@ mod windows_engine {
                     .current
                     .lock()
                     .map_err(|_| AppError::Other("speech state lock poisoned".to_string()))?;
-                *guard = Some(Utterance { child, _text: file });
+                *guard = Some(Utterance {
+                    child,
+                    text: path.clone(),
+                });
             }
 
             // Wait for the utterance to finish, polling so `stop()` can take and kill it.
