@@ -11,10 +11,13 @@ import {
   getAppState,
   getDocumentPageCount,
   getDocumentPageRender,
+  getDocumentPageText,
   getPageTextRuns,
   listFormFields,
   saveFormFields,
   setAppState,
+  speakText,
+  stopSpeaking,
   toAppError,
 } from "../api/invoke";
 import type {
@@ -106,6 +109,9 @@ export interface ViewerHandle {
   /** P3.11.3: whether the viewer is showing the reflow text view (design D4). */
   getReflow: () => boolean;
   toggleReflow: () => void;
+  /** P3.11.4: whether the current page is being read aloud (design D5). */
+  getReadAloud: () => boolean;
+  toggleReadAloud: () => void;
 }
 
 export const ViewerPane = forwardRef<ViewerHandle, {
@@ -134,6 +140,9 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [reflowRuns, setReflowRuns] = useState<PageTextRun[]>([]);
   const [reflowLoading, setReflowLoading] = useState(false);
   const [reflowError, setReflowError] = useState<AppError | null>(null);
+  /** P3.11.4: read aloud is a local viewer mode too (design D5). */
+  const [readAloud, setReadAloudState] = useState(false);
+  const [readAloudError, setReadAloudError] = useState<AppError | null>(null);
   /** P3.11.2: where the zoom floating menu is anchored, in viewer coordinates; null = closed. */
   const [zoomMenu, setZoomMenu] = useState<{ x: number; y: number } | null>(null);
   /** The page column's usable box (the canvas content box), live from ResizeObserver. */
@@ -307,6 +316,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     // Autoscroll belongs to the reading session of the document it was started in.
     setAutoscrollState(false);
     setReflowState(false);
+    setReadAloudState(false);
+    setReadAloudError(null);
 
     if (!docId) return;
     let cancelled = false;
@@ -642,6 +653,75 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const toggleReflow = useCallback(() => {
     setReflowState((on) => !on);
   }, []);
+
+  const readAloudRef = useRef(readAloud);
+  readAloudRef.current = readAloud;
+  const toggleReadAloud = useCallback(() => {
+    setReadAloudState((on) => !on);
+  }, []);
+  // P3.11.4 (design D5): the page and document the current utterance was started for, and
+  // whether the backend has been asked to speak and not yet told to stop.
+  const readAloudRunRef = useRef<{ docId: string; page: number } | null>(null);
+  const speakingRef = useRef(false);
+  const stopReading = useCallback(() => {
+    if (!speakingRef.current) return;
+    speakingRef.current = false;
+    void stopSpeaking().catch(() => {});
+  }, []);
+
+  // Leaving the mode (or closing the document) stops the utterance.
+  useEffect(() => {
+    if (readAloud) return;
+    readAloudRunRef.current = null;
+    stopReading();
+  }, [readAloud, stopReading]);
+
+  // Read the current page's extracted text through the OS speech engine. A page turn stops the
+  // utterance and leaves the mode off rather than starting the next page on its own.
+  useEffect(() => {
+    if (!readAloud || !docId) return;
+    const started = readAloudRunRef.current;
+    if (started && (started.docId !== docId || started.page !== page)) {
+      readAloudRunRef.current = null;
+      stopReading();
+      setReadAloudState(false);
+      return;
+    }
+    readAloudRunRef.current = { docId, page };
+    let cancelled = false;
+    setReadAloudError(null);
+    getDocumentPageText(docId, page)
+      .then((text) => {
+        if (cancelled) return;
+        const spoken = text.trim();
+        if (spoken === "") {
+          readAloudRunRef.current = null;
+          setReadAloudError({
+            code: "NO_TEXT",
+            message: "This page has no text to read aloud.",
+          });
+          setReadAloudState(false);
+          return;
+        }
+        speakingRef.current = true;
+        return speakText(spoken).catch((error: unknown) => {
+          if (cancelled) return;
+          speakingRef.current = false;
+          readAloudRunRef.current = null;
+          setReadAloudError(toAppError(error));
+          setReadAloudState(false);
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        readAloudRunRef.current = null;
+        setReadAloudError(toAppError(error));
+        setReadAloudState(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [readAloud, docId, page, stopReading]);
   // P3.11.1 (design D2): pause while a pointer or key is held, resume on release.
   const autoscrollPausedRef = useRef(false);
   useEffect(() => {
@@ -808,8 +888,20 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       toggleAutoscroll,
       getReflow: () => reflowRef.current,
       toggleReflow,
+      getReadAloud: () => readAloudRef.current,
+      toggleReadAloud,
     }),
-    [step, goToFirst, goToLast, zoomBy, setLayout, setFit, toggleAutoscroll, toggleReflow],
+    [
+      step,
+      goToFirst,
+      goToLast,
+      zoomBy,
+      setLayout,
+      setFit,
+      toggleAutoscroll,
+      toggleReflow,
+      toggleReadAloud,
+    ],
   );
 
   // Keyboard navigation: a reader is a keyboard-first surface, and arrows/PageUp/Down
@@ -887,6 +979,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       data-fit={fit ?? "none"}
       data-autoscroll={autoscroll ? "on" : "off"}
       data-reflow={reflow ? "on" : "off"}
+      data-read-aloud={readAloud ? "on" : "off"}
     >
       <header className="viewer-header">
         <h1>{entry.title ?? "(untitled)"}</h1>
@@ -965,6 +1058,12 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           scrolls out of view with the page it describes, and takes a line of the scroll rather
           than shrinking the visible page. In flow above a `flex: 1` canvas, it shrinks the page. */}
       <EncryptedBanner entry={entry} />
+
+      {readAloudError ? (
+        <p className="form-error" role="alert">
+          Could not read aloud. {readAloudError.message}
+        </p>
+      ) : null}
 
       <div
         className="viewer-canvas"

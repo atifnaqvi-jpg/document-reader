@@ -833,6 +833,32 @@ pub async fn get_document_page_text(
     .map_err(|e| AppError::Other(format!("text task failed: {e}")))?
 }
 
+// --- P3.11.4: read aloud -------------------------------------------------------
+
+/// Reads page text aloud through the OS speech engine (design D5). The viewer passes the
+/// current page's extracted text; no network or account is involved.
+#[tauri::command]
+pub async fn speak_text(
+    speech: State<'_, Arc<crate::speech::SpeechService>>,
+    text: String,
+) -> Result<(), AppError> {
+    let speech = Arc::clone(&speech);
+    tauri::async_runtime::spawn_blocking(move || speech.speak(&text))
+        .await
+        .map_err(|error| AppError::Other(format!("speech task failed: {error}")))?
+}
+
+/// Stops any read-aloud utterance in progress (toggling off, a page turn, a document change).
+#[tauri::command]
+pub async fn stop_speaking(
+    speech: State<'_, Arc<crate::speech::SpeechService>>,
+) -> Result<(), AppError> {
+    let speech = Arc::clone(&speech);
+    tauri::async_runtime::spawn_blocking(move || speech.stop())
+        .await
+        .map_err(|error| AppError::Other(format!("speech stop task failed: {error}")))?
+}
+
 // --- P2: annotations ---------------------------------------------------------
 //
 // These commands are the D1 seam: they resolve paths and translate arguments, and

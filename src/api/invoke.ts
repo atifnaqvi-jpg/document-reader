@@ -887,3 +887,11 @@ export interface RedactOutcome {
   /** Marks cleared from the database. */
   marksCleared: number;
 }
+
+// --- P3.11.4: read aloud -------------------------------------------------------
+
+/** Reads page text aloud through the OS speech engine (no network, no accounts). */
+export const speakText = (text: string) => invoke<void>("speak_text", { text });
+
+/** Stops any read-aloud utterance in progress (a page turn, close or toggle-off). */
+export const stopSpeaking = () => invoke<void>("stop_speaking");

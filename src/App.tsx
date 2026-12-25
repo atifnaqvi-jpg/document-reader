@@ -434,6 +434,12 @@ function Workspace() {
     viewerRef.current?.toggleReflow();
   }, []);
 
+  // P3.11.4: read aloud is local to the viewer like autoscroll and reflow (design D5).
+  const getReadAloud = useCallback(() => viewerRef.current?.getReadAloud() ?? false, []);
+  const toggleReadAloud = useCallback(() => {
+    viewerRef.current?.toggleReadAloud();
+  }, []);
+
   // A comment's page number is already in view-space terms (0-based), so it reuses the
   // bookmark path, which clamps and bumps the nonce in one place.
   const handleOpenHitPage = useCallback(
@@ -480,6 +486,8 @@ function Workspace() {
         onToggleAutoscroll={toggleAutoscroll}
         getReflow={getReflow}
         onToggleReflow={toggleReflow}
+        getReadAloud={getReadAloud}
+        onToggleReadAloud={toggleReadAloud}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

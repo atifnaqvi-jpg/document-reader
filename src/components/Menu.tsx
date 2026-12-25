@@ -68,6 +68,9 @@ interface Props {
   /** P3.11.3: whether the viewer is in the reflow reading view. */
   getReflow: () => boolean;
   onToggleReflow: () => void;
+  /** P3.11.4: whether the current page is being read aloud through the OS speech engine. */
+  getReadAloud: () => boolean;
+  onToggleReadAloud: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -98,6 +101,8 @@ export function Menu({
   onToggleAutoscroll,
   getReflow,
   onToggleReflow,
+  getReadAloud,
+  onToggleReadAloud,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -319,6 +324,20 @@ export function Menu({
             }}
           >
             Reflow
+          </button>
+
+          {/* P3.11.4: read aloud reads the current page through the OS speech engine (design D5). */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            aria-pressed={getReadAloud()}
+            onClick={() => {
+              setOpen(false);
+              onToggleReadAloud();
+            }}
+          >
+            Read aloud
           </button>
 
           <p className="menu-group">Page layout</p>

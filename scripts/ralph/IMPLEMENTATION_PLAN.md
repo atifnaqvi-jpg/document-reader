@@ -2634,12 +2634,12 @@ the overlay anchors stay.
 
 **Design: `docs/P3.11-reading-comfort-DESIGN.md` (governed; decisions frozen). Read it before any
 row.** Autoscroll, the zoom floating menu, reading reflow, read-aloud, OS shell preview/thumbnail
-handlers, default-PDF manager. **P3.11.1–P3.11.3 landed (2026-12-25); P3.11.4 next.**
+handlers, default-PDF manager. **P3.11.1–P3.11.4 landed (2026-12-25); P3.11.5 next.**
 
 - **[x] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
 - **[x] P3.11.2 — the zoom floating menu.** Ctrl+scroll / wheel zoom shows a floating menu overlaying the page with the zoom steps; choosing a step applies it.
 - **[x] P3.11.3 — reading reflow.** View-menu "Reflow": a single-column text view built from the extracted text; the page remains the document of record; leaving restores the page.
-- **[ ] P3.11.4 — read aloud.** View-menu "Read aloud": reads the current page's text through the OS speech engine (no network); stops on navigation.
+- **[x] P3.11.4 — read aloud.** View-menu "Read aloud": reads the current page's text through the OS speech engine (no network); stops on navigation.
 - **[ ] P3.11.5 — OS shell preview/thumbnail handlers.** A Windows shell extension registering a thumbnail and a preview handler for PDFs (read-only).
 - **[ ] P3.11.6 — default-PDF manager + close-out.** A Settings row registering/removing DocuPro as the default PDF handler (user-confirmed); Reachability table; docs; `RELEASE-NOTES.md` §1.9.0; carriers to 1.9.0.
 

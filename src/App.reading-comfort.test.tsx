@@ -297,6 +297,73 @@ describe("P3.11.3: reading reflow", () => {
   });
 });
 
+describe("P3.11.4: read aloud", () => {
+  it("reads the current page's text through the OS speech path and a page turn stops it", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    fake.on("get_document_page_text", (args) => {
+      const page = args.page as number;
+      return page === 0 ? "The first page read aloud." : "The second page read aloud.";
+    });
+    fake.on("speak_text", () => null);
+    fake.on("stop_speaking", () => null);
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Read aloud" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-read-aloud", "on"));
+    await waitFor(() => expect(fake.callsTo("speak_text")).toHaveLength(1));
+    expect(fake.callsTo("speak_text")[0]).toEqual({ text: "The first page read aloud." });
+
+    // The choice reads back as pressed, like every other View-menu toggle.
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Read aloud" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Main menu" })).toBeNull());
+
+    // Turning the page stops the utterance and leaves read aloud off; it does not carry on
+    // reading the next page on its own.
+    fireEvent.click(screen.getByLabelText("Next page"));
+    await waitFor(() => expect(fake.callsTo("stop_speaking")).toHaveLength(1));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-read-aloud", "off"));
+    expect(fake.callsTo("speak_text")).toHaveLength(1);
+  });
+
+  it("stops when toggled off and reports an OS speech refusal", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    fake.on("get_document_page_text", () => "A page worth hearing.");
+    fake.on("speak_text", () => null);
+    fake.on("stop_speaking", () => null);
+    render(<Root />);
+    await openDocument();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Read aloud" }));
+    await waitFor(() => expect(fake.callsTo("speak_text")).toHaveLength(1));
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Read aloud" }));
+    await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-read-aloud", "off"));
+    await waitFor(() => expect(fake.callsTo("stop_speaking")).toHaveLength(1));
+
+    // No OS voices installed (or no engine on this platform) is surfaced, not swallowed.
+    fake.on("speak_text", () => {
+      throw { code: "OTHER", message: "no speech voices are installed" };
+    });
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Read aloud" }));
+    await waitFor(() =>
+      expect(screen.getByText(/no speech voices are installed/)).toBeInTheDocument(),
+    );
+    expect(viewerRoot()).toHaveAttribute("data-read-aloud", "off");
+  });
+});
+
 describe("P3.11.2: the zoom floating menu", () => {
   it("opens over the page on Ctrl+scroll and applies a chosen zoom step", async () => {
     const fake = shellWithDocument();

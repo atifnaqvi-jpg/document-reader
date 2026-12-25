@@ -7,6 +7,7 @@ pub mod model;
 pub mod ocr;
 pub mod provider;
 pub mod render;
+pub mod speech;
 
 use tauri::Manager;
 
@@ -59,6 +60,11 @@ pub fn run() {
             // `state()` before its first line was written — no trace file, no index, and nothing
             // anywhere saying why (D27).
             app.manage(std::sync::Arc::new(ocr::engine_for_app(app)));
+            // P3.11.4: one read-aloud service per process, so a new utterance replaces the
+            // previous one and a page turn can stop it (design D5).
+            app.manage(std::sync::Arc::new(speech::SpeechService::new(
+                std::sync::Arc::new(speech::OsSpeechEngine::new()),
+            )));
             // D27: the last trace-write failure, so the search pane can show *why* there is no
             // line instead of "no trace yet". The write happens on a detached worker, so the
             // reason cannot be a return value.
@@ -126,6 +132,8 @@ pub fn run() {
             commands::add_watermark,
             commands::export_page_png,
             commands::get_page_text_runs,
+            commands::speak_text,
+            commands::stop_speaking,
             commands::edit_page_text,
             commands::revert_page_text,
             commands::decrypt_copy,
