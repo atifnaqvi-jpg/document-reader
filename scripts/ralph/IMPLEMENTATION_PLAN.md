@@ -2630,12 +2630,12 @@ the overlay anchors stay.
 
 ---
 
-## P3.11 — Reading comfort (all six rows landed 2026-12-25; 1.9.0; awaiting the installer hand test, Q9)
+## P3.11 — Reading comfort — **[x] CLOSED at v1.9.0** (2026-12-25, hand-confirmed installer)
 
 **Design: `docs/P3.11-reading-comfort-DESIGN.md` (governed; decisions frozen). Read it before any
 row.** Autoscroll, the zoom floating menu, reading reflow, read-aloud, OS shell preview/thumbnail
 handlers, default-PDF manager. **P3.11.1–P3.11.6 are `[x]` at 1.9.0; no row remains startable.**
-The phase is `[~]`, not `[x]`: awaiting the installer hand test (Q9).
+The phase **CLOSED at v1.9.0** on 2026-12-25: the user hand-tested `DocuPro_1.9.0_x64-setup.exe` (run 51833190516 at 1be016d).
 
 - **[x] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
 - **[x] P3.11.2 — the zoom floating menu.** Ctrl+scroll / wheel zoom shows a floating menu overlaying the page with the zoom steps; choosing a step applies it.

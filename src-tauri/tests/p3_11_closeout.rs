@@ -162,9 +162,9 @@ fn p3_11_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
          line is what a reader trusts for where the phase stands"
     );
     assert!(
-        flat.contains("awaiting the installer hand test"),
-        "docs/P3.11-reading-comfort-DESIGN.md must say the phase awaits the installer hand test \
-         (Q9); a green gate does not close a phase"
+        flat.contains("CLOSED at v1.9.0"),
+        "docs/P3.11-reading-comfort-DESIGN.md must say the phase CLOSED at v1.9.0 on the hand \
+         test (Q9)"
     );
     assert!(
         note.lines().any(|line| line.starts_with("- **[x] P3.11.6")),
@@ -238,7 +238,7 @@ fn p3_11_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         "1.9.0",
         "P3.11.1",
         "P3.11.6",
-        "awaiting the hand test",
+        "CLOSED",
         "Q9",
     ] {
         assert!(
@@ -274,13 +274,9 @@ fn p3_11_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         );
     }
     assert!(
-        lower.contains("awaiting") && lower.contains("hand test"),
-        "docs/RELEASE-NOTES.md §1.9.0 must say the installer hand test is still pending"
-    );
-    assert!(
-        !lower.contains("hand-tested and closed"),
-        "docs/RELEASE-NOTES.md §1.9.0 must not claim the phase is hand-tested and closed; no \
-         installer has been confirmed (Q9)"
+        lower.contains("hand-tested") && lower.contains("ab00749f"),
+        "docs/RELEASE-NOTES.md §1.9.0 must say the installer was hand-tested and name the \
+         hand-tested artifact's sha256"
     );
 }
 

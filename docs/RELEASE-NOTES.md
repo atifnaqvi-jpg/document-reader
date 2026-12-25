@@ -26,9 +26,15 @@ record. Release tags keep their names.
 read aloud through the OS speech engine, Windows Explorer preview/thumbnail handlers, and a
 default-PDF manager. Still Windows-only, offline, and local-first.
 
-**Built and awaiting the installer hand test (Q9).** All six rows P3.11.1–P3.11.6 have landed and
-the gate is green, but no installer has been built or hand-tested under this number yet; the phase
-stays open until the user confirms one. It is not tagged or published.
+**Hand-tested and closed (Q9).** The user tested the installer `DocuPro_1.9.0_x64-setup.exe`
+(53,339,056 bytes, sha-256 `ab00749fdd266727ea1e797081df9f947fec8ebe86c6400f7610a16ccc9a0a99`, run
+`51833190516` at `1be016d`) on 2026-12-25 and confirmed it: *"it works now".
+
+**Read aloud took three fixes on the hand test.** The first 1.9.0 installer had the speech
+child's stderr discarded so the failure was silent; the next added stderr capture but 0.7 s was
+too short for PowerShell to start; the error then named the cause — the utterance text file
+was still open by the app (a NamedTempFile keeps its handle), so the child could not read it.
+The text file is now closed before the child starts. The build in this release is the fixed one.
 
 ### What the reader gains
 

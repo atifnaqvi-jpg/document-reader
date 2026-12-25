@@ -49,14 +49,15 @@ them. Read `docs/P3.9-SIGNING-FRAMEWORK-PLAN.md` for what landed.
 **`P3.10` is closed** at v1.8.0 (2026-12-24) — all six rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.10-view-modes-DESIGN.md`. Do not reopen a P3.10 row.
 
-**`P3.11` — reading comfort — is complete in its rows** (P3.11.1–P3.11.6 all `[x]`, built at
-1.9.0) and **no row is startable**. Its design is `docs/P3.11-reading-comfort-DESIGN.md` (governed;
-decisions frozen). The phase is `[~]`, not `[x]`: awaiting the installer hand test (Q9). Do not
-reopen a P3.11 row. **P3.12 — forms & signing leftovers** (`docs/P3.12-forms-leftovers-DESIGN.md`,
-rows P3.12.1–P3.12.5) and **P3.13 — text editing polish**
-(`docs/P3.13-text-editing-polish-DESIGN.md`, rows P3.13.1–P3.13.3) are scheduled behind P3.11 and
-are **not startable** until P3.11's installer is confirmed. **Read the design note before the
-row.** Not in scope: everything else in `docs/P3-PLAN.md` §2. Do not reopen any closed decision.
+**`P3.11` is closed** at v1.9.0 (2026-12-25) — all six rows `[x]`, installer hand-confirmed.
+Design: `docs/P3.11-reading-comfort-DESIGN.md`. Do not reopen a P3.11 row.
+
+**`P3.12` — forms & signing leftovers — is the phase you work now.** Its design is
+`docs/P3.12-forms-leftovers-DESIGN.md` (governed; decisions frozen). **P3.12.1 is the row you work now**, then P3.12.2, P3.12.3, P3.12.4, P3.12.5, in that order: the five rows are
+in `IMPLEMENTATION_PLAN.md` § P3.12. After P3.12: **P3.13 — text editing polish**
+(`docs/P3.13-text-editing-polish-DESIGN.md`, rows P3.13.1–P3.13.3). **Read the design note before
+the row.** Not in scope: everything else in `docs/P3-PLAN.md` §2. Do not reopen any closed
+decision.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
@@ -64,10 +65,9 @@ There is nothing for an iteration to pick up **outside** these rows:
   `[x]`. Do not reopen a closed row to have something to do.
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
   awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.11 has no startable row**: P3.11.1–P3.11.6 are all `[x]` in `IMPLEMENTATION_PLAN.md`
-  § P3.11, built at 1.9.0. The phase is `[~]` until the user confirms the installer `DocuPro_1.9.0_x64-setup.exe`
-  (Q9) — do not mark it closed. P3.12 and P3.13 are scheduled behind it and are not startable
-  until that confirmation.
+- **P3.12 has five startable rows** (P3.12.1–P3.12.5), all `[ ]` in `IMPLEMENTATION_PLAN.md`
+  § P3.12; then P3.13 follows. When a phase's rows are all `[x]` the phase is `[~]` until the
+  user confirms the installer (Q9).
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
