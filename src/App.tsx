@@ -19,6 +19,7 @@ import { ErrorBanner, LibraryPane } from "./components/LibraryPane";
 import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
+import { SettingsDialog } from "./components/SettingsDialog";
 import { AllToolsPanel } from "./components/AllToolsPanel";
 import type { CatalogueEntry } from "./components/toolCatalogue";
 import { HomeSurface } from "./components/HomeSurface";
@@ -74,6 +75,8 @@ function Workspace() {
   // Whether the thumbnails navigation pane is showing (P3.10.5, design D5). A reading sidebar
   // beside the Library, closed until the View menu opens it.
   const [thumbnailsOpen, setThumbnailsOpen] = useState(false);
+  // P3.11.6: the Settings dialog, opened from the Menu (the Default PDF row lives there).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
   // the user refused the alternative that removed it — and its own close control hides it. The
   // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
@@ -460,6 +463,7 @@ function Workspace() {
 
   return (
     <div className="app">
+      {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
       <Toolbar
         busy={busy}
         onOpen={handleOpen}
@@ -488,6 +492,7 @@ function Workspace() {
         onToggleReflow={toggleReflow}
         getReadAloud={getReadAloud}
         onToggleReadAloud={toggleReadAloud}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

@@ -1360,6 +1360,29 @@ button:disabled {
   font-size: 0.85em;
 }
 
+/* P3.11.6: the Settings dialog's Default PDF row. */
+.settings-section h3 {
+  font-size: 0.95rem;
+  margin: 0.25rem 0 0.35rem;
+}
+
+.settings-status {
+  margin: 0.5rem 0;
+}
+
+.settings-confirm {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
 /* Comment manager (P3.1 D-A11). Sits beside the viewer like the search pane: it is a
    document-wide view, and the page it refers to stays visible next to it. */
 .comment-pane {

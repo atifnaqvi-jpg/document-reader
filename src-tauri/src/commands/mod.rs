@@ -859,6 +859,56 @@ pub async fn stop_speaking(
         .map_err(|error| AppError::Other(format!("speech stop task failed: {error}")))?
 }
 
+// --- P3.11.6: default-PDF manager ----------------------------------------------
+
+/// Reports whether DocuPro's PDF handler is registered and whether Windows currently has it
+/// selected as the default. Unsupported platforms report `supported: false` rather than failing.
+#[tauri::command]
+pub async fn default_pdf_status(
+    service: State<'_, Arc<crate::default_pdf::DefaultPdfService>>,
+) -> Result<crate::default_pdf::DefaultPdfStatus, AppError> {
+    let service = Arc::clone(&service);
+    tauri::async_runtime::spawn_blocking(move || service.status())
+        .await
+        .map_err(|error| AppError::Other(format!("default PDF status task failed: {error}")))?
+}
+
+/// Registers DocuPro as a per-user PDF handler and opens Windows Settings for the user to
+/// confirm the default. Refused unless `confirmed` is true (design D7: never silently).
+#[tauri::command]
+pub async fn register_default_pdf(
+    service: State<'_, Arc<crate::default_pdf::DefaultPdfService>>,
+    confirmed: bool,
+) -> Result<crate::default_pdf::DefaultPdfStatus, AppError> {
+    let exe = std::env::current_exe().map_err(|error| {
+        AppError::Other(format!(
+            "could not locate the running DocuPro executable: {error}"
+        ))
+    })?;
+    let service = Arc::clone(&service);
+    tauri::async_runtime::spawn_blocking(move || {
+        service.register(&exe, confirmed)?;
+        service.status()
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("default PDF task failed: {error}")))?
+}
+
+/// Removes DocuPro's PDF handler registration. Refused unless `confirmed` is true.
+#[tauri::command]
+pub async fn remove_default_pdf(
+    service: State<'_, Arc<crate::default_pdf::DefaultPdfService>>,
+    confirmed: bool,
+) -> Result<crate::default_pdf::DefaultPdfStatus, AppError> {
+    let service = Arc::clone(&service);
+    tauri::async_runtime::spawn_blocking(move || {
+        service.remove(confirmed)?;
+        service.status()
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("default PDF task failed: {error}")))?
+}
+
 // --- P2: annotations ---------------------------------------------------------
 //
 // These commands are the D1 seam: they resolve paths and translate arguments, and

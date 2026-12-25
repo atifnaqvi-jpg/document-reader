@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod db;
+pub mod default_pdf;
 pub mod editor;
 pub mod index;
 pub mod library;
@@ -64,6 +65,10 @@ pub fn run() {
             // previous one and a page turn can stop it (design D5).
             app.manage(std::sync::Arc::new(speech::SpeechService::new(
                 std::sync::Arc::new(speech::OsSpeechEngine::new()),
+            )));
+            // P3.11.6: the per-user default-PDF registration seam (design D7).
+            app.manage(std::sync::Arc::new(default_pdf::DefaultPdfService::new(
+                std::sync::Arc::new(default_pdf::OsDefaultPdfRegistry),
             )));
             // D27: the last trace-write failure, so the search pane can show *why* there is no
             // line instead of "no trace yet". The write happens on a detached worker, so the
@@ -134,6 +139,9 @@ pub fn run() {
             commands::get_page_text_runs,
             commands::speak_text,
             commands::stop_speaking,
+            commands::default_pdf_status,
+            commands::register_default_pdf,
+            commands::remove_default_pdf,
             commands::edit_page_text,
             commands::revert_page_text,
             commands::decrypt_copy,

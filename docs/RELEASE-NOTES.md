@@ -19,6 +19,54 @@ record. Release tags keep their names.
 
 ---
 
+## 1.9.0 — Reading comfort: autoscroll, zoom menu, reflow, read-aloud, shell handlers and default PDF
+
+**DocuPro 1.9.0 — reading comfort.** Six small viewer and OS items from the P3.11 phase
+(`docs/P3.11-reading-comfort-DESIGN.md`): autoscroll, a zoom floating menu, a reading reflow view,
+read aloud through the OS speech engine, Windows Explorer preview/thumbnail handlers, and a
+default-PDF manager. Still Windows-only, offline, and local-first.
+
+**Built and awaiting the installer hand test (Q9).** All six rows P3.11.1–P3.11.6 have landed and
+the gate is green, but no installer has been built or hand-tested under this number yet; the phase
+stays open until the user confirms one. It is not tagged or published.
+
+### What the reader gains
+
+- **Autoscroll** (P3.11.1): a View-menu toggle that continuously scrolls the page column at a
+  slow fixed rate, pauses on pointer or key input and resumes on release, in every page layout.
+- **The zoom floating menu** (P3.11.2): Ctrl+scroll (or wheel zoom) opens a floating zoom-step
+  menu over the page without shifting the layout; choosing a step applies it.
+- **Reading reflow** (P3.11.3): a View-menu Reflow toggle replaces the page view with a
+  single-column, resizable text column built from the page's extracted text runs; the page remains
+  the document of record and leaving reflow restores the page.
+- **Read aloud** (P3.11.4): a View-menu toggle reads the current page's text through the OS speech
+  engine (Windows SAPI/OneCore voices, no network, no accounts); a page turn or toggle-off stops
+  it, and an OS speech refusal is shown rather than swallowed.
+- **OS shell preview and thumbnail handlers** (P3.11.5): a read-only, offline Windows shell
+  extension registers a PDF thumbnail and preview handler for the current user, built from the
+  same registration manifest the installer hook writes. The DLL is Windows-only; the Linux gate
+  checks the manifest, hook, bundle and build wiring.
+- **Default-PDF manager** (P3.11.6): **Settings → Default PDF** shows whether DocuPro is
+  registered as a PDF handler and asks for explicit confirmation before registering or removing
+  it. Registration follows the Windows association rules — a per-user ProgID and capability entry
+  under `HKCU`, then Windows Settings opens for the user to confirm the final default; DocuPro
+  never writes the protected `UserChoice` key and never changes the association silently.
+
+### What this release does not claim
+
+- No cloud TTS and no bundled voice models; the OS speech engine is used and may have no voices
+  installed (the viewer says so when it does).
+- The shell handlers and the default-PDF manager are Windows-only. On other platforms the
+  default-PDF row states that it is unavailable; the Linux gate covers the registration plan and
+  manifest, not the OS itself.
+- Reflow is a reading view, not an editing surface.
+- Screen-reader support, accessibility autotagging, print, PDF/A, compare, i18n, measurement,
+  attachments, auto-update, FDF and the rest of `docs/P3-PLAN.md` §2 remain unscheduled.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.4.0 — Fill & Sign
 
 **DocuPro 1.4.0 — put your signature on a page.** Draw it with the pen, or type it; either way it

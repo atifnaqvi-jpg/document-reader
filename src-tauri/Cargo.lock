@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "document-reader"
-version = "1.8.1"
+version = "1.9.0"
 dependencies = [
  "base64 0.22.1",
  "cms 0.2.3",
@@ -1249,6 +1249,7 @@ dependencies = [
  "ttf-parser",
  "uuid",
  "windows",
+ "winreg",
  "x509-cert 0.2.5",
  "x509-cert 0.3.0",
 ]

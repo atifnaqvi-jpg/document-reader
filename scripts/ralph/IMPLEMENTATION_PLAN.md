@@ -2630,18 +2630,19 @@ the overlay anchors stay.
 
 ---
 
-## P3.11 — Reading comfort (scheduled 2026-12-25; target 1.9.0)
+## P3.11 — Reading comfort (all six rows landed 2026-12-25; 1.9.0; awaiting the installer hand test, Q9)
 
 **Design: `docs/P3.11-reading-comfort-DESIGN.md` (governed; decisions frozen). Read it before any
 row.** Autoscroll, the zoom floating menu, reading reflow, read-aloud, OS shell preview/thumbnail
-handlers, default-PDF manager. **P3.11.1–P3.11.5 landed (2026-12-25); P3.11.6 next.**
+handlers, default-PDF manager. **P3.11.1–P3.11.6 are `[x]` at 1.9.0; no row remains startable.**
+The phase is `[~]`, not `[x]`: awaiting the installer hand test (Q9).
 
 - **[x] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
 - **[x] P3.11.2 — the zoom floating menu.** Ctrl+scroll / wheel zoom shows a floating menu overlaying the page with the zoom steps; choosing a step applies it.
 - **[x] P3.11.3 — reading reflow.** View-menu "Reflow": a single-column text view built from the extracted text; the page remains the document of record; leaving restores the page.
 - **[x] P3.11.4 — read aloud.** View-menu "Read aloud": reads the current page's text through the OS speech engine (no network); stops on navigation.
 - **[x] P3.11.5 — OS shell preview/thumbnail handlers.** A Windows shell extension registering a thumbnail and a preview handler for PDFs (read-only). Registration manifest `src-tauri/resources/shell/registration-manifest.json`, NSIS hook `src-tauri/shell/installer-hooks.nsh`, COM DLL crate `src-tauri/shell` built and staged by `scripts/build-shell-handlers.ps1` in both Windows workflows; `src-tauri/tests/shell_handlers.rs` guards the manifest, hook, bundle and build wiring. Linux gate covers the manifest only.
-- **[ ] P3.11.6 — default-PDF manager + close-out.** A Settings row registering/removing DocuPro as the default PDF handler (user-confirmed); Reachability table; docs; `RELEASE-NOTES.md` §1.9.0; carriers to 1.9.0.
+- **[x] P3.11.6 — default-PDF manager + close-out.** Settings dialog Default PDF row (`src/components/SettingsDialog.tsx`) with explicit Confirm/Cancel; `src-tauri/src/default_pdf.rs` registers per user under the Windows association rules and opens Windows Settings to confirm (never writes `UserChoice`); commands `default_pdf_status` / `register_default_pdf` / `remove_default_pdf` (`confirmed: true` required); `src-tauri/tests/default_pdf.rs` (+6) and `src-tauri/tests/p3_11_closeout.rs` (+2); Reachability §6; docs; `RELEASE-NOTES.md` §1.9.0; all eight version carriers to 1.9.0.
 
 ---
 

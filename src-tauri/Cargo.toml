@@ -1,6 +1,6 @@
 [package]
 name = "document-reader"
-version = "1.8.1"
+version = "1.9.0"
 description = "DocuPro - a local-first PDF reader and editor for Windows"
 license = "MIT OR Apache-2.0"
 edition = "2021"
@@ -103,4 +103,7 @@ dirs = "7"
 # the shipping platform, and `signature/winstore.rs` is the only module allowed to name it.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }
+# P3.11.6: per-user association registration under HKCU. Already in the lock transitively via
+# the Windows build tooling, so making it direct adds no new crate.
+winreg = "0.55"
 x509-cert-cms = { package = "x509-cert", version = "0.2.3", features = ["builder"] }

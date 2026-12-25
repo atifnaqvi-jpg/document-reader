@@ -11,6 +11,7 @@ import type {
   CeremonyDraft,
   ContentOperation,
   DecryptOutcome,
+  DefaultPdfStatus,
   DocumentMeta,
   FillResult,
   FormField,
@@ -895,3 +896,21 @@ export const speakText = (text: string) => invoke<void>("speak_text", { text });
 
 /** Stops any read-aloud utterance in progress (a page turn, close or toggle-off). */
 export const stopSpeaking = () => invoke<void>("stop_speaking");
+
+// --- P3.11.6: default-PDF manager ---------------------------------------------
+
+/** Reads the current per-user PDF handler state; unsupported platforms report `supported: false`. */
+export const defaultPdfStatus = () => invoke<DefaultPdfStatus>("default_pdf_status");
+
+/**
+ * Registers DocuPro as a per-user PDF handler and opens Windows Settings to confirm.
+ *
+ * `confirmed: true` is sent only from the explicit confirmation button in Settings — the backend
+ * refuses anything else, because changing an OS association must never be silent (design D7).
+ */
+export const registerDefaultPdf = () =>
+  invoke<DefaultPdfStatus>("register_default_pdf", { confirmed: true });
+
+/** Removes DocuPro's per-user PDF handler registration, after the same explicit confirmation. */
+export const removeDefaultPdf = () =>
+  invoke<DefaultPdfStatus>("remove_default_pdf", { confirmed: true });

@@ -45,6 +45,8 @@ interface Props {
   /** P3.11.4: forwarded to the View menu's Read aloud toggle. */
   getReadAloud: () => boolean;
   onToggleReadAloud: () => void;
+  /** P3.11.6: forwarded to the Menu's Settings entry. */
+  onOpenSettings: () => void;
 }
 
 export function Toolbar({
@@ -75,6 +77,7 @@ export function Toolbar({
   onToggleReflow,
   getReadAloud,
   onToggleReadAloud,
+  onOpenSettings,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -110,6 +113,7 @@ export function Toolbar({
           onToggleReflow={onToggleReflow}
           getReadAloud={getReadAloud}
           onToggleReadAloud={onToggleReadAloud}
+          onOpenSettings={onOpenSettings}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

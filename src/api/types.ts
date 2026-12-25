@@ -819,6 +819,16 @@ export interface PermissionsChoice {
   printHighQuality: boolean;
 }
 
+/** What the default-PDF manager reports (P3.11.6). */
+export interface DefaultPdfStatus {
+  /** False on platforms without Windows file associations; the actions are then unavailable. */
+  supported: boolean;
+  /** True once DocuPro's per-user ProgID and capability registration exists. */
+  registered: boolean;
+  /** True when Windows' current `.pdf` UserChoice names DocuPro. */
+  isDefault: boolean;
+}
+
 /** What a successful protect produced (P3.2 D-PR4). */
 export interface ProtectOutcome {
   /** The sibling copy's full path -- `"{stem} (protected).pdf"`, never the original. */

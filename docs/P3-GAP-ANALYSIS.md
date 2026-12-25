@@ -34,8 +34,10 @@ re-verified since.
   1.7.0 and tagged. **P3.6 view modes (continuous/facing layouts, fit page/fit width,
    thumbnails) did not ship in 1.7.0; it was promoted to P3.10, whose six rows
    (P3.10.1–P3.10.6) are all `[x]` at 1.8.0 and the phase CLOSED at v1.8.0** on the user's hand test (2026-12-24) of `DocuPro_1.8.0_x64-setup.exe` (run 51473774098 at 1f3c1e8).**
-   (`docs/P3-PLAN.md` §1).
-- **Test posture:** **1315** plain / **131** ignored, and **1446** with `--include-ignored` (the
+   (`docs/P3-PLAN.md` §1). **P3.11 (reading comfort: autoscroll, the zoom floating menu, reading
+  reflow, read aloud, Windows shell preview/thumbnail handlers, the default-PDF manager) has rows
+  P3.11.1–P3.11.6 all `[x]` at 1.9.0 and is built awaiting the installer hand test (Q9).**
+- **Test posture:** **1323** plain / **131** ignored, and **1454** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **54**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
@@ -80,11 +82,11 @@ ours, listed in §4) / **Out** (charter or rejected).
 | Fullscreen / focus mode + menu | Have | P1.9, permission-guarded |
 | Continuous / facing / continuous-facing layouts | **Have** (1.8.0, P3.10; hand-tested, closed) | `ViewerPane` layouts and `ViewerStrip`; cover alone right, 2-up spreads, odd tail left |
 | Fit page / fit width / fit height / actual size | **Have** (1.8.0, P3.10; hand-tested, closed) | View menu "Zoom to fit"; `reading.fit`; measured against the page column and re-fitted live |
-| Thumbnails pane, autoscroll, zoom floating menu | **Partial** — thumbnails pane **Have** (1.8.0, P3.10; hand-tested, closed); autoscroll and the zoom floating menu remain Missing | `ThumbnailsPane.tsx` renders pages through the page-render command at 0.25; the other two stay in the optional ledger |
+| Thumbnails pane, autoscroll, zoom floating menu | **Have** (thumbnails pane 1.8.0/P3.10; hand-tested, closed; autoscroll and the zoom floating menu built at 1.9.0/P3.11, awaiting the installer hand test Q9) | `ThumbnailsPane.tsx` renders pages through the page-render command at 0.25; autoscroll and the Ctrl+scroll zoom menu live in `ViewerPane.tsx` |
 | Bookmarks panel | Have | backend + menu UI |
 | Full-text search over the library, annotation text indexed, hit→jump | Have | FTS5; **exceeds** the report's find baseline |
 | Themes (light/dark), tabbed reading mode | Have | tabs-of-documents itself is Missing (P3.6) |
-| Read Out Loud (TTS), reading reflow, screen-reader support | Missing | optional-later |
+| Read Out Loud (TTS), reading reflow, screen-reader support | **Partial** — TTS and reading reflow built at 1.9.0/P3.11 (awaiting the installer hand test Q9); screen-reader support Missing | `speech.rs` uses the OS speech engine offline; Reflow renders the extracted text column; no screen-reader/autotag surface |
 | Layers (OCG) / attachments / articles / model-tree panes | Missing | attachments pane is the useful first row |
 | Protected View / sandboxed render | Divergent | D-7 |
 | UI languages + Hunspell spelling | Missing | English-first (A4), optional-later |
@@ -131,7 +133,8 @@ ours, listed in §4) / **Out** (charter or rejected).
 
 ### G. Accessibility (report §2.7)
 App-UI accessibility: partial (UX-DESIGN §9). MakeAccessible-style autotag,
-checker + HTML report, tags tree, reading reflow, TTS: Missing — optional-later;
+checker + HTML report, tags tree: Missing — optional-later; reading reflow and TTS
+were built at 1.9.0 (P3.11, awaiting the installer hand test Q9);
 veraPDF would serve PDF/UA-style checks when standards work happens.
 
 ### H. Tools Center (report §2.8) mapped to the tree
@@ -159,9 +162,11 @@ veraPDF would serve PDF/UA-style checks when standards work happens.
 signed auto-update channel — only on a separate explicit ruling.
 
 ### J. OS/Office integration (report §2.10)
-Shell preview/thumbnail handlers, default-PDF takeover, browser extensions,
-Office add-ins, Adobe-PDF-style printer port: all Missing, all optional-later
-(Windows-COM heavy, no reader value at stake).
+Windows shell preview/thumbnail handlers and the per-user default-PDF manager were
+built at 1.9.0 (P3.11, awaiting the installer hand test Q9; the shell DLL and
+registry write are Windows-only, and the Linux gate covers the manifest and plan).
+Browser extensions, Office add-ins, Adobe-PDF-style printer port: Missing,
+optional-later (Windows-COM heavy, no reader value at stake).
 
 ### K. Engine internals (report §6.3)
 Two-tier plugin ABI, `.aapp`-style per-tool modules, brokered sandbox,
@@ -195,7 +200,8 @@ gaps → polish.
    P3.5 OCR ✅ → P3.6a/P3.6 UX shell ✅ (closed v1.7.0) → P3.7 ✅ → P3.7d ✅ → P3.8 the
    selectable-text layer ✅ → C-9/U-3 ✅ → P3.9 signing framework ✅ (all closed v1.7.0) →
    P3.10 view modes: rows P3.10.1–P3.10.6 all `[x]` at 1.8.0 and closed at v1.8.0 on the user's hand test of the installer (2026-12-24)
-   hand test (Q9). **Not shipped:** the optional-later ledger in `docs/P3-PLAN.md` §2.
+   → P3.11 reading comfort: rows P3.11.1–P3.11.6 all `[x]` at 1.9.0, built and awaiting the
+   installer hand test (Q9). **Not shipped:** the optional-later ledger in `docs/P3-PLAN.md` §2.
 3. Optional-later list and the two Out-forever lists close the matrix.
 
 The shipped refusals (`rotated-text`, `run-mismatch`, `nested-xobject`, `GLYPHS_NOT_COVERABLE`,

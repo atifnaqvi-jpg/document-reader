@@ -422,3 +422,84 @@ describe("P3.11.2: the zoom floating menu", () => {
     await waitFor(() => expect(screen.queryByRole("menu", { name: "Zoom" })).toBeNull());
   });
 });
+
+describe("P3.11.6: default-PDF manager", () => {
+  it("asks before registering DocuPro as the default PDF handler and reports the registered state", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    let status = { supported: true, registered: false, isDefault: false };
+    fake.on("default_pdf_status", () => status);
+    fake.on("register_default_pdf", (args) => {
+      expect(args).toEqual({ confirmed: true });
+      status = { supported: true, registered: true, isDefault: false };
+      return status;
+    });
+    fake.on("remove_default_pdf", (args) => {
+      expect(args).toEqual({ confirmed: true });
+      status = { supported: true, registered: false, isDefault: false };
+      return status;
+    });
+    render(<Root />);
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const section = within(dialog).getByRole("region", { name: "Default PDF" });
+    await waitFor(() =>
+      expect(within(section).getByText(/not registered as a pdf handler/i)).toBeInTheDocument(),
+    );
+
+    // Nothing is written before the user confirms.
+    const register = () =>
+      within(section).getByRole("button", { name: /make docupro the default pdf handler/i });
+    fireEvent.click(register());
+    expect(fake.callsTo("register_default_pdf")).toHaveLength(0);
+    fireEvent.click(within(section).getByRole("button", { name: "Cancel" }));
+    expect(fake.callsTo("register_default_pdf")).toHaveLength(0);
+
+    fireEvent.click(register());
+    fireEvent.click(within(section).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(fake.callsTo("register_default_pdf")).toEqual([{ confirmed: true }]),
+    );
+    await waitFor(() =>
+      expect(
+        within(section).getByText(/registered as a pdf handler/i),
+      ).toBeInTheDocument(),
+    );
+
+    // Removal is confirmed too, and the row reports the cleared state afterwards.
+    fireEvent.click(within(section).getByRole("button", { name: /remove docupro from pdf handlers/i }));
+    expect(fake.callsTo("remove_default_pdf")).toHaveLength(0);
+    fireEvent.click(within(section).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(fake.callsTo("remove_default_pdf")).toEqual([{ confirmed: true }]),
+    );
+    await waitFor(() =>
+      expect(within(section).getByText(/not registered as a pdf handler/i)).toBeInTheDocument(),
+    );
+  });
+
+  it("states that default-PDF registration is Windows-only on an unsupported platform", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    fake.on("default_pdf_status", () => ({
+      supported: false,
+      registered: false,
+      isDefault: false,
+    }));
+    render(<Root />);
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const section = within(dialog).getByRole("region", { name: "Default PDF" });
+    await waitFor(() =>
+      expect(within(section).getByText(/windows only/i)).toBeInTheDocument(),
+    );
+    expect(
+      within(section).queryByRole("button", { name: /default pdf handler/i }),
+    ).toBeNull();
+    expect(fake.callsTo("register_default_pdf")).toHaveLength(0);
+  });
+});

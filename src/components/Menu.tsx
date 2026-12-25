@@ -71,6 +71,8 @@ interface Props {
   /** P3.11.4: whether the current page is being read aloud through the OS speech engine. */
   getReadAloud: () => boolean;
   onToggleReadAloud: () => void;
+  /** P3.11.6: opens the Settings dialog (the Default PDF row lives there). */
+  onOpenSettings: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -103,6 +105,7 @@ export function Menu({
   onToggleReflow,
   getReadAloud,
   onToggleReadAloud,
+  onOpenSettings,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -436,6 +439,18 @@ export function Menu({
           ) : (
             <p className="menu-empty muted">Open a document to bookmark pages.</p>
           )}
+
+          <p className="menu-group">Settings</p>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onOpenSettings();
+            }}
+          >
+            Settings…
+          </button>
 
           {error ? (
             <p className="menu-error" role="alert">
