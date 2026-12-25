@@ -36,6 +36,8 @@ export const VIEWER_LAYOUTS: readonly ViewerLayout[] = [
 const DEFAULT_LAYOUT: ViewerLayout = "single";
 /** AppState key for the persisted layout preference (design D6). */
 export const LAYOUT_KEY = "reading.layout";
+/** P3.11.1: the slow, fixed autoscroll rate, in CSS pixels per second. */
+const AUTOSCROLL_PX_PER_SECOND = 40;
 
 function parseLayout(stored: string | null): ViewerLayout {
   return VIEWER_LAYOUTS.includes(stored as ViewerLayout)
@@ -91,6 +93,9 @@ export interface ViewerHandle {
   /** P3.10.3: the zoom-to-fit choice, local to the viewer like zoom (design D15). */
   getFit: () => ViewerFit | null;
   setFit: (fit: ViewerFit | null) => void;
+  /** P3.11.1: whether the page column is autoscrolling (design D2). */
+  getAutoscroll: () => boolean;
+  toggleAutoscroll: () => void;
 }
 
 export const ViewerPane = forwardRef<ViewerHandle, {
@@ -112,6 +117,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [layoutReady, setLayoutReady] = useState(false);
   const [fit, setFitState] = useState<ViewerFit | null>(null);
   const [fitReady, setFitReady] = useState(false);
+  /** P3.11.1: autoscroll is a viewer mode local to this pane, not persisted (design D2). */
+  const [autoscroll, setAutoscrollState] = useState(false);
   /** The page column's usable box (the canvas content box), live from ResizeObserver. */
   const [column, setColumn] = useState<{ width: number; height: number } | null>(null);
   /** Nominal (scale 1) page dimensions learned from the first render of each page. */
@@ -279,6 +286,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     setPendingByPage({});
     // Page dimensions are a property of this document's pages, so they are re-learned.
     setPageSizes({});
+    // Autoscroll belongs to the reading session of the document it was started in.
+    setAutoscrollState(false);
 
     if (!docId) return;
     let cancelled = false;
@@ -572,6 +581,61 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     setFitState(next === null ? null : parseFit(next));
   }, []);
 
+  const autoscrollRef = useRef(autoscroll);
+  autoscrollRef.current = autoscroll;
+  const toggleAutoscroll = useCallback(() => {
+    setAutoscrollState((on) => !on);
+  }, []);
+  // P3.11.1 (design D2): pause while a pointer or key is held, resume on release.
+  const autoscrollPausedRef = useRef(false);
+  useEffect(() => {
+    autoscrollPausedRef.current = false;
+    if (!autoscroll) return;
+    const pause = () => {
+      autoscrollPausedRef.current = true;
+    };
+    const resume = () => {
+      autoscrollPausedRef.current = false;
+    };
+    window.addEventListener("pointerdown", pause, true);
+    window.addEventListener("pointerup", resume, true);
+    window.addEventListener("pointercancel", resume, true);
+    window.addEventListener("keydown", pause, true);
+    window.addEventListener("keyup", resume, true);
+    return () => {
+      window.removeEventListener("pointerdown", pause, true);
+      window.removeEventListener("pointerup", resume, true);
+      window.removeEventListener("pointercancel", resume, true);
+      window.removeEventListener("keydown", pause, true);
+      window.removeEventListener("keyup", resume, true);
+      autoscrollPausedRef.current = false;
+    };
+  }, [autoscroll]);
+
+  // P3.11.1: advance the page column continuously. The canvas is the scroll container in
+  // every layout, so one loop serves single, continuous and facing alike.
+  useEffect(() => {
+    if (!autoscroll || !docId) return;
+    const container = canvasRef.current;
+    if (!container) return;
+    let frame = 0;
+    let last: number | null = null;
+    let carry = 0;
+    const tick = (now: number) => {
+      if (last !== null && !autoscrollPausedRef.current) {
+        const elapsed = Math.min(Math.max(now - last, 0), 250);
+        const distance = carry + (elapsed / 1000) * AUTOSCROLL_PX_PER_SECOND;
+        const whole = Math.trunc(distance);
+        carry = distance - whole;
+        if (whole > 0) container.scrollTop += whole;
+      }
+      last = now;
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoscroll, docId]);
+
   const chooseZoom = useCallback((value: string) => {
     if (value === "fit") return;
     setFitState(null);
@@ -650,8 +714,10 @@ export const ViewerPane = forwardRef<ViewerHandle, {
       setLayout,
       getFit: () => fitRef.current,
       setFit,
+      getAutoscroll: () => autoscrollRef.current,
+      toggleAutoscroll,
     }),
-    [step, goToFirst, goToLast, zoomBy, setLayout, setFit],
+    [step, goToFirst, goToLast, zoomBy, setLayout, setFit, toggleAutoscroll],
   );
 
   // Keyboard navigation: a reader is a keyboard-first surface, and arrows/PageUp/Down
@@ -722,7 +788,12 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   })();
 
   return (
-    <div className="viewer" data-layout={layout} data-fit={fit ?? "none"}>
+    <div
+      className="viewer"
+      data-layout={layout}
+      data-fit={fit ?? "none"}
+      data-autoscroll={autoscroll ? "on" : "off"}
+    >
       <header className="viewer-header">
         <h1>{entry.title ?? "(untitled)"}</h1>
         <div className="viewer-controls">

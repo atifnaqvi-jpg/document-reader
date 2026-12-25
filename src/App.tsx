@@ -419,6 +419,15 @@ function Workspace() {
     viewerRef.current?.setFit(fit);
   }, []);
 
+  // P3.11.1: autoscroll is local to the viewer and not persisted (design D2).
+  const getAutoscroll = useCallback(
+    () => viewerRef.current?.getAutoscroll() ?? false,
+    [],
+  );
+  const toggleAutoscroll = useCallback(() => {
+    viewerRef.current?.toggleAutoscroll();
+  }, []);
+
   // A comment's page number is already in view-space terms (0-based), so it reuses the
   // bookmark path, which clamps and bumps the nonce in one place.
   const handleOpenHitPage = useCallback(
@@ -461,6 +470,8 @@ function Workspace() {
         onSetLayout={setLayout}
         getFit={getFit}
         onSetFit={setFit}
+        getAutoscroll={getAutoscroll}
+        onToggleAutoscroll={toggleAutoscroll}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

@@ -62,6 +62,9 @@ interface Props {
   /** P3.10.3: the viewer's zoom-to-fit choice, read at the moment the menu renders. */
   getFit: () => ViewerFit | null;
   onSetFit: (fit: ViewerFit) => void;
+  /** P3.11.1: whether the viewer is autoscrolling, read at the moment the menu renders. */
+  getAutoscroll: () => boolean;
+  onToggleAutoscroll: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -88,6 +91,8 @@ export function Menu({
   onSetLayout,
   getFit,
   onSetFit,
+  getAutoscroll,
+  onToggleAutoscroll,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -281,6 +286,20 @@ export function Menu({
             }}
           >
             {thumbnailsOpen ? "Hide thumbnails pane" : "Show thumbnails pane"}
+          </button>
+
+          {/* P3.11.1: autoscroll is a viewer mode, not a rail tool (design D2, §5). */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            aria-pressed={getAutoscroll()}
+            onClick={() => {
+              setOpen(false);
+              onToggleAutoscroll();
+            }}
+          >
+            Autoscroll
           </button>
 
           <p className="menu-group">Page layout</p>

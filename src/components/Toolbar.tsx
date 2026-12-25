@@ -36,6 +36,9 @@ interface Props {
   /** P3.10.3: forwarded to the View menu's Zoom to fit entries. */
   getFit: () => ViewerFit | null;
   onSetFit: (fit: ViewerFit) => void;
+  /** P3.11.1: forwarded to the View menu's Autoscroll toggle. */
+  getAutoscroll: () => boolean;
+  onToggleAutoscroll: () => void;
 }
 
 export function Toolbar({
@@ -60,6 +63,8 @@ export function Toolbar({
   onSetLayout,
   getFit,
   onSetFit,
+  getAutoscroll,
+  onToggleAutoscroll,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -89,6 +94,8 @@ export function Toolbar({
           onSetLayout={onSetLayout}
           getFit={getFit}
           onSetFit={onSetFit}
+          getAutoscroll={getAutoscroll}
+          onToggleAutoscroll={onToggleAutoscroll}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

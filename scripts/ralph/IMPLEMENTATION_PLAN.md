@@ -2634,10 +2634,9 @@ the overlay anchors stay.
 
 **Design: `docs/P3.11-reading-comfort-DESIGN.md` (governed; decisions frozen). Read it before any
 row.** Autoscroll, the zoom floating menu, reading reflow, read-aloud, OS shell preview/thumbnail
-handlers, default-PDF manager. **Not started** — the loop starts on the operator's word, P3.11.1
-first.
+handlers, default-PDF manager. **P3.11.1 landed (2026-12-25); P3.11.2 next.**
 
-- **[ ] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
+- **[x] P3.11.1 — autoscroll.** View-menu toggle "Autoscroll"; a continuous slow scroll of the page column; pauses on pointer/keyboard, resumes on release; works in every layout.
 - **[ ] P3.11.2 — the zoom floating menu.** Ctrl+scroll / wheel zoom shows a floating menu overlaying the page with the zoom steps; choosing a step applies it.
 - **[ ] P3.11.3 — reading reflow.** View-menu "Reflow": a single-column text view built from the extracted text; the page remains the document of record; leaving restores the page.
 - **[ ] P3.11.4 — read aloud.** View-menu "Read aloud": reads the current page's text through the OS speech engine (no network); stops on navigation.
