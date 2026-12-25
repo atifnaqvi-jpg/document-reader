@@ -481,9 +481,11 @@ jobs:
             the fit choice as `reading.fit`; the thumbnails pane renders through the existing
             page-render command at the thumbnail scale.
 
-            **Built and awaiting the installer hand test (Q9).** The six rows P3.10.1–P3.10.6
-            have landed and the gate is green; no installer has been hand-tested under this number
-            yet and the phase stays open until one is confirmed. Not tagged or published.
+            **Hand-tested and closed (Q9).** The user tested the installer
+            `DocuPro_1.8.0_x64-setup.exe` (53,014,860 bytes, sha-256 `825d0bfb…`, run
+            `51473774098` at `1f3c1e8`) on 2026-12-24 and confirmed it. The first 1.8.0 installer
+            (run `51464399068`) was broken: a render-cache floor served the 1.0x raster for
+            sub-1.0 fit scales; fixed in `1f3c1e8` and the 1.8.0 asset here is the fixed build.
 
             The 200 MiB render cache budget was re-measured with facing layouts: a facing window
             (at most six pages) is 0.71 MiB of text or 1.87 MiB of scanned pages at the default
