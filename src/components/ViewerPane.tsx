@@ -119,6 +119,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const [fitReady, setFitReady] = useState(false);
   /** P3.11.1: autoscroll is a viewer mode local to this pane, not persisted (design D2). */
   const [autoscroll, setAutoscrollState] = useState(false);
+  /** P3.11.2: where the zoom floating menu is anchored, in viewer coordinates; null = closed. */
+  const [zoomMenu, setZoomMenu] = useState<{ x: number; y: number } | null>(null);
   /** The page column's usable box (the canvas content box), live from ResizeObserver. */
   const [column, setColumn] = useState<{ width: number; height: number } | null>(null);
   /** Nominal (scale 1) page dimensions learned from the first render of each page. */
@@ -219,6 +221,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   // current page. The backend caches by (doc, page, scale), so a late result is never
   // wasted, only out of order.
   const requestRef = useRef(0);
+  const viewerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const scrollOriginRef = useRef<"command" | "scroll" | null>(null);
 
@@ -636,6 +639,40 @@ export const ViewerPane = forwardRef<ViewerHandle, {
     return () => window.cancelAnimationFrame(frame);
   }, [autoscroll, docId]);
 
+  // P3.11.2 (design D3): Ctrl+scroll (wheel zoom) opens a floating menu over the page with
+  // the zoom steps. The listener is native and non-passive so the browser's own zoom does not
+  // also fire; a plain scroll is left alone to scroll the page column.
+  useEffect(() => {
+    setZoomMenu(null);
+    const element = canvasRef.current;
+    if (!element || !docId) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const rect = viewerRef.current?.getBoundingClientRect();
+      setZoomMenu({
+        x: Math.max(0, rect ? event.clientX - rect.left : event.clientX),
+        y: Math.max(0, rect ? event.clientY - rect.top : event.clientY),
+      });
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [docId]);
+
+  // Escape dismisses the zoom menu, claiming the key before ReadingModeProvider sees it (the
+  // same rule the main menu follows for its own panel).
+  useEffect(() => {
+    if (!zoomMenu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setZoomMenu(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [zoomMenu]);
+
   const chooseZoom = useCallback((value: string) => {
     if (value === "fit") return;
     setFitState(null);
@@ -790,6 +827,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   return (
     <div
       className="viewer"
+      ref={viewerRef}
       data-layout={layout}
       data-fit={fit ?? "none"}
       data-autoscroll={autoscroll ? "on" : "off"}
@@ -943,6 +981,33 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           </>
         )}
       </div>
+
+      {/* P3.11.2 (design D3, S3.2): the zoom floating menu overlays the page rather than
+          taking a line of the column, and offers the viewer's zoom steps. */}
+      {zoomMenu ? (
+        <div
+          className="zoom-menu"
+          role="menu"
+          aria-label="Zoom"
+          data-testid="zoom-menu"
+          style={{ left: `${zoomMenu.x}px`, top: `${zoomMenu.y}px` }}
+        >
+          {ZOOM_LEVELS.map((level) => (
+            <button
+              key={level}
+              type="button"
+              role="menuitem"
+              aria-current={fit === null && zoom === level ? "true" : undefined}
+              onClick={() => {
+                chooseZoom(String(level));
+                setZoomMenu(null);
+              }}
+            >
+              {Math.round(level * 100)}%
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 });

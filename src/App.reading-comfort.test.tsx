@@ -220,3 +220,62 @@ describe("P3.11.1: autoscroll", () => {
     clock.restore();
   });
 });
+
+describe("P3.11.2: the zoom floating menu", () => {
+  it("opens over the page on Ctrl+scroll and applies a chosen zoom step", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    const page = canvas();
+    fireEvent.wheel(page, { ctrlKey: true, deltaY: -120, clientX: 180, clientY: 220 });
+
+    const menu = await screen.findByRole("menu", { name: "Zoom" });
+    // Anchored at the wheel gesture that opened it.
+    expect(menu).toHaveStyle({ left: "180px", top: "220px" });
+    // The menu overlays the page: it is mounted in the viewer, not in the scrolling page
+    // column, and the page stays on screen underneath it.
+    expect(
+      viewerRoot().contains(menu),
+      "the zoom menu must overlay the viewer rather than living in the scrolling column",
+    ).toBe(true);
+    expect(page.contains(menu), "the zoom menu must not sit in the page column's flow").toBe(
+      false,
+    );
+    expect(screen.getByAltText("Page 1")).toBeInTheDocument();
+
+    // The floating menu carries the viewer's zoom steps.
+    for (const label of ["50%", "75%", "100%", "150%", "200%", "300%"]) {
+      expect(within(menu).getByRole("menuitem", { name: label })).toBeInTheDocument();
+    }
+
+    // Picking a step applies it: the zoom control changes and the page re-renders at the
+    // new scale. The menu closes once the choice is applied.
+    expect(within(viewerRoot()).getByRole("combobox")).toHaveValue("2");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "150%" }));
+    await waitFor(() =>
+      expect(within(viewerRoot()).getByRole("combobox")).toHaveValue("1.5"),
+    );
+    await waitFor(() =>
+      expect(screen.getByAltText("Page 1")).toHaveAttribute("width", "918"),
+    );
+    expect(screen.queryByRole("menu", { name: "Zoom" })).toBeNull();
+  });
+
+  it("does not hijack a plain scroll, and Escape dismisses the zoom menu", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    const page = canvas();
+    fireEvent.wheel(page, { deltaY: 120 });
+    expect(screen.queryByRole("menu", { name: "Zoom" })).toBeNull();
+
+    fireEvent.wheel(page, { ctrlKey: true, deltaY: -120 });
+    await screen.findByRole("menu", { name: "Zoom" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Zoom" })).toBeNull());
+  });
+});

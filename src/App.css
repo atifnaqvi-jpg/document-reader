@@ -112,6 +112,7 @@ button:disabled {
 }
 
 .viewer {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1085,6 +1086,31 @@ button:disabled {
 .selection-menu-error {
   margin: 0;
   color: var(--danger);
+}
+
+/* P3.11.2: the zoom floating menu (design D3). Like the selection menu it overlays the page
+   without taking layout: absolute inside the relative `.viewer`, anchored at the wheel event. */
+.zoom-menu {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 72px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 30%);
+  z-index: 6;
+}
+
+.zoom-menu button {
+  padding: 4px 8px;
+}
+
+.zoom-menu button[aria-current="true"] {
+  border-color: var(--accent);
 }
 
 .editor-textedit {
