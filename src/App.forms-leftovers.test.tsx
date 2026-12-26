@@ -257,7 +257,7 @@ describe("P3.12.2 — form field authoring", () => {
     expect(within(panel).getByRole("status")).toHaveTextContent("customer_name");
   });
 
-  it("offers the six field types and sends options for a radio group", async () => {
+  it("offers the eight field types and sends options for a radio group", async () => {
     backend = shellWithDocument();
     backend.on("create_form_field", () => ({
       path: "/books/maastricht-edited.pdf",
@@ -276,6 +276,8 @@ describe("P3.12.2 — form field authoring", () => {
       "List box",
       "Dropdown",
       "Signature",
+      "QR barcode",
+      "PDF417 barcode",
     ]);
 
     fireEvent.change(within(panel).getByLabelText("Field name"), {
@@ -306,5 +308,107 @@ describe("P3.12.2 — form field authoring", () => {
 
     expect(await within(panel).findByRole("alert")).toHaveTextContent(/needs a name/i);
     expect(backend.callsTo("create_form_field")).toHaveLength(0);
+  });
+});
+
+describe("P3.12.3 — barcode fields", () => {
+  it("creates a QR barcode field with its data through Prepare Form", async () => {
+    backend = shellWithDocument();
+    backend.on("create_form_field", () => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [
+        textField({
+          name: "qr_shipment",
+          value: "https://example.test/form",
+          flags: 3,
+          readOnly: true,
+          barcode: "qr",
+        }),
+      ],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    fireEvent.change(within(panel).getByLabelText("Field name"), {
+      target: { value: "qr_shipment" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Field type"), {
+      target: { value: "barcode-qr" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Barcode data"), {
+      target: { value: "https://example.test/form" },
+    });
+    fireEvent.change(within(panel).getByLabelText("X"), { target: { value: "100" } });
+    fireEvent.change(within(panel).getByLabelText("Y"), { target: { value: "550" } });
+    fireEvent.change(within(panel).getByLabelText("Width"), { target: { value: "200" } });
+    fireEvent.change(within(panel).getByLabelText("Height"), { target: { value: "80" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+      documentId: "maastricht",
+      field: {
+        name: "qr_shipment",
+        fieldType: "barcode-qr",
+        page: 0,
+        rect: [100, 550, 300, 630],
+        required: false,
+        options: [],
+        data: "https://example.test/form",
+      },
+    });
+
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "/books/maastricht-edited.pdf",
+    );
+    expect(within(panel).getByRole("status")).toHaveTextContent("qr_shipment");
+  });
+
+  it("creates a PDF417 barcode and refuses empty barcode data without invoking", async () => {
+    backend = shellWithDocument();
+    backend.on("create_form_field", () => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [
+        textField({
+          name: "shipment",
+          value: "DOCUPRO-2026-001",
+          flags: 3,
+          readOnly: true,
+          barcode: "pdf417",
+        }),
+      ],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    fireEvent.change(within(panel).getByLabelText("Field type"), {
+      target: { value: "barcode-pdf417" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Field name"), {
+      target: { value: "shipment" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(/needs data/i);
+    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+
+    fireEvent.change(within(panel).getByLabelText("Barcode data"), {
+      target: { value: "DOCUPRO-2026-001" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    const call = backend!.callsTo("create_form_field")[0] as unknown as {
+      field: { fieldType: string; data: string };
+    };
+    expect(call.field.fieldType).toBe("barcode-pdf417");
+    expect(call.field.data).toBe("DOCUPRO-2026-001");
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "/books/maastricht-edited.pdf",
+    );
   });
 });

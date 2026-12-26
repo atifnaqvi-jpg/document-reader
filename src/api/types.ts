@@ -302,6 +302,8 @@ export interface FormField {
   rectPages?: (number | null)[];
   readOnly: boolean;
   radio: boolean;
+  /** For a barcode field written by this build: `"qr"` or `"pdf417"` (P3.12.3). */
+  barcode?: string;
 }
 
 /**
@@ -317,20 +319,23 @@ export interface FillResult {
   fields: FormField[];
 }
 
-/** The six field types Prepare Form can create (P3.12.2). */
+/** The field types Prepare Form can create (P3.12.2, P3.12.3). */
 export type FormFieldAuthorType =
   | "text"
   | "checkbox"
   | "radio"
   | "list"
   | "dropdown"
-  | "signature";
+  | "signature"
+  | "barcode-qr"
+  | "barcode-pdf417";
 
 /**
- * One field the Prepare Form surface asks the backend to create (P3.12.2).
+ * One field the Prepare Form surface asks the backend to create (P3.12.2, P3.12.3).
  *
  * `page` is zero-based and `rect` is `[x0, y0, x1, y1]` in PDF points, matching `FormField`.
  * `options` is required for `radio`, `list` and `dropdown` and ignored for the other types.
+ * `data` is the payload a barcode field encodes and is sent only for the two barcode types.
  */
 export interface NewFormField {
   name: string;
@@ -339,6 +344,7 @@ export interface NewFormField {
   rect: [number, number, number, number];
   required: boolean;
   options: string[];
+  data?: string;
 }
 
 export interface AppError {

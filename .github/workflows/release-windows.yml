@@ -284,7 +284,7 @@ jobs:
           # `cfg(not(windows))` certificate-store refusals plus the `cfg(unix)` poppler render, and
           # seventeen that need a POSIX shell to stand a stub in for qpdf. The value tracks
           # `tests/test_count_pins.rs`'s `CI_WINDOWS_PASSED_FLOOR`; that guard fails if this line
-          # and the source disagree. The exact current derivation (`1466 - 3 - 20 + 3 - 1 - 1 = 1444`)
+          # and the source disagree. The exact current derivation (`1473 - 3 - 20 + 3 - 1 - 1 = 1451`)
           # (P3.7d D-2 added one cross-platform `App.css` guard, moving it 1329 -> 1330; D-6
           # added three more `App.css`/`tokens.css` text guards, 1330 -> 1333; two plan/prompt
           # text guards took it to 1335; L-9's label-quotation guard took it to 1336; L-10's
@@ -292,9 +292,9 @@ jobs:
           # 1338; L-12's binaries-count guard took it to 1339; L-13's Linux-step comment
           # guard took it to 1340; L-14's Windows-step skip-count guard took it to 1341;
           # L-15's two gap-analysis guards took it to 1343; L-16's two phase-plan guards took it
-          # to 1345; L-17's pointer-parser guard took it to 1346; L-18's release-notes guard took it to 1347; P3.8.1's wording guard took it to 1348; P3.8.3's layer and mapping guards took it to 1365 (+15 plain unit tests, +2 PDFium-gated tests); P3.8.4's searchable-copy tests took it to 1370 (+4 plain, +1 PDFium-and-engine-gated); P3.8.5's per-page outcome tests took it to 1372 (+2 plain); C-9 / U-3's four page-op restore tests took it to 1376 (+4 plain); P3.9.1's signer-seam tests took it to 1378 (+2 cross-platform, +1 Linux-only); P3.9.2's signing-ceremony tests took it to 1386 (+8 cross-platform); P3.9.3's audit-trail tests took it to 1391 (+5 cross-platform); P3.9.4's verification-report tests took it to 1395 (+4 cross-platform); P3.9.5's signature-field tests took it to 1402 (+7 cross-platform); P3.9.6's partial-signing tests took it to 1409 (+7 cross-platform); P3.11.1-5 took it to 1424 (+15 cross-platform); P3.11.6's default-PDF and close-out tests took it to 1432 (+8 cross-platform); P3.12.1's image-signature tests took it to 1438 (+6 cross-platform); P3.12.2's form-authoring tests took it to 1444 (+6 cross-platform))
+          # to 1345; L-17's pointer-parser guard took it to 1346; L-18's release-notes guard took it to 1347; P3.8.1's wording guard took it to 1348; P3.8.3's layer and mapping guards took it to 1365 (+15 plain unit tests, +2 PDFium-gated tests); P3.8.4's searchable-copy tests took it to 1370 (+4 plain, +1 PDFium-and-engine-gated); P3.8.5's per-page outcome tests took it to 1372 (+2 plain); C-9 / U-3's four page-op restore tests took it to 1376 (+4 plain); P3.9.1's signer-seam tests took it to 1378 (+2 cross-platform, +1 Linux-only); P3.9.2's signing-ceremony tests took it to 1386 (+8 cross-platform); P3.9.3's audit-trail tests took it to 1391 (+5 cross-platform); P3.9.4's verification-report tests took it to 1395 (+4 cross-platform); P3.9.5's signature-field tests took it to 1402 (+7 cross-platform); P3.9.6's partial-signing tests took it to 1409 (+7 cross-platform); P3.11.1-5 took it to 1424 (+15 cross-platform); P3.11.6's default-PDF and close-out tests took it to 1432 (+8 cross-platform); P3.12.1's image-signature tests took it to 1438 (+6 cross-platform); P3.12.2's form-authoring tests took it to 1444 (+6 cross-platform); P3.12.3's barcode-field tests took it to 1451 (+7 cross-platform))
           # is recorded there, so it lives in one place rather than drifting in two.
-          if ($passed -lt 1444) {
+          if ($passed -lt 1451) {
             Write-Error "Only $passed tests ran; expected the full suite"
             exit 1
           }

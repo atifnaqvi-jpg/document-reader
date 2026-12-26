@@ -58,6 +58,11 @@ lru = "0.12"
 quick-xml = "0.42"
 base64 = "0.22"
 lopdf = { version = "0.45", default-features = false, features = ["serde"] }
+# P3.12.3: PDF417 and QR encoding for barcode form fields (design D4). Encoding only; no decoding
+# path is called (D10). `pdf417 0.2.1` needs a nightly feature (`const_mut_refs`) and cannot build
+# on the pinned 1.91.0 toolchain; `barcodes` is no_std + alloc, pure Rust with no transitive
+# dependencies, and both encoders were checked against zxing-cpp during development.
+barcodes = { version = "0.3.1", default-features = false, features = ["alloc"] }
 # P3.4 D-O5, ruled Q4: promoted from a dev-dependency to a real one. The compress path needs a
 # temp file that is removed on every exit path *including a panic*, and the five existing
 # hand-rolled `std::process::id()` paths beside this crate are not panic-safe. Already in the lock

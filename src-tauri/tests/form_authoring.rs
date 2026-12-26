@@ -57,6 +57,7 @@ fn new_field(name: &str, field_type: &str, options: &[&str]) -> NewField {
         rect: [72.0, 700.0, 232.0, 724.0],
         required: true,
         options: options.iter().map(|option| option.to_string()).collect(),
+        data: String::new(),
     }
 }
 

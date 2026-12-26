@@ -248,7 +248,8 @@ fn read(relative: &str) -> String {
 /// engine, and an OS failure is reported). None is `#[ignore]`d, so `1439 - 131 = 1308` holds.
 /// 2026-12-25 (P3.12.1): 1323 -> **1329**, +6 plain tests in `tests/fillsign_image.rs` (the image XObject, alpha /SMask and JPEG, format refusal, bomb guard, flagged-without-payload refusal and unflagged no-label case). None is `#[ignore]`d, so `PLAIN_IGNORED` stays 131 and `1460 - 131 = 1329` holds.
 /// 2026-12-25 (P3.12.2): 1329 -> **1335**, +6 plain tests in `tests/form_authoring.rs` (text authoring + fill after reopen, checkbox/radio, list/dropdown, signature, existing-form preservation, invalid-field refusals). None is `#[ignore]`d, so `1466 - 131 = 1335` holds.
-pub const PLAIN_PASSED: usize = 1335;
+/// 2026-12-26 (P3.12.3): 1335 -> **1342**, +7 plain tests in `tests/barcode_fields.rs` (QR/PDF417 reference vectors, each widget + `/AP` appearance listed, data/capacity refusals, non-fillable, existing-form preservation). None is `#[ignore]`d, so `1473 - 131 = 1342` holds.
+pub const PLAIN_PASSED: usize = 1342;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -381,7 +382,9 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-25 (P3.11.6): 1446 -> **1454**, the same +8 plain default-PDF and close-out tests.
 /// 2026-12-25 (P3.11.5): 1439 -> **1446**, the same +7 shell-handler registry tests.
 /// 2026-12-25 (P3.11.4): 1435 -> **1439**, the same +4 cross-platform read-aloud tests.
-pub const INCLUDED_PASSED: usize = 1466;
+/// 2026-12-25 (P3.12.2): 1460 -> **1466**, the same +6 cross-platform form-authoring tests.
+/// 2026-12-26 (P3.12.3): 1466 -> **1473**, the same +7 cross-platform barcode-field tests.
+pub const INCLUDED_PASSED: usize = 1473;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -437,7 +440,9 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-25 (P3.11.6): 1315 -> **1323**, the same +8 plain default-PDF and close-out tests.
 /// 2026-12-25 (P3.11.5): 1308 -> **1315**, the same +7 shell-handler registry tests.
 /// 2026-12-25 (P3.11.4): 1304 -> **1308**, the same +4 read-aloud tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1335;
+/// 2026-12-25 (P3.12.2): 1329 -> **1335**, the same +6 form-authoring tests.
+/// 2026-12-26 (P3.12.3): 1335 -> **1342**, the same +7 barcode-field tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1342;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -598,7 +603,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1335;
 /// `1446 - 3 - 20 + 3 - 1 - 1 = 1424`.
 /// 2026-12-25 (P3.11.4): 1413 -> **1417**, the same +4 cross-platform read-aloud tests.
 /// `1439 - 3 - 20 + 3 - 1 - 1 = 1417`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1444;
+/// 2026-12-25 (P3.12.2): 1438 -> **1444**, the same +6 cross-platform form-authoring tests.
+/// `1466 - 3 - 20 + 3 - 1 - 1 = 1444`.
+/// 2026-12-26 (P3.12.3): 1444 -> **1451**, the same +7 cross-platform barcode-field tests.
+/// `1473 - 3 - 20 + 3 - 1 - 1 = 1451`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1451;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

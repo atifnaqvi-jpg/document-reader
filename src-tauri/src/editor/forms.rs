@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, IncrementalDocument, Object, ObjectId, Stream};
 
+use crate::editor::barcode::{self, Symbology};
 use crate::model::AppError;
 
 /// One field in the document's form, as this build understands it.
@@ -72,6 +73,13 @@ pub struct FormField {
     pub read_only: bool,
     /// `/Ff` bit 17 for a button — the field is a radio group rather than a set of checkboxes.
     pub radio: bool,
+    /// For a barcode field written by this build, the symbology: `"qr"` or `"pdf417"`.
+    ///
+    /// Read from `/DocuProBarcode`; absent on every other field. A barcode field is a read-only
+    /// push button (`/FT /Btn`, `/Ff` bits 1 and 17) whose `/AP /N` draws the symbol, so it is
+    /// listed and carries the data it encodes in `/V` without being fillable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub barcode: Option<String>,
     /// The zero-based page each entry of [`rects`](Self::rects) sits on, in the same order.
     ///
     /// `None` for a rect whose page could not be resolved. This is not an error: `/P` is optional in
@@ -463,6 +471,9 @@ fn merge_field(into: &mut FormField, from: FormField) {
     }
     into.read_only |= from.read_only;
     into.radio |= from.radio;
+    if into.barcode.is_none() {
+        into.barcode = from.barcode;
+    }
     if into.field_type == "unknown" {
         into.field_type = from.field_type;
     }
@@ -566,6 +577,11 @@ fn describe_field(
         })
         .unwrap_or_default();
 
+    let barcode = dictionary
+        .and_then(|dictionary| get_resolved(document, dictionary, b"DocuProBarcode"))
+        .and_then(|marker| marker.as_name().ok())
+        .map(|marker| String::from_utf8_lossy(marker).to_string());
+
     FormField {
         name: name.to_string(),
         field_type,
@@ -578,6 +594,7 @@ fn describe_field(
         rect_pages,
         read_only: flags & 1 != 0,
         radio: flags & 32768 != 0,
+        barcode,
     }
 }
 
@@ -708,11 +725,12 @@ fn decode_text_string(bytes: &[u8]) -> String {
     }
 }
 
-/// A field the Prepare Form surface asks this build to create (P3.12.2).
+/// A field the Prepare Form surface asks this build to create (P3.12.2, P3.12.3).
 ///
-/// `field_type` is one of `text`, `checkbox`, `radio`, `list`, `dropdown`, `signature`. `page` is
-/// zero-based, matching [`FormField::rect_pages`]. `options` is required for `radio`, `list` and
-/// `dropdown` and ignored for the other three.
+/// `field_type` is one of `text`, `checkbox`, `radio`, `list`, `dropdown`, `signature`,
+/// `barcode-qr` or `barcode-pdf417`. `page` is zero-based, matching [`FormField::rect_pages`].
+/// `options` is required for `radio`, `list` and `dropdown` and ignored otherwise. `data` is the
+/// payload a barcode field encodes and is required for the two barcode types.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewField {
@@ -724,6 +742,8 @@ pub struct NewField {
     pub required: bool,
     #[serde(default)]
     pub options: Vec<String>,
+    #[serde(default)]
+    pub data: String,
 }
 
 /// The result of one successful field creation.
@@ -744,6 +764,8 @@ enum FieldShape {
     List,
     Dropdown,
     Signature,
+    BarcodeQr,
+    BarcodePdf417,
 }
 
 impl FieldShape {
@@ -755,6 +777,8 @@ impl FieldShape {
             "list" => Some(FieldShape::List),
             "dropdown" => Some(FieldShape::Dropdown),
             "signature" => Some(FieldShape::Signature),
+            "barcode-qr" => Some(FieldShape::BarcodeQr),
+            "barcode-pdf417" => Some(FieldShape::BarcodePdf417),
             _ => None,
         }
     }
@@ -762,9 +786,20 @@ impl FieldShape {
     fn field_type(&self) -> &'static str {
         match self {
             FieldShape::Text => "Tx",
-            FieldShape::Checkbox | FieldShape::Radio => "Btn",
+            FieldShape::Checkbox
+            | FieldShape::Radio
+            | FieldShape::BarcodeQr
+            | FieldShape::BarcodePdf417 => "Btn",
             FieldShape::List | FieldShape::Dropdown => "Ch",
             FieldShape::Signature => "Sig",
+        }
+    }
+
+    fn barcode(&self) -> Option<Symbology> {
+        match self {
+            FieldShape::BarcodeQr => Some(Symbology::Qr),
+            FieldShape::BarcodePdf417 => Some(Symbology::Pdf417),
+            _ => None,
         }
     }
 }
@@ -894,6 +929,10 @@ fn validate_new_field(field: &NewField) -> Result<FieldShape, AppError> {
     })?;
     let rect = normalised_rect(field.rect)?;
 
+    if let Some(symbology) = shape.barcode() {
+        barcode::encode(symbology, &field.data)?;
+    }
+
     let needs_options = matches!(
         shape,
         FieldShape::Radio | FieldShape::List | FieldShape::Dropdown
@@ -998,6 +1037,23 @@ fn verify_created(bytes: &[u8], field: &NewField) -> Result<(), AppError> {
         return Err(AppError::Other(
             "the required flag did not persist on the saved field".to_string(),
         ));
+    }
+    if let Some(symbology) = shape.barcode() {
+        if created.barcode.as_deref() != Some(symbology.marker()) {
+            return Err(AppError::Other(
+                "the barcode marker did not persist on the saved field".to_string(),
+            ));
+        }
+        if created.value.as_deref() != Some(field.data.as_str()) {
+            return Err(AppError::Other(
+                "the barcode data did not persist on the saved field".to_string(),
+            ));
+        }
+        if !created.read_only {
+            return Err(AppError::Other(
+                "a barcode field must stay read-only after saving".to_string(),
+            ));
+        }
     }
     if matches!(shape, FieldShape::Radio) {
         if !created.radio {
@@ -1104,30 +1160,12 @@ fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppErr
 
     let mut incremental = IncrementalDocument::create_from(source_bytes.to_vec(), previous);
 
-    let (field_ref, annot_refs) = match shape {
+    let (field_ref, annot_refs) = match &shape {
         FieldShape::Radio => {
             build_radio_group(&mut incremental, field, &rect, page_id, shape.field_type())?
         }
-        FieldShape::Checkbox => {
-            let id = build_single_field(
-                &mut incremental,
-                field,
-                &rect,
-                page_id,
-                shape.field_type(),
-                true,
-            )?;
-            (Object::Reference(id), vec![Object::Reference(id)])
-        }
         other => {
-            let id = build_single_field(
-                &mut incremental,
-                field,
-                &rect,
-                page_id,
-                other.field_type(),
-                false,
-            )?;
+            let id = build_single_field(&mut incremental, field, &rect, page_id, other)?;
             (Object::Reference(id), vec![Object::Reference(id)])
         }
     };
@@ -1237,14 +1275,13 @@ fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppErr
     Ok(bytes)
 }
 
-/// Builds one merged field/widget dictionary (text, checkbox, choice or signature).
+/// Builds one merged field/widget dictionary (text, checkbox, choice, signature or barcode).
 fn build_single_field(
     incremental: &mut IncrementalDocument,
     field: &NewField,
     rect: &[f32; 4],
     page_id: ObjectId,
-    pdf_type: &str,
-    checkbox: bool,
+    shape: &FieldShape,
 ) -> Result<ObjectId, AppError> {
     let width = rect[2] - rect[0];
     let height = rect[3] - rect[1];
@@ -1254,9 +1291,16 @@ fn build_single_field(
         Object::Real(rect[2]),
         Object::Real(rect[3]),
     ];
+    let pdf_type = shape.field_type();
     let mut flags = if field.required { 2_i64 } else { 0 };
-    if field.field_type == "dropdown" {
+    if matches!(shape, FieldShape::Dropdown) {
         flags |= 262_144;
+    }
+    if shape.barcode().is_some() {
+        // A barcode field is a read-only push button: its appearance is the drawing, and a viewer
+        // must not regenerate it from `/V` under `/NeedAppearances` (design D3/D10: no field JS,
+        // so a value change could not redraw the symbol either).
+        flags |= 1 | 65_536;
     }
 
     let mut dictionary = dictionary! {
@@ -1272,41 +1316,63 @@ fn build_single_field(
         dictionary.set("Ff", Object::Integer(flags));
     }
 
-    if checkbox {
-        let on_id = incremental
-            .new_document
-            .add_object(field_appearance(width, height, true));
-        let off_id = incremental
-            .new_document
-            .add_object(field_appearance(width, height, false));
-        dictionary.set(
-            "AP",
-            dictionary! {
-                "N" => dictionary! {
-                    "Yes" => Object::Reference(on_id),
-                    "Off" => Object::Reference(off_id),
+    match shape {
+        FieldShape::Checkbox => {
+            let on_id = incremental
+                .new_document
+                .add_object(field_appearance(width, height, true));
+            let off_id = incremental
+                .new_document
+                .add_object(field_appearance(width, height, false));
+            dictionary.set(
+                "AP",
+                dictionary! {
+                    "N" => dictionary! {
+                        "Yes" => Object::Reference(on_id),
+                        "Off" => Object::Reference(off_id),
+                    },
                 },
-            },
-        );
-        dictionary.set("AS", Object::Name(b"Off".to_vec()));
-        dictionary.set("V", Object::Name(b"Off".to_vec()));
-        dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
-    } else {
-        let appearance_id = incremental
-            .new_document
-            .add_object(field_appearance(width, height, false));
-        dictionary.set(
-            "AP",
-            dictionary! { "N" => Object::Reference(appearance_id) },
-        );
-        if matches!(field.field_type.as_str(), "text" | "list" | "dropdown") {
+            );
+            dictionary.set("AS", Object::Name(b"Off".to_vec()));
+            dictionary.set("V", Object::Name(b"Off".to_vec()));
             dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
         }
-        if matches!(field.field_type.as_str(), "list" | "dropdown") {
+        FieldShape::BarcodeQr | FieldShape::BarcodePdf417 => {
+            let symbology = shape.barcode().expect("barcode shape");
+            let matrix = barcode::encode(symbology, &field.data)?;
+            let appearance_id = incremental
+                .new_document
+                .add_object(barcode::appearance(symbology, &matrix, width, height));
             dictionary.set(
-                "Opt",
-                Object::Array(field.options.iter().map(|o| pdf_text_object(o)).collect()),
+                "AP",
+                dictionary! { "N" => Object::Reference(appearance_id) },
             );
+            dictionary.set("V", pdf_text_object(&field.data));
+            dictionary.set(
+                "DocuProBarcode",
+                Object::Name(symbology.marker().as_bytes().to_vec()),
+            );
+        }
+        _ => {
+            let appearance_id = incremental
+                .new_document
+                .add_object(field_appearance(width, height, false));
+            dictionary.set(
+                "AP",
+                dictionary! { "N" => Object::Reference(appearance_id) },
+            );
+            if matches!(
+                shape,
+                FieldShape::Text | FieldShape::List | FieldShape::Dropdown
+            ) {
+                dictionary.set("DA", Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()));
+            }
+            if matches!(shape, FieldShape::List | FieldShape::Dropdown) {
+                dictionary.set(
+                    "Opt",
+                    Object::Array(field.options.iter().map(|o| pdf_text_object(o)).collect()),
+                );
+            }
         }
     }
 

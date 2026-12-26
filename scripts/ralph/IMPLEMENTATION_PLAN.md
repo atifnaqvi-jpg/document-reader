@@ -2653,7 +2653,7 @@ row.** Runs after P3.11. **Not started.**
 
 - **[x] P3.12.1 — image Fill & Sign.** A PNG/JPEG image placed as a page overlay with the permanent "Visual signature — no cryptographic weight" label; no cryptographic verdict.
 - **[x] P3.12.2 — form field authoring.** A Prepare Form mode creating a field (text, checkbox, radio, list, dropdown, signature) with a name, position, size and required flag, saved as a real AcroForm field.
-- **[ ] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
+- **[x] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
 - **[ ] P3.12.4 — auto-detect form fields.** A detect pass proposing fields from the page's text runs; the user accepts a proposal (never auto-created silently).
 - **[ ] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF; Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0.
 

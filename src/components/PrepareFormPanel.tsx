@@ -9,10 +9,16 @@ const FIELD_TYPES: { value: FormFieldAuthorType; label: string }[] = [
   { value: "list", label: "List box" },
   { value: "dropdown", label: "Dropdown" },
   { value: "signature", label: "Signature" },
+  { value: "barcode-qr", label: "QR barcode" },
+  { value: "barcode-pdf417", label: "PDF417 barcode" },
 ];
 
 function needsOptions(fieldType: FormFieldAuthorType): boolean {
   return fieldType === "radio" || fieldType === "list" || fieldType === "dropdown";
+}
+
+function isBarcode(fieldType: FormFieldAuthorType): boolean {
+  return fieldType === "barcode-qr" || fieldType === "barcode-pdf417";
 }
 
 /**
@@ -34,6 +40,7 @@ export function PrepareFormPanel({
   const [name, setName] = useState("");
   const [fieldType, setFieldType] = useState<FormFieldAuthorType>("text");
   const [options, setOptions] = useState("Option 1\nOption 2");
+  const [data, setData] = useState("");
   const [x, setX] = useState("72");
   const [y, setY] = useState("700");
   const [width, setWidth] = useState("160");
@@ -60,6 +67,12 @@ export function PrepareFormPanel({
       setError("Enter numbers for the position and size.");
       return;
     }
+    const barcodeData = data.trim();
+    if (isBarcode(fieldType) && !barcodeData) {
+      setCreated(null);
+      setError("The barcode needs data to encode.");
+      return;
+    }
     const list = needsOptions(fieldType)
       ? options
           .split(/[\n,]/)
@@ -76,6 +89,7 @@ export function PrepareFormPanel({
         rect: [left, bottom, left + w, bottom + h],
         required,
         options: list,
+        ...(isBarcode(fieldType) ? { data: barcodeData } : {}),
       });
       setCreated(result);
     } catch (caught) {
@@ -84,7 +98,7 @@ export function PrepareFormPanel({
     } finally {
       setBusy(false);
     }
-  }, [documentId, name, fieldType, options, x, y, width, height, required, page]);
+  }, [documentId, name, fieldType, options, data, x, y, width, height, required, page]);
 
   if (!documentId) {
     return (
@@ -125,6 +139,12 @@ export function PrepareFormPanel({
         <label>
           Options
           <textarea value={options} onChange={(event) => setOptions(event.target.value)} />
+        </label>
+      ) : null}
+      {isBarcode(fieldType) ? (
+        <label>
+          Barcode data
+          <input type="text" value={data} onChange={(event) => setData(event.target.value)} />
         </label>
       ) : null}
 
