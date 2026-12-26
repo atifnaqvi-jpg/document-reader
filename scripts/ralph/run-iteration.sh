@@ -108,7 +108,10 @@ def _profile_config():
             return None
         req = urllib.request.Request(
             _os.environ["RALPH_SERVER"] + "/api/profiles/" + ref,
-            headers={"X-Session-API-Key": _os.environ["RALPH_API_KEY"]},
+            headers={
+                "X-Session-API-Key": _os.environ["RALPH_API_KEY"],
+                "X-Expose-Secrets": "encrypted",
+            },
         )
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r).get("config") or {}
@@ -117,6 +120,13 @@ def _profile_config():
         return None
 
 _pc = _profile_config() or {}
+# The key belongs to the profile too, not to the flat settings snapshot: switching the
+# active agent profile to one on another provider (Deepseek) kept sending the old
+# provider's key and failed with LLMAuthenticationError. The profile API returns the
+# key encrypted (X-Expose-Secrets: encrypted), the same shape the payload already
+# carries with secrets_encrypted: true.
+if _pc.get("api_key"):
+    a["llm"]["api_key"] = _pc["api_key"]
 if _pc.get("capability_overrides"):
     a["llm"]["capability_overrides"] = dict(_pc["capability_overrides"])
 if _pc.get("reasoning_effort"):
