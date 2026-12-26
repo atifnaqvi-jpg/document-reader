@@ -347,6 +347,20 @@ export interface NewFormField {
   data?: string;
 }
 
+/**
+ * A likely fillable area the detect pass proposes (P3.12.4, design D5).
+ *
+ * Detection is read-only: nothing is created until the user accepts a proposal, which calls
+ * `create_form_field` with the proposal's name, field type, page and rect.
+ */
+export interface DetectedField {
+  name: string;
+  fieldType: FormFieldAuthorType;
+  page: number;
+  rect: [number, number, number, number];
+  label: string;
+}
+
 export interface AppError {
   code: string;
   message: string;

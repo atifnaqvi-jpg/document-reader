@@ -412,3 +412,81 @@ describe("P3.12.3 — barcode fields", () => {
     );
   });
 });
+
+describe("P3.12.4 — auto-detect form fields", () => {
+  it("proposes fields from the page and creates one only when the user accepts it", async () => {
+    backend = shellWithDocument();
+    backend.on("detect_form_fields", () => [
+      {
+        name: "customer_name",
+        fieldType: "text",
+        page: 0,
+        rect: [180, 694, 380, 706],
+        label: "Customer name:",
+      },
+      {
+        name: "signature",
+        fieldType: "signature",
+        page: 0,
+        rect: [140, 614, 340, 626],
+        label: "Signature:",
+      },
+    ]);
+    backend.on("create_form_field", (args) => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [textField({ name: (args.field as { name: string }).name })],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+
+    fireEvent.click(within(panel).getByRole("button", { name: /detect fields/i }));
+    await waitFor(() => expect(backend!.callsTo("detect_form_fields")).toHaveLength(1));
+    expect(backend!.callsTo("detect_form_fields")[0]).toEqual({
+      documentId: "maastricht",
+      page: 0,
+    });
+    // Detection alone never creates anything.
+    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+
+    const proposals = within(panel).getByRole("list", { name: "Proposed fields" });
+    const items = within(proposals).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Customer name:");
+    expect(items[1]).toHaveTextContent("Signature:");
+
+    fireEvent.click(within(items[0]).getByRole("button", { name: /accept/i }));
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+      documentId: "maastricht",
+      field: {
+        name: "customer_name",
+        fieldType: "text",
+        page: 0,
+        rect: [180, 694, 380, 706],
+        required: false,
+        options: [],
+      },
+    });
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "/books/maastricht-edited.pdf",
+    );
+  });
+
+  it("reports that no fields were detected without offering an accept", async () => {
+    backend = shellWithDocument();
+    backend.on("detect_form_fields", () => []);
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    fireEvent.click(within(panel).getByRole("button", { name: /detect fields/i }));
+
+    expect(await within(panel).findByText(/no likely fillable areas/i)).toBeInTheDocument();
+    expect(within(panel).queryByRole("list", { name: "Proposed fields" })).toBeNull();
+    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+  });
+});

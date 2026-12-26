@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { createFormField, toAppError } from "../api/invoke";
-import type { FormFieldAuthorType, FillResult } from "../api/types";
+import { createFormField, detectFormFields, toAppError } from "../api/invoke";
+import type { DetectedField, FormFieldAuthorType, FillResult } from "../api/types";
 
 const FIELD_TYPES: { value: FormFieldAuthorType; label: string }[] = [
   { value: "text", label: "Text" },
@@ -49,6 +49,9 @@ export function PrepareFormPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<FillResult | null>(null);
+  const [proposals, setProposals] = useState<DetectedField[] | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [detectError, setDetectError] = useState<string | null>(null);
 
   const submit = useCallback(async () => {
     if (!documentId) return;
@@ -100,6 +103,48 @@ export function PrepareFormPanel({
     }
   }, [documentId, name, fieldType, options, data, x, y, width, height, required, page]);
 
+  const detect = useCallback(async () => {
+    if (!documentId) return;
+    setDetecting(true);
+    setDetectError(null);
+    try {
+      setProposals(await detectFormFields(documentId, page));
+    } catch (caught) {
+      setProposals(null);
+      setDetectError(toAppError(caught).message);
+    } finally {
+      setDetecting(false);
+    }
+  }, [documentId, page]);
+
+  const accept = useCallback(
+    async (proposal: DetectedField) => {
+      if (!documentId) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const result = await createFormField(documentId, {
+          name: proposal.name,
+          fieldType: proposal.fieldType,
+          page: proposal.page,
+          rect: proposal.rect,
+          required: false,
+          options: [],
+        });
+        setCreated(result);
+        setProposals((current) =>
+          current ? current.filter((item) => item.name !== proposal.name) : current,
+        );
+      } catch (caught) {
+        setCreated(null);
+        setError(toAppError(caught).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [documentId],
+  );
+
   if (!documentId) {
     return (
       <section className="prepare-form-panel" role="region" aria-label="Prepare Form">
@@ -117,6 +162,39 @@ export function PrepareFormPanel({
       <p className="muted">
         Create a form field and save it as a real AcroForm field in a new copy of the document.
       </p>
+
+      <div className="prepare-form-detect">
+        <button type="button" onClick={() => void detect()} disabled={detecting}>
+          {detecting ? "Detecting…" : "Detect fields on this page"}
+        </button>
+        {detectError ? (
+          <p className="prepare-form-error muted" role="alert">
+            {detectError}
+          </p>
+        ) : null}
+        {proposals !== null && proposals.length === 0 ? (
+          <p className="prepare-form-detected muted" role="status">
+            No likely fillable areas were found on this page.
+          </p>
+        ) : null}
+        {proposals !== null && proposals.length > 0 ? (
+          <ul className="prepare-form-proposals" aria-label="Proposed fields">
+            {proposals.map((proposal) => (
+              <li key={proposal.name}>
+                <span>{proposal.label}</span>{" "}
+                <span className="muted">{proposal.fieldType}</span>{" "}
+                <button
+                  type="button"
+                  onClick={() => void accept(proposal)}
+                  disabled={busy}
+                >
+                  Accept
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
       <label>
         Field name

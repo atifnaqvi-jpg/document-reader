@@ -11,6 +11,7 @@ import type {
   CeremonyDraft,
   ContentOperation,
   DecryptOutcome,
+  DetectedField,
   DefaultPdfStatus,
   DocumentMeta,
   FillResult,
@@ -343,6 +344,14 @@ export const saveFormFields = (documentId: string, values: { name: string; value
  */
 export const createFormField = (documentId: string, field: NewFormField) =>
   invoke<FillResult>("create_form_field", { documentId, field });
+
+/**
+ * Proposes likely fillable fields from the page's text runs (P3.12.4, design D5).
+ *
+ * Read-only: the detect pass never creates a field. Accepting a proposal calls {@link createFormField}.
+ */
+export const detectFormFields = (documentId: string, page: number) =>
+  invoke<DetectedField[]>("detect_form_fields", { documentId, page });
 
 /**
  * Overwrites the original file in place with the document's annotations (P2-D2).

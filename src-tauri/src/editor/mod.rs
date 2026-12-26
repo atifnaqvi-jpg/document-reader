@@ -6,6 +6,7 @@ pub mod annotate;
 pub mod barcode;
 pub mod cid;
 pub mod compress;
+pub mod detect;
 pub mod embed;
 pub mod events;
 pub mod export;

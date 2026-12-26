@@ -120,6 +120,7 @@ pub fn run() {
             commands::fill_form_field,
             commands::save_form_fields,
             commands::create_form_field,
+            commands::detect_form_fields,
             commands::overwrite_edits,
             commands::rotate_page,
             commands::delete_pages,
