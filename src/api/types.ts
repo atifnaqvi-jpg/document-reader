@@ -361,6 +361,25 @@ export interface DetectedField {
   label: string;
 }
 
+/** What an FDF form-data export produced (P3.12.5, design D6). */
+export interface FdfExport {
+  contents: string;
+  exported: number;
+}
+
+/**
+ * What an FDF form-data import did (P3.12.5, design D6).
+ *
+ * `skipped` counts values naming no fillable field of this document — reported rather than
+ * dropped silently. `fields` is re-read from the saved copy, as with every fill result.
+ */
+export interface FdfImportResult {
+  path: string;
+  fields: FormField[];
+  imported: number;
+  skipped: number;
+}
+
 export interface AppError {
   code: string;
   message: string;

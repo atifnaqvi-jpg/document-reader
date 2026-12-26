@@ -15,6 +15,7 @@ import { FillSignPanel } from "./FillSignPanel";
 import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { OcrPanel } from "./OcrPanel";
 import { PrepareFormPanel } from "./PrepareFormPanel";
+import { FdfPanel } from "./FdfPanel";
 import { ProtectAction } from "./ProtectDialog";
 import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
 import { selectionForTool } from "./ToolRail";
@@ -324,6 +325,8 @@ export function EditorPane({
           <FillSignPanel documentId={entry.id} page={currentPage} />
         ) : panelTool === "prepare-form" ? (
           <PrepareFormPanel documentId={entry.id} page={currentPage} />
+        ) : panelTool === "fdf" ? (
+          <FdfPanel documentId={entry.id} />
         ) : panelTool === "textedit" ? (
           <TextEditPanel entry={entry} page={currentPage} />
         ) : panelTool === "ocr" ? (

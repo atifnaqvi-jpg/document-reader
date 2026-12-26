@@ -104,6 +104,11 @@ function openPrepareForm() {
   fireEvent.click(within(grid()).getByRole("button", { name: "Prepare Form" }));
 }
 
+function openFdfPanel() {
+  fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+  fireEvent.click(within(grid()).getByRole("button", { name: "Export/Import FDF" }));
+}
+
 function textField(overrides: Partial<FormField> = {}): FormField {
   return {
     name: "customer_name",
@@ -488,5 +493,73 @@ describe("P3.12.4 — auto-detect form fields", () => {
     expect(await within(panel).findByText(/no likely fillable areas/i)).toBeInTheDocument();
     expect(within(panel).queryByRole("list", { name: "Proposed fields" })).toBeNull();
     expect(backend.callsTo("create_form_field")).toHaveLength(0);
+  });
+});
+
+describe("P3.12.5 — FDF form-data import and export", () => {
+  it("exports form field values as FDF through a save dialog and reports the count", async () => {
+    backend = shellWithDocument();
+    backend.on("export_fdf", () => ({
+      contents: "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [ << /T (given) /V (Ada) >> ] >> >>\nendobj\n",
+      exported: 1,
+    }));
+    backend.on("plugin:dialog|save", () => "/books/form-data.fdf");
+    backend.on("save_fdf", () => null);
+    render(<Root />);
+    await openDocument();
+
+    openFdfPanel();
+    const panel = await screen.findByRole("region", { name: "Export/Import FDF" });
+    fireEvent.click(within(panel).getByRole("button", { name: /export fdf/i }));
+
+    await waitFor(() => expect(backend!.callsTo("save_fdf")).toHaveLength(1));
+    expect(backend!.callsTo("export_fdf")[0]).toEqual({ documentId: "maastricht" });
+    const [write] = backend!.callsTo("save_fdf");
+    expect(write.path).toBe("/books/form-data.fdf");
+    expect(String(write.contents)).toContain("%FDF-1.2");
+    expect(await within(panel).findByRole("status")).toHaveTextContent("1 field value");
+  });
+
+  it("writes no FDF file and claims nothing when the save dialog is cancelled", async () => {
+    backend = shellWithDocument();
+    backend.on("export_fdf", () => ({ contents: "%FDF-1.2", exported: 0 }));
+    backend.on("plugin:dialog|save", () => null);
+    render(<Root />);
+    await openDocument();
+
+    openFdfPanel();
+    const panel = await screen.findByRole("region", { name: "Export/Import FDF" });
+    fireEvent.click(within(panel).getByRole("button", { name: /export fdf/i }));
+
+    await waitFor(() => expect(backend!.callsTo("export_fdf")).toHaveLength(1));
+    expect(backend!.callsTo("save_fdf")).toHaveLength(0);
+    expect(within(panel).queryByRole("status")).toBeNull();
+  });
+
+  it("imports an FDF file, names the saved copy and reports skipped values", async () => {
+    backend = shellWithDocument();
+    backend.on("import_fdf", () => ({
+      path: "/books/maastricht-imported.pdf",
+      fields: [textField({ name: "given", value: "Ada" })],
+      imported: 1,
+      skipped: 1,
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openFdfPanel();
+    const panel = await screen.findByRole("region", { name: "Export/Import FDF" });
+    const input = within(panel).getByLabelText(/import fdf/i) as HTMLInputElement;
+    const file = new File(["%FDF-1.2\n"], "form-data.fdf", { type: "application/vnd.fdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(backend!.callsTo("import_fdf")).toHaveLength(1));
+    const call = backend!.callsTo("import_fdf")[0];
+    expect(call.documentId).toBe("maastricht");
+    expect(String(call.contents)).toContain("%FDF-1.2");
+    expect(await within(panel).findByRole("status")).toHaveTextContent(
+      "/books/maastricht-imported.pdf",
+    );
+    expect(within(panel).getByRole("status")).toHaveTextContent("1 skipped");
   });
 });

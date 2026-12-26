@@ -178,6 +178,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "panel",
     find: () => screen.getByRole("region", { name: "Prepare Form" }),
   },
+  fdf: {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Export/Import FDF" }),
+  },
   protect: {
     kind: "dialog",
     trigger: "Protect…",

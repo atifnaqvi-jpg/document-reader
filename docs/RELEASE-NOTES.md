@@ -19,6 +19,44 @@ record. Release tags keep their names.
 
 ---
 
+## 1.10.0 — Forms & signing leftovers: image signatures, form authoring, barcodes, auto-detect, FDF
+
+**DocuPro 1.10.0 — the forms story finished.** Five form and signing capabilities from the P3.12
+phase (`docs/P3.12-forms-leftovers-DESIGN.md`): an image Fill & Sign, a Prepare Form authoring
+panel, QR/PDF417 barcode fields, an auto-detect pass for likely fields, and Adobe FDF form-data
+import/export beside the existing XFDF. Still Windows-only, offline, local-first.
+
+**Awaiting the installer hand test (Q9).** The gate is green and the five rows have landed, but
+no installer built from this tree has been confirmed by the user yet. The phase closes only when
+the user hand-tests the installer.
+
+### What the reader gains
+
+- **Image Fill & Sign** (P3.12.1): a PNG or JPEG placed on the page as a visual signature, with
+  the permanent label *"Visual signature — no cryptographic weight. This is not a digital
+  signature."* No cryptographic badge is shown beside it.
+- **Form field authoring** (P3.12.2): **All tools → Prepare Form** creates a real AcroForm field
+  — text, checkbox, radio group, list box, dropdown or signature — with a name, position, size
+  and required flag, written to a new sibling copy.
+- **Barcode fields** (P3.12.3): QR and PDF417 barcode fields written as real widgets with an
+  `/AP` appearance; no decoding is attempted.
+- **Auto-detect form fields** (P3.12.4): a detect pass proposes likely fillable areas from the
+  page's text runs; a proposal becomes a field only when the user accepts it.
+- **FDF form-data import/export** (P3.12.5): **All tools → Export/Import FDF** carries this
+  form's field values as an Adobe FDF file, beside the existing XFDF support. An import fills
+  only values naming fillable fields of the document and counts the rest.
+
+### What this release does not claim
+
+- No field JavaScript, no tab or calculation order, no barcode decoding.
+- No hosted e-signature service; the visual signature is still not a digital signature.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.9.1 — development version, **not a release** — P3.12 forms & signing leftovers begins
 
 **A development marker, not a shipping artefact.** P3.12 (forms & signing leftovers: image Fill &

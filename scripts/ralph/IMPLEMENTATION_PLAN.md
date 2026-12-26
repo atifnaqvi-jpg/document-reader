@@ -2646,16 +2646,17 @@ The phase **CLOSED at v1.9.0** on 2026-12-25: the user hand-tested `DocuPro_1.9.
 
 ---
 
-## P3.12 — Forms & signing leftovers (scheduled 2026-12-25; target 1.10.0)
+## P3.12 — Forms & signing leftovers — **all rows `[x]` at 1.10.0; awaiting the installer hand test (Q9)**
 
 **Design: `docs/P3.12-forms-leftovers-DESIGN.md` (governed; decisions frozen). Read it before any
-row.** Runs after P3.11. **Not started.**
+row.** Runs after P3.11. **P3.12.1–P3.12.5 are `[x]` at 1.10.0; no row remains startable.** The
+phase is `[~]` until the user confirms an installer (ruling Q9).
 
 - **[x] P3.12.1 — image Fill & Sign.** A PNG/JPEG image placed as a page overlay with the permanent "Visual signature — no cryptographic weight" label; no cryptographic verdict.
 - **[x] P3.12.2 — form field authoring.** A Prepare Form mode creating a field (text, checkbox, radio, list, dropdown, signature) with a name, position, size and required flag, saved as a real AcroForm field.
 - **[x] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
 - **[x] P3.12.4 — auto-detect form fields.** A detect pass proposing fields from the page's text runs; the user accepts a proposal (never auto-created silently).
-- **[ ] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF; Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0.
+- **[x] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF (`editor::xfdf::{export_fdf,parse_fdf}`; commands `export_fdf` / `save_fdf` / `import_fdf`; `FdfPanel` reached from **All tools → Export/Import FDF**; `src-tauri/tests/fdf_form_data.rs` +11, `src-tauri/tests/p3_12_closeout.rs` +2); Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0. Counts: plain **1362/131**, included **1493/0**, Windows floor **1471**; vitest **508 passed in 55 files**.
 
 ---
 

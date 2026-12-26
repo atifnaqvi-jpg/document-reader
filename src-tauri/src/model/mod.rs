@@ -582,16 +582,15 @@ pub enum AppError {
         /// What the field reads after the round trip, quoted for the user.
         found: String,
     },
-    /// P3.3 W7 (R7): a `.fdf` form-data file, refused by name.
+    /// P3.3 W7 (R7) refusal, retained for the **XFDF** import path: a `.fdf` file handed to the
+    /// XFDF parser, refused by name.
     ///
-    /// Ruled out of 1.3.0 on cost, not principle: a second binary container for one import path
-    /// doubles the format surface and gives two parsers a chance to disagree silently. The message
-    /// names XFDF as what *is* supported, because "unsupported" without an alternative is a dead end
-    /// for the user holding the file.
+    /// P3.12.5 (design D6) added FDF import beside XFDF, so an FDF file is no longer unsupported
+    /// in the product — but it is not XFDF, and the XFDF parser must still refuse it by name with
+    /// the FDF import named as the way in, rather than surfacing an XML syntax error.
     #[error(
-        "this is an FDF form-data file, which this build does not read. Import the same form data as \
-         XFDF instead: every viewer that writes FDF can also write XFDF, and XFDF is the format this \
-         build supports"
+        "this is an FDF form-data file, not XFDF. Import it through the FDF import instead; the \
+         two formats are separate"
     )]
     FdfUnsupported,
     /// P3.3 (D5, ruled 2026-11-15 from a real-world hand-test): the document has no fillable form

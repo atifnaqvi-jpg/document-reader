@@ -1703,6 +1703,9 @@ pub mod form_data {
         pub collapsed_duplicates: usize,
         /// `<field>` elements with no `name` attribute. Unaddressable, so unusable.
         pub skipped_nameless: usize,
+        /// Field entries whose value could not be read (an FDF entry that is not a dictionary
+        /// or names an object that is missing). Counted rather than silently dropped.
+        pub skipped_malformed: usize,
     }
 
     /// Refuses any input that is not XFDF, by name, before parsing it.
@@ -1901,5 +1904,524 @@ pub mod form_data {
         writer
             .write_event(event)
             .map_err(|error| AppError::Other(format!("could not write XFDF: {error}")))
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // FDF (P3.12.5, design D6): the Adobe form-data container, added beside XFDF.
+    //
+
+    /// Writes form values as an FDF 1.2 document, so a fill can be carried in the format Acrobat
+    /// and every other viewer exchange.
+    ///
+    /// The shape is the minimal one Acrobat reads: a catalog object carrying `/FDF << /Fields [
+    /// << /T (name) /V (value) >> … ] >>`, and a trailer naming that object as `/Root`. Values are
+    /// PDF literal strings, escaped, or a UTF-16BE hex string when the text is not plain ASCII.
+    pub fn export_fdf(values: &BTreeMap<String, String>) -> Result<String, AppError> {
+        let mut out = String::new();
+        out.push_str("%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [\n");
+        for (name, value) in values {
+            out.push_str("<< /T ");
+            out.push_str(&pdf_text_string(name));
+            out.push_str(" /V ");
+            out.push_str(&pdf_text_string(value));
+            out.push_str(" >>\n");
+        }
+        out.push_str("] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        Ok(out)
+    }
+
+    /// Parses an FDF form-data file into the pairs it carries, in document order.
+    ///
+    /// Reads `/Fields`, following an entry that is an indirect reference to its object; values
+    /// may be literal strings, hex strings (including UTF-16BE with a BOM), or names (the way a
+    /// checkbox state is written). An XML document (XFDF) is refused by name with the XFDF
+    /// import named as the alternative, because a user who handed this path the other format is
+    /// otherwise left with an opaque syntax error.
+    pub fn parse_fdf(contents: &str) -> Result<(Vec<FieldValue>, FormDataReport), AppError> {
+        let head = &contents.as_bytes()[..contents.len().min(8)];
+        if head.starts_with(b"%FDF-") {
+            // FDF proper.
+        } else if contents.trim_start().starts_with('<') {
+            return Err(AppError::Other(
+                "this is an XFDF file, not FDF. Import it through the XFDF import instead; the \
+                 two formats are separate"
+                    .to_string(),
+            ));
+        } else {
+            return Err(AppError::Other(
+                "this file is not readable as FDF: it does not carry the %FDF- header".to_string(),
+            ));
+        }
+
+        let mut parser = FdfParser::new(contents);
+        let root = parser.parse_document()?;
+
+        let catalog = parser
+            .objects
+            .get(&root)
+            .and_then(FdfValue::as_dict)
+            .ok_or_else(|| {
+                AppError::Other("this FDF has no trailer with a /Root object".to_string())
+            })?;
+        let fdf = catalog
+            .get("FDF")
+            .and_then(|catalog| catalog.as_dict())
+            .ok_or_else(|| AppError::Other("this FDF has no /FDF catalog entry".to_string()))?;
+        let fields = fdf
+            .get("Fields")
+            .and_then(|fields| fields.as_array())
+            .ok_or_else(|| AppError::Other("this FDF has no /Fields array".to_string()))?;
+
+        let mut values = Vec::new();
+        let mut report = FormDataReport::default();
+        for entry in fields {
+            let dictionary = match entry {
+                FdfValue::Dictionary(dictionary) => dictionary,
+                FdfValue::Reference(_id) => match entry.referenced(&parser.objects) {
+                    Some(FdfValue::Dictionary(dictionary)) => dictionary,
+                    _ => {
+                        report.skipped_malformed += 1;
+                        continue;
+                    }
+                },
+                _ => {
+                    report.skipped_malformed += 1;
+                    continue;
+                }
+            };
+            let name = dictionary
+                .get("T")
+                .and_then(FdfValue::as_text)
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty());
+            let value = match dictionary.get("V") {
+                Some(value) => value.as_text().unwrap_or_default(),
+                None => String::new(),
+            };
+            match name {
+                Some(name) => values.push(FieldValue { name, value }),
+                None => report.skipped_nameless += 1,
+            }
+        }
+
+        Ok((values, report))
+    }
+
+    /// A literal PDF string for `text`, escaped, or a hex UTF-16BE string when the text carries
+    /// a character outside printable ASCII (the spelling Acrobat reads for non-ASCII values).
+    fn pdf_text_string(text: &str) -> String {
+        if text
+            .chars()
+            .all(|c| (c as u32) >= 0x20 && (c as u32) < 0x7f)
+        {
+            let mut out = String::from("(");
+            for character in text.chars() {
+                match character {
+                    '(' | ')' | '\\' => {
+                        out.push('\\');
+                        out.push(character);
+                    }
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    other => out.push(other),
+                }
+            }
+            out.push(')');
+            return out;
+        }
+
+        // UTF-16BE with a BOM, hex-encoded.
+        let mut out = String::from("<FEFF");
+        for unit in text.encode_utf16() {
+            out.push_str(&format!("{unit:04X}"));
+        }
+        out.push('>');
+        out
+    }
+
+    /// The PDF object syntax FDF uses, parsed just far enough to read `/Fields`.
+    enum FdfValue {
+        Dictionary(BTreeMap<String, FdfValue>),
+        Array(Vec<FdfValue>),
+        Text(String),
+        Name(String),
+        Reference(u32),
+        Number,
+        Null,
+    }
+
+    impl FdfValue {
+        fn as_dict(&self) -> Option<&BTreeMap<String, FdfValue>> {
+            match self {
+                FdfValue::Dictionary(dictionary) => Some(dictionary),
+                _ => None,
+            }
+        }
+
+        fn as_array(&self) -> Option<&[FdfValue]> {
+            match self {
+                FdfValue::Array(array) => Some(array),
+                _ => None,
+            }
+        }
+
+        fn as_text(&self) -> Option<String> {
+            match self {
+                FdfValue::Text(text) | FdfValue::Name(text) => Some(text.clone()),
+                _ => None,
+            }
+        }
+
+        fn referenced<'a>(&self, objects: &'a BTreeMap<u32, FdfValue>) -> Option<&'a FdfValue> {
+            match self {
+                FdfValue::Reference(id) => objects.get(id),
+                _ => None,
+            }
+        }
+    }
+
+    struct FdfParser<'a> {
+        input: &'a [u8],
+        at: usize,
+        objects: BTreeMap<u32, FdfValue>,
+    }
+
+    impl<'a> FdfParser<'a> {
+        fn new(input: &'a str) -> Self {
+            Self {
+                input: input.as_bytes(),
+                at: 0,
+                objects: BTreeMap::new(),
+            }
+        }
+
+        fn parse_document(&mut self) -> Result<u32, AppError> {
+            let mut root: Option<u32> = None;
+            loop {
+                self.skip_space_and_comments();
+                if self.at >= self.input.len() {
+                    break;
+                }
+                // `N G obj … endobj` — read the object and record it by number.
+                let save = self.at;
+                if let Some((id, next)) = self.try_object_header() {
+                    self.at = next;
+                    let value = self.parse_value()?;
+                    self.objects.insert(id, value);
+                    continue;
+                }
+                self.at = save;
+
+                let token = self.read_keyword();
+                if token == "trailer" {
+                    let value = self.parse_value()?;
+                    if let Some(dictionary) = value.as_dict() {
+                        if let Some(FdfValue::Reference(found)) = dictionary.get("Root") {
+                            root = Some(*found);
+                        }
+                    }
+                } else if token == "endobj" {
+                    continue;
+                } else if self.at == save {
+                    // Unrecognised byte; skip it so a stray comment cannot stall the loop.
+                    self.at += 1;
+                }
+            }
+            root.ok_or_else(|| {
+                AppError::Other("this FDF has no trailer with a /Root object".to_string())
+            })
+        }
+
+        fn try_object_header(&mut self) -> Option<(u32, usize)> {
+            let start = self.at;
+            let first = self.read_integer()?;
+            self.skip_space_and_comments();
+            let second = self.read_integer()?;
+            self.skip_space_and_comments();
+            let keyword = self.read_keyword();
+            if keyword == "obj" {
+                let _ = second;
+                Some((first, self.at))
+            } else {
+                self.at = start;
+                None
+            }
+        }
+
+        fn skip_space_and_comments(&mut self) {
+            loop {
+                while self.at < self.input.len() && self.input[self.at].is_ascii_whitespace() {
+                    self.at += 1;
+                }
+                if self.at < self.input.len() && self.input[self.at] == b'%' {
+                    while self.at < self.input.len() && self.input[self.at] != b'\n' {
+                        self.at += 1;
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
+
+        fn parse_value(&mut self) -> Result<FdfValue, AppError> {
+            self.skip_space_and_comments();
+            if self.at >= self.input.len() {
+                return Err(AppError::Other(
+                    "the FDF ends before its value is complete".to_string(),
+                ));
+            }
+            match self.input[self.at] {
+                b'<' if self.input.get(self.at + 1) == Some(&b'<') => self.parse_dictionary(),
+                b'[' => self.parse_array(),
+                b'(' => self.parse_literal_string().map(FdfValue::Text),
+                b'<' => self.parse_hex_string().map(FdfValue::Text),
+                b'/' => self.parse_name().map(FdfValue::Name),
+                _ => {
+                    // A number, an indirect reference, `null`, or a bare keyword.
+                    let start = self.at;
+                    let token = self.read_keyword();
+                    if token == "null" {
+                        return Ok(FdfValue::Null);
+                    }
+                    if let Ok(number) = token.parse::<u32>() {
+                        let after_number = self.at;
+                        self.skip_space_and_comments();
+                        if let Some(generation) = self.try_plain_integer() {
+                            self.skip_space_and_comments();
+                            let keyword = self.read_keyword();
+                            if keyword == "R" {
+                                let _ = generation;
+                                return Ok(FdfValue::Reference(number));
+                            }
+                        }
+                        self.at = after_number;
+                        return Ok(FdfValue::Number);
+                    }
+                    self.at = start;
+                    let _ = self.read_keyword();
+                    Ok(FdfValue::Null)
+                }
+            }
+        }
+
+        fn parse_dictionary(&mut self) -> Result<FdfValue, AppError> {
+            // Consume `<<`.
+            self.at += 2;
+            let mut dictionary = BTreeMap::new();
+            loop {
+                self.skip_space_and_comments();
+                if self.at + 1 < self.input.len()
+                    && self.input[self.at] == b'>'
+                    && self.input[self.at + 1] == b'>'
+                {
+                    self.at += 2;
+                    return Ok(FdfValue::Dictionary(dictionary));
+                }
+                if self.at >= self.input.len() {
+                    return Err(AppError::Other(
+                        "the FDF ends before its dictionary is closed".to_string(),
+                    ));
+                }
+                if self.input[self.at] != b'/' {
+                    return Err(AppError::Other(
+                        "the FDF dictionary has a key that is not a name".to_string(),
+                    ));
+                }
+                let key = self.parse_name()?;
+                let value = self.parse_value()?;
+                dictionary.insert(key, value);
+            }
+        }
+
+        fn parse_array(&mut self) -> Result<FdfValue, AppError> {
+            self.at += 1;
+            let mut array = Vec::new();
+            loop {
+                self.skip_space_and_comments();
+                if self.at >= self.input.len() {
+                    return Err(AppError::Other(
+                        "the FDF ends before its array is closed".to_string(),
+                    ));
+                }
+                if self.input[self.at] == b']' {
+                    self.at += 1;
+                    return Ok(FdfValue::Array(array));
+                }
+                array.push(self.parse_value()?);
+            }
+        }
+
+        fn parse_literal_string(&mut self) -> Result<String, AppError> {
+            self.at += 1;
+            let mut bytes = Vec::new();
+            let mut depth = 1usize;
+            while self.at < self.input.len() {
+                let byte = self.input[self.at];
+                self.at += 1;
+                match byte {
+                    b'\\' => {
+                        if self.at >= self.input.len() {
+                            break;
+                        }
+                        let escaped = self.input[self.at];
+                        self.at += 1;
+                        match escaped {
+                            b'n' => bytes.push(b'\n'),
+                            b'r' => bytes.push(b'\r'),
+                            b't' => bytes.push(b'\t'),
+                            b'b' => bytes.push(0x08),
+                            b'f' => bytes.push(0x0c),
+                            b'(' | b')' | b'\\' => bytes.push(escaped),
+                            b'\n' => {}
+                            b'\r' => {
+                                if self.input.get(self.at) == Some(&b'\n') {
+                                    self.at += 1;
+                                }
+                            }
+                            b'0'..=b'7' => {
+                                let mut value = u32::from(escaped - b'0');
+                                for _ in 0..2 {
+                                    match self.input.get(self.at) {
+                                        Some(next @ b'0'..=b'7') => {
+                                            value = value * 8 + u32::from(next - b'0');
+                                            self.at += 1;
+                                        }
+                                        _ => break,
+                                    }
+                                }
+                                bytes.push((value & 0xFF) as u8);
+                            }
+                            other => bytes.push(other),
+                        }
+                    }
+                    b'(' => {
+                        depth += 1;
+                        bytes.push(byte);
+                    }
+                    b')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Ok(decode_pdf_string(&bytes));
+                        }
+                        bytes.push(byte);
+                    }
+                    other => bytes.push(other),
+                }
+            }
+            Err(AppError::Other(
+                "the FDF ends inside an unclosed string".to_string(),
+            ))
+        }
+
+        fn parse_hex_string(&mut self) -> Result<String, AppError> {
+            self.at += 1;
+            let mut digits = Vec::new();
+            while self.at < self.input.len() {
+                let byte = self.input[self.at];
+                self.at += 1;
+                match byte {
+                    b'>' => {
+                        let mut bytes = Vec::with_capacity(digits.len() / 2);
+                        let mut index = 0;
+                        while index + 1 < digits.len() {
+                            let pair = [digits[index], digits[index + 1]];
+                            let text = std::str::from_utf8(&pair).unwrap_or("00");
+                            let value = u8::from_str_radix(text, 16).unwrap_or(0);
+                            bytes.push(value);
+                            index += 2;
+                        }
+                        return Ok(decode_pdf_string(&bytes));
+                    }
+                    b if b.is_ascii_hexdigit() => digits.push(b),
+                    b if b.is_ascii_whitespace() => {}
+                    _ => {
+                        return Err(AppError::Other(
+                            "the FDF has a hex string that is not hex".to_string(),
+                        ))
+                    }
+                }
+            }
+            Err(AppError::Other(
+                "the FDF ends inside an unclosed hex string".to_string(),
+            ))
+        }
+
+        fn parse_name(&mut self) -> Result<String, AppError> {
+            self.at += 1;
+            let start = self.at;
+            while self.at < self.input.len() {
+                let byte = self.input[self.at];
+                if byte.is_ascii_whitespace()
+                    || matches!(byte, b'/' | b'[' | b']' | b'(' | b')' | b'<' | b'>' | b'%')
+                {
+                    break;
+                }
+                self.at += 1;
+            }
+            let raw = &self.input[start..self.at];
+            // `#xx` escapes a byte in a PDF name (7.3.5).
+            let mut out = Vec::new();
+            let mut index = 0;
+            while index < raw.len() {
+                if raw[index] == b'#' && index + 2 < raw.len() {
+                    let hex = std::str::from_utf8(&raw[index + 1..index + 3]).unwrap_or("");
+                    if let Ok(value) = u8::from_str_radix(hex, 16) {
+                        out.push(value);
+                        index += 3;
+                        continue;
+                    }
+                }
+                out.push(raw[index]);
+                index += 1;
+            }
+            Ok(decode_pdf_string(&out))
+        }
+
+        fn read_keyword(&mut self) -> String {
+            self.skip_space_and_comments();
+            let start = self.at;
+            while self.at < self.input.len() {
+                let byte = self.input[self.at];
+                if byte.is_ascii_whitespace()
+                    || matches!(byte, b'/' | b'[' | b']' | b'(' | b')' | b'<' | b'>' | b'%')
+                {
+                    break;
+                }
+                self.at += 1;
+            }
+            String::from_utf8_lossy(&self.input[start..self.at]).to_string()
+        }
+
+        fn read_integer(&mut self) -> Option<u32> {
+            self.try_plain_integer()
+        }
+
+        fn try_plain_integer(&mut self) -> Option<u32> {
+            let start = self.at;
+            while self.at < self.input.len() && self.input[self.at].is_ascii_digit() {
+                self.at += 1;
+            }
+            if self.at == start {
+                return None;
+            }
+            std::str::from_utf8(&self.input[start..self.at])
+                .ok()?
+                .parse::<u32>()
+                .ok()
+        }
+    }
+
+    /// Decodes a PDF text string: a `FE FF` BOM means UTF-16BE (7.9.2), anything else UTF-8
+    /// (this build's own exports are UTF-8; PDFDocEncoding agrees with it in the ASCII range).
+    fn decode_pdf_string(bytes: &[u8]) -> String {
+        if bytes.starts_with(&[0xFE, 0xFF]) {
+            let units: Vec<u16> = bytes[2..]
+                .chunks_exact(2)
+                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .collect();
+            return String::from_utf16_lossy(&units);
+        }
+        String::from_utf8_lossy(bytes).to_string()
     }
 }

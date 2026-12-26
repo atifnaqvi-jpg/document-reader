@@ -91,6 +91,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     needsDocument: true,
   },
   {
+    id: "fdf",
+    label: "Export/Import FDF",
+    hint: "Carry this form's field values as an Adobe FDF file",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
     id: "protect",
     label: "Protect a PDF",
     hint: "Write a copy with a password and permissions",
@@ -199,4 +206,5 @@ export type PanelToolId =
   | "ocr"
   | "protect"
   | "certificate"
-  | "prepare-form";
+  | "prepare-form"
+  | "fdf";

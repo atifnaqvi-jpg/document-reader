@@ -1495,6 +1495,45 @@ where
     form.fill_and_save(target, values, exists)
 }
 
+/// The field values a document currently carries, one per named field that has a `/V`.
+///
+/// This is what a form-data export writes: the values the *document* holds, not the values a
+/// caller asked for, so a fill that did not stick cannot be exported as if it had.
+pub fn exportable_values(form: &OpenForm) -> BTreeMap<String, String> {
+    form.fields()
+        .iter()
+        .filter_map(|field| {
+            field
+                .value
+                .as_ref()
+                .map(|value| (field.name.clone(), value.clone()))
+        })
+        .collect()
+}
+
+/// Plans a form-data import: one [`FillValue`] per value naming a **fillable** field of `form`,
+/// and the count of values left out because they name no fillable field.
+///
+/// A form-data file may come from another document or another viewer and carry names this form
+/// does not have; the caller reports the skipped count rather than pretending every value landed.
+pub fn plan_fill_from_values(
+    form: &OpenForm,
+    values: &BTreeMap<String, String>,
+) -> (Vec<FillValue>, usize) {
+    let mut fills = Vec::new();
+    let mut skipped = 0usize;
+    for (name, value) in values {
+        match form.field(name) {
+            Some(field) if field.is_fillable() => fills.push(FillValue {
+                name: name.clone(),
+                value: value.clone(),
+            }),
+            _ => skipped += 1,
+        }
+    }
+    (fills, skipped)
+}
+
 impl OpenForm {
     /// Validates, writes, and verifies. See [`fill_to`] for the order and why.
     fn fill_and_save<F>(

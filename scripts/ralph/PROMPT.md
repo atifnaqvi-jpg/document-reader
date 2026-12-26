@@ -52,22 +52,26 @@ Design: `docs/P3.10-view-modes-DESIGN.md`. Do not reopen a P3.10 row.
 **`P3.11` is closed** at v1.9.0 (2026-12-25) — all six rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.11-reading-comfort-DESIGN.md`. Do not reopen a P3.11 row.
 
-**`P3.12` — forms & signing leftovers — is the phase you work now.** Its design is
-`docs/P3.12-forms-leftovers-DESIGN.md` (governed; decisions frozen). **P3.12.5 is the row you work now**, in that order: the five rows are
-in `IMPLEMENTATION_PLAN.md` § P3.12. After P3.12: **P3.13 — text editing polish**
-(`docs/P3.13-text-editing-polish-DESIGN.md`, rows P3.13.1–P3.13.3). **Read the design note before
-the row.** Not in scope: everything else in `docs/P3-PLAN.md` §2. Do not reopen any closed
-decision.
+**`P3.12` — forms & signing leftovers — is complete in its rows** (P3.12.1–P3.12.5 all `[x]` at
+1.10.0; design `docs/P3.12-forms-leftovers-DESIGN.md`). The phase is `[~]` awaiting the installer
+hand test (Q9). Do not reopen a P3.12 row.
+
+**`P3.13` — text editing polish — is the phase you work now.** Its design is
+`docs/P3.13-text-editing-polish-DESIGN.md` (governed; decisions frozen). **P3.13.1 is the row
+you work now**, in that order: the three rows are in `IMPLEMENTATION_PLAN.md` § P3.13. **Read the
+design note before the row.** Not in scope: everything else in `docs/P3-PLAN.md` §2. Do not
+reopen any closed decision.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
 - **Do not redo the closed rows.** Every `D` row (P3.7d), every `P3.7` row and every `S` row is
   `[x]`. Do not reopen a closed row to have something to do.
-- **The hand tests are the user's, not yours.** P3.7.1–P3.7.7 and P2.7.6 are `[~]`: gate-green,
-  awaiting confirmation of an installer (Q9). That is a human step.
-- **P3.12 has one startable row** (P3.12.5), all `[ ]` in `IMPLEMENTATION_PLAN.md`
-  § P3.12; then P3.13 follows. When a phase's rows are all `[x]` the phase is `[~]` until the
-  user confirms the installer (Q9).
+- **The hand tests are the user's, not yours.** P3.7.1–P3.7.7, P2.7.6, P3.11.1–P3.11.6 and
+  P3.12.1–P3.12.5 are `[~]`: gate-green, awaiting confirmation of an installer (Q9). That is a
+  human step.
+- **P3.13 has three startable rows** (P3.13.1–P3.13.3), all `[ ]` in `IMPLEMENTATION_PLAN.md`
+  § P3.13. When a phase's rows are all `[x]` the phase is `[~]` until the user confirms the
+  installer (Q9).
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
   looking for stale documents and write guards for them whenever the phase was out of rows. That
   was open-ended by construction — there is always another stale sentence — and it kept the loop
@@ -118,8 +122,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1349 passed, 131 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1480 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1362 passed, 131 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1493 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

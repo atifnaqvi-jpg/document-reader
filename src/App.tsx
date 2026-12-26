@@ -250,6 +250,8 @@ function Workspace() {
       else if (entry.id === "redact") setPanelTool("redact");
       else if (entry.id === "fillsign") setPanelTool("fillsign");
       else if (entry.id === "prepare-form") setPanelTool("prepare-form");
+      // P3.12.5: FDF form-data import/export lives in its own panel beside the page.
+      else if (entry.id === "fdf") setPanelTool("fdf");
       // P3.7.6: the text picker was the last settings block mounted above the page; it is now the
       // `textedit` panel, opened from this card like every other tool.
       else if (entry.id === "textedit") setPanelTool("textedit");

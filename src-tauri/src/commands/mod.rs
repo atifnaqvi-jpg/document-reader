@@ -1479,6 +1479,117 @@ pub fn detect_form_fields(
     crate::editor::detect::detect_fields(&bytes, page)
 }
 
+/// What an FDF export produced.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FdfExport {
+    pub contents: String,
+    pub exported: usize,
+}
+
+/// Exports a document's form-data values as FDF (P3.12.5, design D6).
+///
+/// The values are read back from the document itself, so an unfilled field exports nothing and a
+/// value that did not persist cannot be exported as if it had. An empty form is still a valid
+/// FDF document — the caller reports `exported: 0` rather than refusing, because "this form is
+/// blank" is a fact about the form, not a failed export.
+#[tauri::command]
+pub fn export_fdf(db: State<'_, Db>, document_id: String) -> Result<FdfExport, AppError> {
+    let path = document_path(&db, &document_id)?;
+    let bytes = std::fs::read(&path)
+        .map_err(|error| AppError::Other(format!("could not read {path}: {error}")))?;
+    let form = crate::editor::forms::open_bytes(bytes)?;
+    let values = crate::editor::forms::exportable_values(&form);
+    let contents = xfdf::form_data::export_fdf(&values)?;
+    Ok(FdfExport {
+        contents,
+        exported: values.len(),
+    })
+}
+
+/// Writes an FDF export to a path the user chose (`save_xfdf`'s counterpart).
+#[tauri::command]
+pub fn save_fdf(contents: String, path: String) -> Result<(), AppError> {
+    std::fs::write(&path, contents)
+        .map_err(|error| AppError::Other(format!("could not write {path}: {error}")))
+}
+
+/// What an FDF import did: where the copy was written, its fields as they now read, and how many
+/// values were taken and skipped.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FdfImportResult {
+    pub path: String,
+    pub fields: Vec<FormField>,
+    pub imported: usize,
+    pub skipped: usize,
+}
+
+/// Imports an FDF form-data file into a document's form (P3.12.5, design D6).
+///
+/// The same "proposal vs write" split as the fill path: the parsed values are matched against the
+/// form's **fillable** fields first (`plan_fill_from_values`), and only the matches are written —
+/// into a new sibling copy, never the original, through the same incremental writer the fill
+/// commands use. Values naming no fillable field are counted and reported rather than silently
+/// dropped or refused one by one. A file carrying no value that matches leaves the document
+/// untouched, with one refusal naming the counts.
+///
+/// Gated at `EditKind::FormFill` before anything is written: this is form data, and the
+/// certification levels treat it as the fill commands do (refused at `P=1`).
+#[tauri::command]
+pub fn import_fdf(
+    app: AppHandle,
+    db: State<'_, Db>,
+    document_id: String,
+    contents: String,
+) -> Result<FdfImportResult, AppError> {
+    let original_path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &original_path,
+        crate::editor::signature::editpolicy::EditKind::FormFill,
+    )?;
+
+    let (parsed, mut report) = xfdf::form_data::parse_fdf(&contents)?;
+    let values = xfdf::form_data::values(&parsed, &mut report);
+    if values.is_empty() {
+        return Err(AppError::Other(
+            "this FDF carries no field values to import".to_string(),
+        ));
+    }
+
+    let original_bytes = std::fs::read(&original_path)
+        .map_err(|error| AppError::Other(format!("could not read {original_path}: {error}")))?;
+    let form = crate::editor::forms::open_bytes(original_bytes)?;
+    let (fills, skipped) = crate::editor::forms::plan_fill_from_values(&form, &values);
+    if fills.is_empty() {
+        return Err(AppError::Other(format!(
+            "none of the {} value(s) in this FDF names a fillable field of this document",
+            values.len()
+        )));
+    }
+
+    let target = crate::editor::save::next_edited_path(Path::new(&original_path), |candidate| {
+        candidate.exists()
+    })?;
+    let outcome =
+        crate::editor::forms::fill_to(Path::new(&original_path), &target, &fills, |candidate| {
+            candidate.exists()
+        })?;
+
+    // Re-read from the bytes on disk, exactly as the fill commands do.
+    let written = std::fs::read(&outcome.path)
+        .map_err(|error| AppError::Other(format!("could not read {}: {error}", outcome.path)))?;
+    let fields = crate::editor::forms::open_bytes(written)?.fields().to_vec();
+
+    announce_change(app, document_id);
+    Ok(FdfImportResult {
+        path: outcome.path,
+        fields,
+        imported: fills.len(),
+        skipped,
+    })
+}
+
 /// Re-inserts a deleted annotation under its original id, for undo (P2-D7).
 ///
 /// Takes the whole row rather than rebuilding it from the current DB state: the row is

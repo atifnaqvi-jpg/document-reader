@@ -14,6 +14,8 @@ import type {
   DetectedField,
   DefaultPdfStatus,
   DocumentMeta,
+  FdfExport,
+  FdfImportResult,
   FillResult,
   NewFormField,
   FormField,
@@ -275,6 +277,18 @@ export const importXfdf = (documentId: string, contents: string) =>
 /** Writes an export to the path the user chose in the save dialog. */
 export const saveXfdf = (contents: string, path: string) =>
   invoke<null>("save_xfdf", { contents, path });
+
+/** Exports a document's form-data values as FDF (P3.12.5, design D6). */
+export const exportFdf = (documentId: string) =>
+  invoke<FdfExport>("export_fdf", { documentId });
+
+/** Writes an FDF export to the path the user chose in the save dialog. */
+export const saveFdf = (contents: string, path: string) =>
+  invoke<null>("save_fdf", { contents, path });
+
+/** Imports an FDF form-data file into a document's form (P3.12.5, design D6). */
+export const importFdf = (documentId: string, contents: string) =>
+  invoke<FdfImportResult>("import_fdf", { documentId, contents });
 
 /** Only the annotations on one page, which is what the overlay renders. */
 export const listPageAnnotations = (documentId: string, page: number) =>

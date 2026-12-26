@@ -254,7 +254,9 @@ fn read(relative: &str) -> String {
 /// a page with no labels proposes nothing, repeated labels get distinct names, proposals stay
 /// inside the page box, an out-of-range page is refused, and detection leaves the bytes alone).
 /// None is `#[ignore]`d, so `1480 - 131 = 1349` holds.
-pub const PLAIN_PASSED: usize = 1349;
+/// 2026-12-26 (P3.12.5): 1349 -> **1362**, +13 plain tests: 11 in `tests/fdf_form_data.rs` and 2
+/// in `tests/p3_12_closeout.rs`. None is `#[ignore]`d, so `1493 - 131 = 1362` holds.
+pub const PLAIN_PASSED: usize = 1362;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -390,7 +392,8 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-25 (P3.12.2): 1460 -> **1466**, the same +6 cross-platform form-authoring tests.
 /// 2026-12-26 (P3.12.3): 1466 -> **1473**, the same +7 cross-platform barcode-field tests.
 /// 2026-12-26 (P3.12.4): 1473 -> **1480**, the same +7 cross-platform form-detect tests.
-pub const INCLUDED_PASSED: usize = 1480;
+/// 2026-12-26 (P3.12.5): 1480 -> **1493**, the same +13 cross-platform FDF and close-out tests.
+pub const INCLUDED_PASSED: usize = 1493;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -449,7 +452,8 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-25 (P3.12.2): 1329 -> **1335**, the same +6 form-authoring tests.
 /// 2026-12-26 (P3.12.3): 1335 -> **1342**, the same +7 barcode-field tests.
 /// 2026-12-26 (P3.12.4): 1342 -> **1349**, the same +7 form-detect tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1349;
+/// 2026-12-26 (P3.12.5): 1349 -> **1362**, the same +13 cross-platform FDF and close-out tests.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1362;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -616,7 +620,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1349;
 /// `1473 - 3 - 20 + 3 - 1 - 1 = 1451`.
 /// 2026-12-26 (P3.12.4): 1451 -> **1458**, the same +7 cross-platform form-detect tests.
 /// `1480 - 3 - 20 + 3 - 1 - 1 = 1458`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1458;
+/// 2026-12-26 (P3.12.5): 1458 -> **1471**, the same +13 cross-platform FDF and close-out tests.
+/// `1493 - 3 - 20 + 3 - 1 - 1 = 1471`.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1471;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
