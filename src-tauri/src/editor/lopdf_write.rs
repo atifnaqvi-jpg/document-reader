@@ -31,6 +31,23 @@ pub fn annotation_dictionary(
     opacity: f32,
     contents: Option<&str>,
 ) -> Result<Dictionary, AppError> {
+    annotation_dictionary_with_size(document, kind, rect, color, opacity, contents, None)
+}
+
+/// Like [`annotation_dictionary`], with an explicit free-text font size.
+///
+/// Only a typed signature uses it: its text is fitted to the box the user drew, so the
+/// appearance and `/DA` must both carry that size. Every other caller passes `None` and keeps
+/// the 12pt default.
+pub fn annotation_dictionary_with_size(
+    document: &mut Document,
+    kind: AnnotationKind,
+    rect: PdfRect,
+    color: (f32, f32, f32),
+    opacity: f32,
+    contents: Option<&str>,
+    font_size: Option<f32>,
+) -> Result<Dictionary, AppError> {
     let rect = rect.normalised();
     if !rect.is_drawable() {
         return Err(AppError::Other(
@@ -141,8 +158,9 @@ pub fn annotation_dictionary(
 
             let width = rect.width();
             let height = rect.height();
+            let size = font_size.unwrap_or(appearance::FREE_TEXT_SIZE);
             let appearance_stream =
-                appearance::free_text_appearance(text, width, height, color, mode);
+                appearance::free_text_appearance_sized(text, width, height, color, mode, size);
             let appearance_id = document.add_object(appearance_stream);
 
             // `/DA` is resolved against the annotation's own `/DR`, not against the page and
@@ -164,7 +182,7 @@ pub fn annotation_dictionary(
                     Object::Real(color.1),
                     Object::Real(color.2),
                 ]),
-                "DA" => Object::string_literal(appearance::FREE_TEXT_DA),
+                "DA" => Object::string_literal(appearance::free_text_da(size)),
                 "DR" => dictionary! {
                     "Font" => dictionary! {
                         appearance::FREE_TEXT_FONT => Object::Reference(font_id),
@@ -236,23 +254,52 @@ pub fn ink_annotation_dictionary(
     opacity: f32,
     contents: Option<&str>,
 ) -> Result<Dictionary, AppError> {
-    let rect = rect.normalised();
+    // A dot (a single-point stroke, or a click) has no path bounds and a straight line has
+    // zero extent on one axis, so the caller's bounds can be smaller than the pen. The round
+    // caps paint half the pen width outside the path, and a zero-size `/Rect` is refused as
+    // too small -- both would make a legitimate dot unsaveable. Expand to at least the pen
+    // size so the whole mark fits inside its own box (hand test 2026-12-27 round 3: the dot of
+    // a small "i" never showed).
+    let mut rect = rect.normalised();
+    let minimum = appearance::INK_STROKE_WIDTH + 0.5;
+    if rect.width() < minimum {
+        let centre = (rect.x0 + rect.x1) / 2.0;
+        rect.x0 = centre - minimum / 2.0;
+        rect.x1 = centre + minimum / 2.0;
+    }
+    if rect.height() < minimum {
+        let centre = (rect.y0 + rect.y1) / 2.0;
+        rect.y0 = centre - minimum / 2.0;
+        rect.y1 = centre + minimum / 2.0;
+    }
     if !rect.is_drawable() {
         return Err(AppError::Other(
             "annotation area is too small to draw".to_string(),
         ));
     }
 
+    // A single-point stroke is a dot. The spec requires at least two points per `/InkList`
+    // path, so a one-point stroke is written as two coincident points; the appearance draws
+    // the dot itself with a round-capped hairline.
     let ink_list: Vec<Object> = strokes
         .iter()
-        .filter(|stroke| stroke.len() >= 2)
+        .filter(|stroke| !stroke.is_empty())
         .map(|stroke| {
-            Object::Array(
-                stroke
-                    .iter()
-                    .flat_map(|(x, y)| [Object::Real(*x), Object::Real(*y)])
-                    .collect(),
-            )
+            let mut numbers: Vec<Object> = Vec::new();
+            let mut points = stroke.iter();
+            if let Some((x, y)) = points.next() {
+                numbers.push(Object::Real(*x));
+                numbers.push(Object::Real(*y));
+                if stroke.len() == 1 {
+                    numbers.push(Object::Real(*x));
+                    numbers.push(Object::Real(*y));
+                }
+            }
+            for (x, y) in points {
+                numbers.push(Object::Real(*x));
+                numbers.push(Object::Real(*y));
+            }
+            Object::Array(numbers)
         })
         .collect();
 
@@ -267,11 +314,17 @@ pub fn ink_annotation_dictionary(
     // save-and-vanish failure that A-2 found in flattening, arrived at from the other side.
     let drawable: Vec<Vec<(f32, f32)>> = strokes
         .iter()
-        .filter(|stroke| stroke.len() >= 2)
+        .filter(|stroke| !stroke.is_empty())
         .cloned()
         .collect();
-    let appearance_stream =
-        appearance::ink_appearance(&drawable, rect.width(), rect.height(), color);
+    let appearance_stream = appearance::ink_appearance(
+        &drawable,
+        rect.x0,
+        rect.y0,
+        rect.width(),
+        rect.height(),
+        color,
+    );
     let appearance_id = document.add_object(appearance_stream);
 
     let mut dictionary = dictionary! {
@@ -871,19 +924,76 @@ mod tests {
 
     #[test]
     fn rejects_an_ink_annotation_with_no_drawable_strokes() {
-        // A single-point stroke cannot be drawn; silently writing it would create
-        // an invisible annotation the user cannot find or delete.
+        // An empty stroke list draws nothing; silently writing it would create an invisible
+        // annotation the user cannot find or delete. A single point, by contrast, is a dot and
+        // is written (see the dot test below).
         let mut document = one_page_pdf();
         let error = ink_annotation_dictionary(
             &mut document,
             sample_rect(),
-            &[vec![(10.0, 10.0)], vec![]],
+            &[vec![], vec![]],
             (0.0, 0.0, 1.0),
             0.6,
             None,
         )
         .unwrap_err();
         assert!(error.to_string().contains("no drawable strokes"));
+    }
+
+    #[test]
+    fn a_single_point_ink_stroke_is_written_as_a_dot() {
+        // Hand test 2026-12-27 round 3: a tap was dropped as "nothing drawable". A dot must be
+        // saved: a non-degenerate `/Rect` enclosing the pen, a two-point `/InkList` entry (the
+        // spec minimum), and an appearance that strokes a round-capped segment.
+        let mut document = one_page_pdf();
+        let page_id = first_page(&document);
+        let annotation = ink_annotation_dictionary(
+            &mut document,
+            PdfRect {
+                x0: 100.0,
+                y0: 500.0,
+                x1: 100.0,
+                y1: 500.0,
+            },
+            &[vec![(100.0, 500.0)]],
+            (0.0, 0.0, 0.0),
+            1.0,
+            None,
+        )
+        .unwrap();
+        attach_annotation(&mut document, page_id, annotation).unwrap();
+
+        let reloaded = Document::load_mem(&save_to_bytes(&mut document).unwrap()).unwrap();
+        let annotations = reloaded
+            .get_page_annotations(first_page(&reloaded))
+            .unwrap();
+        let dot = &annotations[0];
+        let rect: Vec<f32> = numbers(dot.get(b"Rect").unwrap());
+        assert!(
+            rect[2] - rect[0] > 0.5 && rect[3] - rect[1] > 0.5,
+            "a dot's Rect must not be degenerate: {rect:?}"
+        );
+        let ink_list = dot.get(b"InkList").and_then(Object::as_array).unwrap();
+        assert_eq!(
+            ink_list[0].as_array().unwrap().len(),
+            4,
+            "a one-point stroke must be written as two coincident points"
+        );
+        let stream_id = dot
+            .get(b"AP")
+            .and_then(Object::as_dict)
+            .and_then(|ap| ap.get(b"N"))
+            .and_then(Object::as_reference)
+            .unwrap();
+        let stream = reloaded.get_object(stream_id).unwrap().as_stream().unwrap();
+        let content = lopdf::content::Content::decode(&stream.content).unwrap();
+        assert!(
+            content
+                .operations
+                .iter()
+                .any(|operation| operation.operator == "S"),
+            "the dot must be stroked, got {content:?}"
+        );
     }
 
     #[test]

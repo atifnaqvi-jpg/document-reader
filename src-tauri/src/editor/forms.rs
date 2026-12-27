@@ -1314,20 +1314,29 @@ fn build_field_label(
     page_id: ObjectId,
 ) -> Result<ObjectId, AppError> {
     const LABEL_SIZE: f32 = 10.0;
+    const LABEL_PADDING: f32 = 4.0;
     let text = field.name.trim();
     let text = if text.is_empty() { "Field" } else { text };
-    let _ = LABEL_SIZE;
-    // A wider box than the text needs: the full name is the point of the label.
-    let width = (text.chars().count() as f32 * 5.0 + 6.0).max(24.0);
-    let height = 13.0_f32;
+    // Measured, not estimated: the old `chars * 5.0 + 6.0` box was narrower than the 12pt
+    // appearance text it held, so the wrapper split "Name:" into "Nam" + "e" and the box's
+    // height showed only the first line (hand test 2026-12-27 round 3: labels rendered as
+    // "Nam" / "Choos"). The label now uses Helvetica's own advance widths at its own size and
+    // a height that holds one line plus its descender.
+    let measured = crate::editor::afm::text_width("Helvetica", text, LABEL_SIZE);
+    let text_width = measured.unwrap_or(text.chars().count() as f32 * LABEL_SIZE * 0.6);
+    let width =
+        (text_width + 2.0 * crate::editor::annotate::appearance::FREE_TEXT_INSET + LABEL_PADDING)
+            .max(24.0);
+    let height = LABEL_SIZE * 1.35;
     let x0 = rect[0];
     let y0 = rect[3] + 2.0;
-    let appearance = crate::editor::annotate::appearance::free_text_appearance(
+    let appearance = crate::editor::annotate::appearance::free_text_appearance_sized(
         text,
         width,
         height,
         (0.0, 0.0, 0.0),
         crate::model::FreeTextMode::Textbox,
+        LABEL_SIZE,
     );
     let appearance_id = incremental.new_document.add_object(appearance);
     let id = incremental.new_document.add_object(dictionary! {
@@ -1340,7 +1349,9 @@ fn build_field_label(
             Object::Real(y0 + height),
         ]),
         "Contents" => pdf_text_object(text),
-        "DA" => Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()),
+        "DA" => Object::string_literal(
+            crate::editor::annotate::appearance::free_text_da(LABEL_SIZE).into_bytes(),
+        ),
         "F" => Object::Integer(4),
         "P" => Object::Reference(page_id),
         "AP" => dictionary! {

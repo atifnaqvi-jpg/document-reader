@@ -196,7 +196,7 @@ describe("a user can place a visual signature, and the row says so", () => {
     expect(refusals[0]).toMatch(/text/i);
   });
 
-  it("refuses a stray tap rather than writing a one-point signature", () => {
+  it("writes a tap as a dot rather than refusing it (the dot of a small i)", () => {
     const refusals: string[] = [];
     renderSurface({ mode: "drawn", onRefused: (r) => refusals.push(r) });
 
@@ -204,8 +204,17 @@ describe("a user can place a visual signature, and the row says so", () => {
     pointer(element, "pointerdown", 100, 300);
     pointer(element, "pointerup", 100, 300);
 
-    expect(backend.callsTo("add_annotation")).toHaveLength(0);
-    expect(refusals.join(" ")).toMatch(/short/i);
+    const calls = backend.callsTo("add_annotation");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].kind).toBe("ink");
+    const payload = JSON.parse(calls[0].data as string) as {
+      strokes: [number, number][][];
+      visualSignature: boolean;
+    };
+    expect(payload.visualSignature).toBe(true);
+    // A tap is one point (the duplicate collapsed away), in PDF space.
+    expect(payload.strokes).toEqual([[[100, 492]]]);
+    expect(refusals).toHaveLength(0);
   });
 });
 

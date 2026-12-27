@@ -169,13 +169,17 @@ export function AnnotationOverlay({
       const point = localPoint(event);
 
       if (activeTool === "ink") {
-        const points = [...inkPoints, point];
         setInkPoints([]);
-        // Fewer than two points is a stray tap; a one-vertex stroke has nothing to draw.
-        if (points.length < 2) return;
-        const strokes = [
-          points.map((p) => pointToPdf(p.x, p.y, metrics.scale, metrics.pageHeightPoints)),
-        ];
+        // A tap is a dot, not a stray click: collapse repeated points so a single click is a
+        // one-point stroke, which the writer draws as a dot.
+        const stroke: [number, number][] = [];
+        for (const p of [...inkPoints, point]) {
+          const pdf = pointToPdf(p.x, p.y, metrics.scale, metrics.pageHeightPoints);
+          const last = stroke[stroke.length - 1];
+          if (!last || last[0] !== pdf[0] || last[1] !== pdf[1]) stroke.push(pdf);
+        }
+        if (stroke.length === 0) return;
+        const strokes = [stroke];
         const data: InkData = { v: 1, strokes, color: style.color };
         if (await create(metrics.pageNumber, "ink", data, null)) consumeTool();
         return;

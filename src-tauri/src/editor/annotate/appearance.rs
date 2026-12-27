@@ -28,13 +28,42 @@ pub const FREE_TEXT_FONT: &str = "Helv";
 pub const FREE_TEXT_DA: &str = "/Helv 12 Tf 0 g";
 
 /// Font size used for free text.
-const FREE_TEXT_SIZE: f32 = 12.0;
+pub const FREE_TEXT_SIZE: f32 = 12.0;
+
+/// The `/DA` string for a free-text annotation drawn at `size`.
+///
+/// A typed signature is drawn at a size fitted to the box the user drew, so `/DA` has to carry
+/// that size too: a viewer that re-lays-out the text from `/DA` would otherwise snap it back
+/// to 12pt.
+pub fn free_text_da(size: f32) -> String {
+    format!("/Helv {size} Tf 0 g")
+}
+
+/// Font size for a typed signature placed in a box `width` x `height` points tall.
+///
+/// Hand test 2026-12-27 round 3: typed signatures were drawn at a fixed 12pt, so an extra-small
+/// box cropped the name and a big box looked exactly like a medium one. The size now follows
+/// the box the user drew. The height term leaves room for ascender and descender; the width
+/// terms keep the name on one line, checked against both the real Helvetica metrics and the
+/// wrapper's own per-character estimate so the two cannot disagree and split the name over two
+/// lines of a box that only fits one.
+pub fn signature_free_text_size(text: &str, width: f32, height: f32) -> f32 {
+    let usable_width = (width - FREE_TEXT_INSET * 2.0).max(1.0);
+    let by_height = height * 0.8;
+    let chars = text.chars().count().max(1) as f32;
+    let by_estimate = usable_width / (0.5 * chars);
+    let by_measured = crate::editor::afm::text_width("Helvetica", text, 1.0)
+        .filter(|unit| *unit > 0.0)
+        .map(|unit| usable_width / unit)
+        .unwrap_or(f32::INFINITY);
+    by_height.min(by_estimate).min(by_measured).max(1.0)
+}
 
 /// Leading between lines, as a multiple of the font size.
 const FREE_TEXT_LEADING: f32 = 1.2;
 
 /// Left inset, so text is not flush against the box's border.
-const FREE_TEXT_INSET: f32 = 2.0;
+pub const FREE_TEXT_INSET: f32 = 2.0;
 
 /// The `/IT` key a viewer reads to know which free-text flavour this is.
 ///
@@ -79,6 +108,26 @@ pub fn free_text_appearance(
     color: (f32, f32, f32),
     mode: FreeTextMode,
 ) -> Stream {
+    free_text_appearance_sized(text, width, height, color, mode, FREE_TEXT_SIZE)
+}
+
+/// Builds the `/AP /N` stream with an explicit font size.
+///
+/// Ordinary text boxes keep the 12pt default; a typed signature passes the size fitted to its
+/// drawn box (see [`signature_free_text_size`]) and a form-field label passes its own size.
+pub fn free_text_appearance_sized(
+    text: &str,
+    width: f32,
+    height: f32,
+    color: (f32, f32, f32),
+    mode: FreeTextMode,
+    size: f32,
+) -> Stream {
+    let size = if size.is_finite() && size > 0.0 {
+        size
+    } else {
+        FREE_TEXT_SIZE
+    };
     let mut operations = vec![Operation::new("q", vec![])];
 
     if is_bordered(mode) {
@@ -105,7 +154,7 @@ pub fn free_text_appearance(
         "Tf",
         vec![
             Object::Name(FREE_TEXT_FONT.as_bytes().to_vec()),
-            FREE_TEXT_SIZE.into(),
+            size.into(),
         ],
     ));
     operations.push(Operation::new(
@@ -120,10 +169,10 @@ pub fn free_text_appearance(
     // font size put every baseline past the bottom edge of a box shorter than one line, and
     // the stream came out empty: an annotation listed in the comment pane and invisible on
     // the page, which is the worst of both. The `/BBox` clips the descender.
-    let mut baseline_from_top = FREE_TEXT_SIZE.min(height);
+    let mut baseline_from_top = size.min(height);
     let mut placed = 0.0_f32;
 
-    for line in wrap_to_width(text, usable_width, FREE_TEXT_SIZE) {
+    for line in wrap_to_width(text, usable_width, size) {
         if baseline_from_top > height {
             break;
         }
@@ -143,7 +192,7 @@ pub fn free_text_appearance(
                 lopdf::StringFormat::Literal,
             )],
         ));
-        baseline_from_top += FREE_TEXT_SIZE * FREE_TEXT_LEADING;
+        baseline_from_top += size * FREE_TEXT_LEADING;
     }
 
     operations.push(Operation::new("ET", vec![]));
@@ -192,6 +241,8 @@ pub const INK_STROKE_WIDTH: f32 = 2.0;
 /// would draw it twice-displaced.
 pub fn ink_appearance(
     strokes: &[Vec<(f32, f32)>],
+    origin_x: f32,
+    origin_y: f32,
     width: f32,
     height: f32,
     color: (f32, f32, f32),
@@ -206,27 +257,47 @@ pub fn ink_appearance(
         Operation::new("j", vec![Object::Integer(1)]),
     ];
 
-    // The appearance box's lower-left, so page-space points become box-space points.
-    let origin_x = strokes
-        .iter()
-        .flat_map(|stroke| stroke.iter())
-        .map(|(x, _)| *x)
-        .fold(f32::INFINITY, f32::min);
-    let origin_y = strokes
-        .iter()
-        .flat_map(|stroke| stroke.iter())
-        .map(|(_, y)| *y)
-        .fold(f32::INFINITY, f32::min);
-
-    for stroke in strokes.iter().filter(|stroke| stroke.len() >= 2) {
-        let mut points = stroke.iter();
-        if let Some((x, y)) = points.next() {
+    // Points are drawn relative to the annotation box's own lower-left (passed in, not
+    // re-derived from the points): a dot's box is expanded around it, and deriving the origin
+    // from the stroke would park the dot on the box corner where the `/BBox` clips half of it.
+    for stroke in strokes {
+        // A tap has one point and a drag can repeat a point; collapse repeats so a zero-length
+        // stroke is recognised as a dot rather than drawn as a moveto that inks nothing.
+        let mut points: Vec<(f32, f32)> = Vec::new();
+        for point in stroke {
+            if points.last() != Some(point) {
+                points.push(*point);
+            }
+        }
+        if points.is_empty() {
+            continue;
+        }
+        if points.len() == 1 {
+            // A dot: round caps turn this hairline segment into a 2pt circle. A zero-length
+            // subpath is permitted to paint nothing by some viewers, so the segment is given a
+            // tiny length; the round cap makes the visible mark a dot either way.
+            let (x, y) = points[0];
+            let bx = x - origin_x;
+            let by = y - origin_y;
+            operations.push(Operation::new(
+                "m",
+                vec![Object::Real(bx), Object::Real(by)],
+            ));
+            operations.push(Operation::new(
+                "l",
+                vec![Object::Real(bx + 0.01), Object::Real(by)],
+            ));
+            operations.push(Operation::new("S", vec![]));
+            continue;
+        }
+        let mut iter = points.iter();
+        if let Some((x, y)) = iter.next() {
             operations.push(Operation::new(
                 "m",
                 vec![Object::Real(x - origin_x), Object::Real(y - origin_y)],
             ));
         }
-        for (x, y) in points {
+        for (x, y) in iter {
             operations.push(Operation::new(
                 "l",
                 vec![Object::Real(x - origin_x), Object::Real(y - origin_y)],
@@ -671,5 +742,90 @@ mod tests {
         // An unescaped `)` closes the literal string early and the rest of the text becomes
         // content-stream operators. The appearance-stream version of the bug `export` guards.
         assert_eq!(escape_text("a(b)c"), "a\\(b\\)c");
+    }
+
+    #[test]
+    fn a_single_point_ink_stroke_is_drawn_as_a_dot() {
+        // Hand test 2026-12-27 round 3: a tap (the dot of a small "i") was dropped. The
+        // appearance must stroke a tiny round-capped segment centred in the expanded box.
+        let stream = ink_appearance(
+            &[vec![(100.0, 500.0)]],
+            98.5,
+            498.5,
+            3.0,
+            3.0,
+            (0.0, 0.0, 0.0),
+        );
+        let content = Content::decode(&stream.content).unwrap();
+        let operators: Vec<&str> = content
+            .operations
+            .iter()
+            .map(|operation| operation.operator.as_str())
+            .collect();
+        assert!(operators.contains(&"m"), "a dot needs a moveto");
+        assert!(
+            operators.contains(&"l"),
+            "a round-capped dot needs a segment"
+        );
+        assert!(operators.contains(&"S"), "the dot must be stroked");
+        let moveto = content
+            .operations
+            .iter()
+            .find(|operation| operation.operator == "m")
+            .unwrap();
+        let x = moveto.operands[0].as_float().unwrap();
+        let y = moveto.operands[1].as_float().unwrap();
+        assert!(
+            (x - 1.5).abs() < 0.001 && (y - 1.5).abs() < 0.001,
+            "the dot must sit in the middle of its box, got ({x}, {y})"
+        );
+    }
+
+    #[test]
+    fn a_typed_signature_font_size_scales_with_the_drawn_box() {
+        // Hand test 2026-12-27 round 3: medium and big boxes drew the same size.
+        let small = signature_free_text_size("Atif", 200.0, 20.0);
+        let medium = signature_free_text_size("Atif", 200.0, 40.0);
+        let big = signature_free_text_size("Atif", 200.0, 80.0);
+        assert!(small < medium && medium < big, "{small} {medium} {big}");
+        assert!((small - 16.0).abs() < 0.001, "small {small}");
+        assert!((medium - 32.0).abs() < 0.001, "medium {medium}");
+        assert!((big - 64.0).abs() < 0.001, "big {big}");
+    }
+
+    #[test]
+    fn a_typed_signature_font_size_is_capped_by_a_narrow_box() {
+        // A tall narrow box cannot take the height-derived size: the name would be clipped.
+        let wide = signature_free_text_size("Atif Nachname", 300.0, 40.0);
+        let narrow = signature_free_text_size("Atif Nachname", 60.0, 40.0);
+        assert!(
+            narrow < wide,
+            "a narrow box must shrink the text: {narrow} vs {wide}"
+        );
+        let unit = crate::editor::afm::text_width("Helvetica", "Atif Nachname", 1.0).unwrap();
+        let usable = 60.0 - 2.0 * FREE_TEXT_INSET;
+        assert!(
+            narrow * unit <= usable + 0.01,
+            "the fitted text still exceeds the box width"
+        );
+    }
+
+    #[test]
+    fn a_free_text_appearance_uses_the_size_it_is_given() {
+        let stream = free_text_appearance_sized(
+            "Atif",
+            200.0,
+            40.0,
+            (0.0, 0.0, 0.0),
+            FreeTextMode::Textbox,
+            32.0,
+        );
+        let content = Content::decode(&stream.content).unwrap();
+        let tf = content
+            .operations
+            .iter()
+            .find(|operation| operation.operator == "Tf")
+            .unwrap();
+        assert_eq!(tf.operands[1].as_float().unwrap(), 32.0);
     }
 }

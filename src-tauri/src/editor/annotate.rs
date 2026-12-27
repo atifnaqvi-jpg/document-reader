@@ -239,7 +239,9 @@ fn signature_label_rect(annotation: &Annotation) -> Result<Option<PdfRect>, AppE
                 .iter()
                 .map(|stroke| stroke.iter().map(|point| (point[0], point[1])).collect())
                 .collect();
-            if !strokes.iter().any(|stroke| stroke.len() >= 2) {
+            // A dot is a single point and is still a mark; only an empty stroke list draws
+            // nothing at all.
+            if !strokes.iter().any(|stroke| !stroke.is_empty()) {
                 return Err(no_label_error(&annotation.id));
             }
             strokes_bounds(&strokes)
@@ -603,12 +605,10 @@ fn dictionary_for(
                 .iter()
                 .map(|stroke| stroke.iter().map(|point| (point[0], point[1])).collect())
                 .collect();
-            // A stroke with fewer than two points cannot be drawn; the builder
-            // filters those and errors if nothing is left.
-            // Stroke count is checked before the rect: a single tapped point
-            // produces a zero-area bounds, and reporting that as "too small" would
-            // misdescribe an ink row that simply has nothing to draw.
-            if !strokes.iter().any(|stroke| stroke.len() >= 2) {
+            // A single point is a dot, which is a drawable mark; only an empty stroke list
+            // has nothing to draw. The builder expands a dot's zero-area bounds to the pen
+            // size so it can be written rather than refused as "too small".
+            if !strokes.iter().any(|stroke| !stroke.is_empty()) {
                 return Ok(None);
             }
             let rect = strokes_bounds(&strokes);
@@ -679,17 +679,30 @@ fn dictionary_for(
         // leader line (`/CL`) from the box to the point it refers to; that line is the only
         // thing distinguishing it from a text box.
         AnnotationKind::FreeText(mode) => {
+            let is_signature = is_visual_signature(&blob);
             let parsed: ShapeBlob = serde_json::from_value(blob).map_err(|error| {
                 AppError::Other(format!("annotation {}: {error}", annotation.id))
             })?;
             let rect = rect_from(&parsed.rect);
-            let mut dictionary = lopdf_write::annotation_dictionary(
+            // A typed signature is fitted to the box the user drew; an ordinary free-text box
+            // keeps the fixed default size (hand test 2026-12-27 round 3).
+            let font_size = if is_signature {
+                Some(appearance::signature_free_text_size(
+                    contents.unwrap_or_default(),
+                    rect.width(),
+                    rect.height(),
+                ))
+            } else {
+                None
+            };
+            let mut dictionary = lopdf_write::annotation_dictionary_with_size(
                 document,
                 AnnotationKind::FreeText(mode),
                 rect,
                 parse_color(parsed.color.as_deref()),
                 1.0,
                 contents,
+                font_size,
             )?;
 
             // `/IT` is written only where it is not the default; see `appearance::it_value`.
@@ -1597,7 +1610,7 @@ mod tests {
     /// delete, which is worse than the row not being written at all.
     #[test]
     fn an_ink_row_with_no_drawable_strokes_writes_no_appearance() {
-        let annotations = vec![ink_row(r##"{"v":1,"strokes":[[[72,600]]]}"##)];
+        let annotations = vec![ink_row(r##"{"v":1,"strokes":[]}"##)];
         let saved = apply_annotations(&sample_pdf(), &annotations).unwrap();
         let document = Document::load_mem(&saved).unwrap();
         let page_id = *document.get_pages().values().next().unwrap();
@@ -2005,13 +2018,89 @@ mod tests {
     #[test]
     fn a_signature_that_draws_nothing_is_refused_rather_than_saved_unlabelled() {
         let annotations = vec![ink_row(
-            r##"{"v":2,"visualSignature":true,"strokes":[[[100.0,500.0]]],"color":"#000000"}"##,
+            r##"{"v":2,"visualSignature":true,"strokes":[],"color":"#000000"}"##,
         )];
         let error = apply_annotations(&sample_pdf(), &annotations)
             .expect_err("a signature with no drawable mark must not save silently");
         assert!(
             error.to_string().contains("carry no required label"),
             "the refusal must say why; got {error}"
+        );
+    }
+
+    /// Hand test 2026-12-27 round 3: a dotted signature (a one-point stroke) must be written,
+    /// not refused, and still carries its disclosure label.
+    #[test]
+    fn a_single_point_signature_stroke_is_written_as_a_dot() {
+        let annotations = vec![ink_row(
+            r##"{"v":1,"visualSignature":true,"color":"#000000","strokes":[[[100.0,500.0]]]}"##,
+        )];
+        let saved = apply_annotations(&sample_pdf(), &annotations).unwrap();
+        let document = Document::load_mem(&saved).unwrap();
+        let dictionary = only_annotation(&document);
+        assert_eq!(
+            dictionary
+                .get(b"Subtype")
+                .and_then(Object::as_name)
+                .unwrap(),
+            b"Ink"
+        );
+        assert_appearance_is_a_non_empty_form(dictionary);
+        assert!(
+            contains_bytes(&page_0_content(&document), "Visual signature"),
+            "a dotted signature carries the same disclosure as any other"
+        );
+    }
+
+    /// Hand test 2026-12-27 round 3: typed signature text must scale with the box the user
+    /// drew. A 200x20, 200x40 and 200x80 box previously all rendered at 12pt.
+    #[test]
+    fn a_typed_signature_appearance_scales_with_its_box() {
+        fn tf_size(rect: &str) -> f32 {
+            let mut row = free_text_row(
+                FreeTextMode::Textbox,
+                &format!(r##"{{"v":1,"visualSignature":true,"rect":{rect},"color":"#000000"}}"##),
+            );
+            row.text = Some("Atif".to_string());
+            let saved = apply_annotations(&sample_pdf(), &[row]).unwrap();
+            let document = Document::load_mem(&saved).unwrap();
+            let dictionary = only_annotation(&document);
+            let stream = appearance_stream_of(&document, dictionary);
+            let content = lopdf::content::Content::decode(&stream.content).unwrap();
+            let tf = content
+                .operations
+                .iter()
+                .find(|operation| operation.operator == "Tf")
+                .expect("a free-text appearance needs a Tf");
+            tf.operands[1].as_float().unwrap()
+        }
+        let small = tf_size("[72,600,272,620]");
+        let medium = tf_size("[72,600,272,640]");
+        let big = tf_size("[72,600,272,680]");
+        assert!(small < medium && medium < big, "{small} {medium} {big}");
+        assert!((small - 16.0).abs() < 0.001, "small {small}");
+        assert!((medium - 32.0).abs() < 0.001, "medium {medium}");
+        assert!((big - 64.0).abs() < 0.001, "big {big}");
+
+        // An ordinary free-text box is not a signature and keeps the fixed 12pt default.
+        let mut plain = free_text_row(
+            FreeTextMode::Textbox,
+            r##"{"v":1,"rect":[72,600,272,640],"color":"#000000"}"##,
+        );
+        plain.text = Some("Atif".to_string());
+        let saved = apply_annotations(&sample_pdf(), &[plain]).unwrap();
+        let document = Document::load_mem(&saved).unwrap();
+        let dictionary = only_annotation(&document);
+        let stream = appearance_stream_of(&document, dictionary);
+        let content = lopdf::content::Content::decode(&stream.content).unwrap();
+        let tf = content
+            .operations
+            .iter()
+            .find(|operation| operation.operator == "Tf")
+            .expect("a free-text appearance needs a Tf");
+        assert!(
+            (tf.operands[1].as_float().unwrap() - 12.0).abs() < 0.001,
+            "an ordinary text box must keep its default size"
         );
     }
 
@@ -2362,10 +2451,12 @@ mod tests {
 
     #[test]
     fn an_ink_row_with_no_drawable_strokes_is_skipped_not_fatal() {
+        // A one-point stroke is a dot (hand test 2026-12-27 round 3); only an empty stroke
+        // list has nothing to draw.
         let rows = vec![annotation(
             0,
             AnnotationKind::Ink,
-            r##"{"v":1,"strokes":[[[10.0,10.0]]]}"##,
+            r##"{"v":1,"strokes":[]}"##,
             None,
         )];
         let bytes = apply_annotations(&sample_pdf(), &rows).unwrap();

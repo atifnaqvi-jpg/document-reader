@@ -47,9 +47,6 @@ import { dragToRect, isDrawable, pdfToPage, pointToPdf, type UiRect } from "../s
  */
 const SIGNATURE_COLOUR = "#1a1a1a";
 
-/** Drag shorter than this is a stray click, not a signature. */
-const MIN_STROKE_POINTS = 2;
-
 export interface FillSignSurfaceProps {
   metrics: PageMetrics | null;
   /**
@@ -280,21 +277,16 @@ export function FillSignSurface({
         return;
       }
 
-      // Drawn: the strokes are the mark. Fewer than two points is a stray click.
-      if (points.length < 2) return;
-      const stroke = points.map((p) =>
-        pointToPdf(p.x, p.y, metrics.scale, metrics.pageHeightPoints),
+      // Drawn: the strokes are the mark. A tap is a dot, not a stray click -- the dot of a
+      // small "i" is a single point (hand test 2026-12-27 round 3). Consecutive duplicate
+      // points are collapsed, so a tap and a zero-length drag are both written as a dot.
+      const stroke = collapseStroke(
+        points.map((p) => pointToPdf(p.x, p.y, metrics.scale, metrics.pageHeightPoints)),
       );
-      // A non-finite coordinate would be written into the PDF as a broken operand. Checking
-      // before the length guard matters because `NaN < MIN` is false, so a NaN stroke would pass
-      // a naive length test and be saved as an unopenable mark.
+      if (stroke.length === 0) return;
+      // A non-finite coordinate would be written into the PDF as a broken operand.
       if (!stroke.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))) {
         onRefused?.("That stroke has no usable coordinates, so it was not placed.");
-        return;
-      }
-      const length = strokeLength(stroke);
-      if (!(length >= MIN_STROKE_POINTS)) {
-        onRefused?.("That stroke is too short to be a signature.");
         return;
       }
 
@@ -406,7 +398,19 @@ export function FillSignSurface({
   );
 }
 
-/** Total path length of a page-space stroke, used to reject a stray tap. */
+/** Collapses consecutive duplicate points; a one-point stroke is a dot. */
+export function collapseStroke(stroke: readonly [number, number][]): [number, number][] {
+  const collapsed: [number, number][] = [];
+  for (const point of stroke) {
+    const last = collapsed[collapsed.length - 1];
+    if (!last || last[0] !== point[0] || last[1] !== point[1]) {
+      collapsed.push([point[0], point[1]]);
+    }
+  }
+  return collapsed;
+}
+
+/** Total path length of a page-space stroke. */
 export function strokeLength(stroke: readonly [number, number][]): number {
   let total = 0;
   for (let i = 1; i < stroke.length; i += 1) {

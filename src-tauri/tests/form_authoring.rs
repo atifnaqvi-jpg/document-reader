@@ -411,6 +411,63 @@ fn a_created_field_prints_its_name_as_a_label_above_its_box() {
                     .unwrap_or(b"");
                 if contents == &b"Name:"[..] {
                     label = true;
+                    // Hand test 2026-12-27 round 3: labels rendered as "Nam" / "Choos".
+                    // The label box must be wide enough for the measured text and draw it on
+                    // one line, in a size the `/DA` also names.
+                    let rect: Vec<f32> = dict
+                        .get(b"Rect")
+                        .expect("label Rect")
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|item| item.as_float().unwrap())
+                        .collect();
+                    let width = rect[2] - rect[0];
+                    let height = rect[3] - rect[1];
+                    let measured =
+                        document_reader_lib::editor::afm::text_width("Helvetica", "Name:", 10.0)
+                            .expect("Helvetica measures Name:");
+                    assert!(
+                        width >= measured + 2.0 * 2.0,
+                        "label box {width} is narrower than the measured text {measured}"
+                    );
+                    assert!(
+                        height >= 13.0,
+                        "label box {height} is shorter than one 10pt line"
+                    );
+
+                    let stream_id = dict
+                        .get(b"AP")
+                        .and_then(Object::as_dict)
+                        .and_then(|ap| ap.get(b"N"))
+                        .and_then(Object::as_reference)
+                        .expect("label appearance is a stream reference");
+                    let stream = document
+                        .get_object(stream_id)
+                        .unwrap()
+                        .as_stream()
+                        .expect("label appearance resolves to a stream");
+                    let drawn = lopdf::content::Content::decode(&stream.content).unwrap();
+                    let tj: Vec<&lopdf::content::Operation> = drawn
+                        .operations
+                        .iter()
+                        .filter(|operation| operation.operator == "Tj")
+                        .collect();
+                    assert_eq!(
+                        tj.len(),
+                        1,
+                        "the label must be drawn as one line, not wrapped and cropped"
+                    );
+                    assert_eq!(
+                        tj[0].operands[0].as_str().unwrap(),
+                        &b"Name:"[..],
+                        "the whole field name must be drawn, not a truncated prefix"
+                    );
+                    let da = dict.get(b"DA").and_then(Object::as_str).unwrap();
+                    assert!(
+                        String::from_utf8_lossy(da).contains("10 Tf"),
+                        "the label /DA must name the 10pt size it is drawn at, got {da:?}"
+                    );
                 }
             }
             Some(name) if name == &b"Widget"[..] => widget = true,
