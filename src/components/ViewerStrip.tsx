@@ -9,9 +9,11 @@ import type {
   RenderedPage,
 } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
+import { pdfToPage } from "../state/geometry";
 import { AnnotationOverlay } from "./AnnotationOverlay";
 import type { PageMetrics } from "./AnnotationOverlay";
 import { FillSignSurface } from "./FillSignSurface";
+import { PrepareFormRegionSurface } from "./PrepareFormRegionSurface";
 import { FormOverlay } from "./FormOverlay";
 import { RedactionOverlay } from "./RedactionOverlay";
 import { SelectionMenu } from "./SelectionMenu";
@@ -159,10 +161,25 @@ export function PageStage({
     fillSignKind,
     fillSignText,
     fillSignImage,
+    prepareFormDraw,
+    prepareFormRegion,
     redactionMarks,
     addRedactionMark,
   } = useEditor();
   const metrics = pageMetrics(rendered, page, quantisedScale(zoom));
+  const pendingRegion =
+    prepareFormRegion && prepareFormRegion.page === page
+      ? pdfToPage(
+          {
+            x0: prepareFormRegion.rect[0],
+            y0: prepareFormRegion.rect[1],
+            x1: prepareFormRegion.rect[2],
+            y1: prepareFormRegion.rect[3],
+          },
+          metrics.scale,
+          metrics.pageHeightPoints,
+        )
+      : null;
   const handlePending = useCallback(
     (values: { name: string; value: string }[]) => onPendingChange(page, values),
     [onPendingChange, page],
@@ -202,16 +219,27 @@ export function PageStage({
       ) : textEditMode ? (
         <TextRunOverlay metrics={metrics} runs={runs} />
       ) : fillSignMode ? (
-        // A drawn signature is a drag over the page, so it needs the surface to itself: with
-        // the annotation layer live underneath, a stroke would also create an ink row.
-        <FillSignSurface
-          metrics={metrics}
-          runs={runs}
-          mode={fillSignKind}
-          typedText={fillSignText}
-          image={fillSignImage}
-          onRefused={(reason) => onSignNotice(page, reason)}
-        />
+        // A drawn signature is a drag over the page, so the surface takes the pointer. The
+        // annotations still draw underneath it, inert (pointer-events: none), because a mark
+        // placed while placing stayed invisible until "Stop placing" unmounted the surface
+        // (hand test 2026-12-27: the image did not show where it was placed until that).
+        <>
+          {annotationsVisible ? (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+              <AnnotationOverlay metrics={metrics} annotations={annotations} />
+            </div>
+          ) : null}
+          <FillSignSurface
+            metrics={metrics}
+            runs={runs}
+            mode={fillSignKind}
+            typedText={fillSignText}
+            image={fillSignImage}
+            onRefused={(reason) => onSignNotice(page, reason)}
+          />
+        </>
+      ) : prepareFormDraw ? (
+        <PrepareFormRegionSurface metrics={metrics} />
       ) : (
         <>
           {annotationsVisible ? (
@@ -231,6 +259,22 @@ export function PageStage({
           ) : null}
         </>
       )}
+      {/* The Prepare Form pending region (hand test 2026-12-27): the box the user drew, kept
+          visible on the page after the one-shot draw surface disarms itself. */}
+      {pendingRegion ? (
+        <div
+          data-testid="prepare-form-region"
+          style={{
+            position: "absolute",
+            left: pendingRegion.x,
+            top: pendingRegion.y,
+            width: pendingRegion.width,
+            height: pendingRegion.height,
+            border: "1px dashed #1a73e8",
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
       {/* The refusal notice (P3.6 S3.2, design §2). It **overlays** the page rather than
           sitting below it: a sentence explaining a refused stroke must appear where the
           stroke was, and a notice in the scrolling column landed under the raster and took

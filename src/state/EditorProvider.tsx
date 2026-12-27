@@ -88,6 +88,12 @@ const REPLY_POINT: [number, number] = [8, 8];
  */
 const PANE_COMMENT_POINT: [number, number] = [8, 30];
 
+/** The region Prepare Form's draw mode resolved, in PDF points, on `page` (hand test 2026-12-27). */
+export interface PrepareFormRegion {
+  page: number;
+  rect: [number, number, number, number];
+}
+
 interface EditorContextValue {
   /** Annotations for the open page, in draw order. */
   annotations: Annotation[];
@@ -246,6 +252,12 @@ interface EditorContextValue {
   /** The image signature chosen in the panel (PNG/JPEG), placed by the surface. */
   fillSignImage: SignatureImage | null;
   setFillSignImage: (image: SignatureImage | null) => void;
+  /** P3.12 hand test 2026-12-27: Prepare Form's one-shot "draw region on page" arming. */
+  prepareFormDraw: boolean;
+  setPrepareFormDraw: (on: boolean) => void;
+  /** The region the draw mode resolved, in PDF points `[x0, y0, x1, y1]`, or `null`. */
+  prepareFormRegion: PrepareFormRegion | null;
+  setPrepareFormRegion: (region: PrepareFormRegion | null) => void;
   setRedactMode: (on: boolean) => void;
   /** Pending redaction marks for the open document, from the database. */
   redactionMarks: RedactionMark[];
@@ -387,6 +399,8 @@ export function EditorProvider({
   const [fillSignKind, setFillSignKind] = useState<SignatureMode>("drawn");
   const [fillSignText, setFillSignText] = useState("");
   const [fillSignImage, setFillSignImage] = useState<SignatureImage | null>(null);
+  const [prepareFormDraw, setPrepareFormDrawState] = useState(false);
+  const [prepareFormRegion, setPrepareFormRegion] = useState<PrepareFormRegion | null>(null);
   const [redactionMarks, setRedactionMarks] = useState<RedactionMark[]>([]);
   const [selectedRun, setSelectedRun] = useState<PageTextRun | null>(null);
   const [selection, setSelection] = useState<PageTextRun[]>([]);
@@ -498,6 +512,21 @@ export function EditorProvider({
     if (on) {
       setTextEditMode(false);
       setRedactModeState(false);
+      setPrepareFormDrawState(false);
+    }
+  }, []);
+
+  /**
+   * Arms Prepare Form's one-shot draw mode (hand test 2026-12-27). The surface takes the next
+   * drag on the page and disarms itself; it turns the other full-surface pointer layers off for
+   * the same reason `setFillSignMode` does — two live pointer layers would make a drag ambiguous.
+   */
+  const setPrepareFormDraw = useCallback((on: boolean) => {
+    setPrepareFormDrawState(on);
+    if (on) {
+      setTextEditMode(false);
+      setRedactModeState(false);
+      setFillSignModeState(false);
     }
   }, []);
 
@@ -1106,6 +1135,10 @@ export function EditorProvider({
       setFillSignText,
       fillSignImage,
       setFillSignImage,
+      prepareFormDraw,
+      setPrepareFormDraw,
+      prepareFormRegion,
+      setPrepareFormRegion,
       setRedactMode,
       redactionMarks,
       refreshRedactionMarks,
@@ -1160,6 +1193,10 @@ export function EditorProvider({
       setFillSignText,
       fillSignImage,
       setFillSignImage,
+      prepareFormDraw,
+      setPrepareFormDraw,
+      prepareFormRegion,
+      setPrepareFormRegion,
       selectedRun,
       selection,
       selectRun,

@@ -194,8 +194,10 @@ describe("inertReason", () => {
     expect(inertReason(textField({ fieldType: "Sig" }))).toMatch(/Sig/);
   });
 
-  it("names the choice-field gap rather than drawing a text box over it", () => {
-    expect(inertReason(textField({ fieldType: "Ch" }))).toMatch(/dropdown/i);
+  it("does not call a choice field inert: the overlay offers the document's options", () => {
+    // P3.3 drew every Ch field inert; the 2026-12-27 hand test found a real combo that could
+    // not be filled. The engine has always accepted a choice value (W5).
+    expect(inertReason(textField({ fieldType: "Ch", options: ["Choice 1"] }))).toBeNull();
   });
 
   it("is null for a fillable text field", () => {
@@ -410,5 +412,62 @@ describe("the overlay collects edits without writing them", () => {
     );
     await waitFor(() => expect(backend.callsTo("list_form_fields")).toHaveLength(1));
     expect(screen.queryByRole("group", { name: /form fields/i })).toBeNull();
+  });
+});
+
+describe("choice fields (hand test 2026-12-27: the sample form's combo was unfillable)", () => {
+  const combo = () =>
+    textField({
+      name: "Dropdown2",
+      fieldType: "Ch",
+      flags: 393216, // Combo + Edit, the /Ff the sample fillable PDF carries
+      options: ["Choice 1", "Choice 2", "Choice 3", "Choice 4"],
+      value: "Choice 1",
+    });
+
+  it("a closed combo is a select of the document's own options and saves the pick", async () => {
+    backend.on("save_form_fields", () => ({ path: "/books/form-1.pdf", fields: [] }));
+    await renderWithFields([textField({ ...combo(), flags: 131072, name: "Dropdown" })]);
+
+    const select = screen.getByLabelText("Dropdown") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "Choice 1",
+      "Choice 2",
+      "Choice 3",
+      "Choice 4",
+    ]);
+
+    await userEvent.selectOptions(select, "Choice 3");
+    await userEvent.click(screen.getByRole("button", { name: /save form edits/i }));
+    await waitFor(() => expect(backend.callsTo("save_form_fields")).toHaveLength(1));
+    expect(backend.callsTo("save_form_fields")[0].values).toEqual([
+      { name: "Dropdown", value: "Choice 3" },
+    ]);
+  });
+
+  it("an editable combo offers the options and accepts free text", async () => {
+    backend.on("save_form_fields", () => ({ path: "/books/form-1.pdf", fields: [] }));
+    await renderWithFields([combo()]);
+
+    const input = screen.getByLabelText("Dropdown2") as HTMLInputElement;
+    expect(input.tagName).toBe("INPUT");
+    const listId = input.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const list = document.getElementById(listId!) as HTMLDataListElement;
+    expect(Array.from(list.options).map((option) => option.value)).toEqual([
+      "Choice 1",
+      "Choice 2",
+      "Choice 3",
+      "Choice 4",
+    ]);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Something else");
+    await userEvent.click(screen.getByRole("button", { name: /save form edits/i }));
+    await waitFor(() => expect(backend.callsTo("save_form_fields")).toHaveLength(1));
+    expect(backend.callsTo("save_form_fields")[0].values).toEqual([
+      { name: "Dropdown2", value: "Something else" },
+    ]);
   });
 });

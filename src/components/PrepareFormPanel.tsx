@@ -1,5 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createFormField, detectFormFields, toAppError } from "../api/invoke";
+import { useEditor } from "../state/EditorProvider";
 import type { DetectedField, FormFieldAuthorType, FillResult } from "../api/types";
 
 const FIELD_TYPES: { value: FormFieldAuthorType; label: string }[] = [
@@ -52,6 +53,19 @@ export function PrepareFormPanel({
   const [proposals, setProposals] = useState<DetectedField[] | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
+  const { prepareFormDraw, setPrepareFormDraw, prepareFormRegion, setPrepareFormRegion } =
+    useEditor();
+
+  // The drawn region is the geometry input: a drag on the page fills the same X/Y/W/H fields the
+  // user could type into (hand test 2026-12-27).
+  useEffect(() => {
+    if (!prepareFormRegion) return;
+    const [x0, y0, x1, y1] = prepareFormRegion.rect;
+    setX(String(Math.round(x0)));
+    setY(String(Math.round(y0)));
+    setWidth(String(Math.round(x1 - x0)));
+    setHeight(String(Math.round(y1 - y0)));
+  }, [prepareFormRegion]);
 
   const submit = useCallback(async () => {
     if (!documentId) return;
@@ -95,13 +109,27 @@ export function PrepareFormPanel({
         ...(isBarcode(fieldType) ? { data: barcodeData } : {}),
       });
       setCreated(result);
+      setPrepareFormRegion(null);
     } catch (caught) {
       setCreated(null);
       setError(toAppError(caught).message);
     } finally {
       setBusy(false);
     }
-  }, [documentId, name, fieldType, options, data, x, y, width, height, required, page]);
+  }, [
+    documentId,
+    name,
+    fieldType,
+    options,
+    data,
+    x,
+    y,
+    width,
+    height,
+    required,
+    page,
+    setPrepareFormRegion,
+  ]);
 
   const detect = useCallback(async () => {
     if (!documentId) return;
@@ -228,6 +256,13 @@ export function PrepareFormPanel({
 
       <fieldset className="prepare-form-geometry">
         <legend>Position and size (points)</legend>
+        <button
+          type="button"
+          aria-pressed={prepareFormDraw}
+          onClick={() => setPrepareFormDraw(!prepareFormDraw)}
+        >
+          {prepareFormDraw ? "Drag a box on the page (cancel)" : "Draw region on page"}
+        </button>
         <label>
           X
           <input type="number" value={x} onChange={(event) => setX(event.target.value)} />

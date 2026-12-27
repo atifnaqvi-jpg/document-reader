@@ -160,6 +160,9 @@ describe("P3.12.1 — image Fill & Sign", () => {
     pointer(surface, "pointerup", 250, 380);
 
     await waitFor(() => expect(backend!.callsTo("add_annotation")).toHaveLength(1));
+    // The placed image is visible at once, while the placement surface is still mounted
+    // (hand test 2026-12-27: it only appeared after "Stop placing").
+    expect(await screen.findByTestId("image-signature-mark")).toBeInTheDocument();
     const call = backend!.callsTo("add_annotation")[0];
     expect(call.kind).toBe("image");
     const blob = JSON.parse(call.data as string) as {
@@ -561,5 +564,49 @@ describe("P3.12.5 — FDF form-data import and export", () => {
       "/books/maastricht-imported.pdf",
     );
     expect(within(panel).getByRole("status")).toHaveTextContent("1 skipped");
+  });
+});
+
+describe("Prepare Form draw region (hand test 2026-12-27)", () => {
+  it("draws a region on the page, keeps it visible and fills the position and size inputs", async () => {
+    backend = shellWithDocument();
+    backend.on("create_form_field", () => ({
+      path: "/books/maastricht-edited.pdf",
+      fields: [textField()],
+    }));
+    render(<Root />);
+    await openDocument();
+
+    openPrepareForm();
+    const panel = await screen.findByRole("region", { name: "Prepare Form" });
+    fireEvent.click(within(panel).getByRole("button", { name: /draw region on page/i }));
+
+    const surface = screen.getByTestId("prepare-form-surface");
+    pointer(surface, "pointerdown", 100, 200);
+    pointer(surface, "pointermove", 300, 260);
+    pointer(surface, "pointerup", 300, 260);
+
+    // The drawn box stays visible on the page ...
+    expect(screen.getByTestId("prepare-form-region")).toBeInTheDocument();
+    // ... the one-shot surface is gone ...
+    expect(screen.queryByTestId("prepare-form-surface")).toBeNull();
+    // ... and the panel's inputs mirror the box in PDF points (zoom 2, 396pt page).
+    expect(within(panel).getByLabelText("X")).toHaveValue(50);
+    expect(within(panel).getByLabelText("Y")).toHaveValue(266);
+    expect(within(panel).getByLabelText("Width")).toHaveValue(100);
+    expect(within(panel).getByLabelText("Height")).toHaveValue(30);
+
+    // Create uses the drawn rect, and the pending outline yields once the field is written.
+    fireEvent.change(within(panel).getByLabelText("Field name"), {
+      target: { value: "customer_name" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+
+    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
+    const created = backend!.callsTo("create_form_field")[0] as {
+      field: { rect: number[] };
+    };
+    expect(created.field.rect).toEqual([50, 266, 150, 296]);
+    await waitFor(() => expect(screen.queryByTestId("prepare-form-region")).toBeNull());
   });
 });

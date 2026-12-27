@@ -14,7 +14,7 @@
  * boundary -- the JSON actually sent to `add_annotation` -- not about component internals.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FillSignSurface } from "./FillSignSurface";
 import { EditorProvider } from "../state/EditorProvider";
@@ -206,6 +206,21 @@ describe("a user can place a visual signature, and the row says so", () => {
 
     expect(backend.callsTo("add_annotation")).toHaveLength(0);
     expect(refusals.join(" ")).toMatch(/short/i);
+  });
+});
+
+describe("placing an image shows the image while it is being placed (hand test 2026-12-27)", () => {
+  it("draws the chosen image inside the drag preview", () => {
+    const image = { mime: "image/png" as const, data: "iVBORw0KGgo=" };
+    renderSurface({ mode: "image", image });
+
+    const element = surface();
+    pointer(element, "pointerdown", 100, 300);
+    pointer(element, "pointermove", 250, 380);
+
+    const preview = screen.getByTestId("fillsign-image-preview");
+    const img = within(preview).getByTestId("fillsign-image-preview-img");
+    expect(img.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
   });
 });
 

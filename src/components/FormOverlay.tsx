@@ -101,14 +101,12 @@ export function buttonIsSet(field: FormField): boolean {
 /**
  * Why a widget is drawn inert, or `null` when it is interactive.
  *
- * Separate from `isFillable` so the title can say *which* reason applies: "read-only" and "this
- * build does not fill dropdowns" are different messages to a user staring at a box that does
- * nothing.
+ * Separate from `isFillable` so the title can say *which* reason applies: "read-only" and "a
+ * button with no on-state" are different messages to a user staring at a box that does nothing.
  */
 export function inertReason(field: FormField): string | null {
   if (field.readOnly) return "Read-only field";
   if (!isFillable(field)) return `Unsupported field type: ${field.fieldType}`;
-  if (field.fieldType === "Ch") return "Dropdown and list fields are not fillable in this build";
   // A button with no on-state names is a push button, or a checkbox whose `/AP /N` this build
   // could not read. Either way there is no value a click could write, so the box is inert — and
   // it says so. Reporting it as merely disabled made an unreadable checkbox indistinguishable
@@ -223,6 +221,68 @@ export function FormOverlay({ metrics, fields, onPendingChange, savedAt = 0 }: F
                   can have before the save, so it is a real mark rather than a colour change. */}
               {checked ? <span className="form-widget-tick" aria-hidden="true" /> : null}
             </button>
+          );
+        }
+
+        if (field.fieldType === "Ch") {
+          // P3.3 deferred the picker ("the overlay draws them as inert"); the 2026-12-27 hand
+          // test found a real form whose combo went unfillable because of it. The engine already
+          // writes `/V` and `/I` (W5), so the overlay only has to offer the choice.
+          const value = drafts[field.name] ?? field.value ?? "";
+          // `/Ff` bit 19: an editable combo accepts a value outside `/Opt` — the engine's own
+          // rule. A closed combo (or a list box) is a select of the document's own options.
+          const editable = (field.flags & 262144) !== 0;
+          const change = (next: string) =>
+            setDrafts((current) => ({ ...current, [field.name]: next }));
+          if (editable) {
+            const listId = `form-widget-options-${widget.key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+            return (
+              <div
+                key={widget.key}
+                className="form-widget form-widget-choice"
+                style={{ ...box, background: "#fff" }}
+              >
+                <input
+                  type="text"
+                  list={listId}
+                  data-field={field.name}
+                  aria-label={field.name}
+                  value={value}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => change(event.target.value)}
+                  style={{ width: "100%", height: "100%", background: "#fff" }}
+                />
+                <datalist id={listId}>
+                  {field.options.map((option) => (
+                    <option key={option} value={option} />
+                  ))}
+                </datalist>
+              </div>
+            );
+          }
+          return (
+            <select
+              key={widget.key}
+              className="form-widget form-widget-choice"
+              style={{ ...box, background: "#fff" }}
+              data-field={field.name}
+              aria-label={field.name}
+              value={value}
+              onChange={(event: ChangeEvent<HTMLSelectElement>) => change(event.target.value)}
+            >
+              {value === "" ? (
+                <option value="" disabled>
+                  Select an option
+                </option>
+              ) : null}
+              {value !== "" && !field.options.includes(value) ? (
+                <option value={value}>{value}</option>
+              ) : null}
+              {field.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
           );
         }
 

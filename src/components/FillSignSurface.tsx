@@ -311,7 +311,16 @@ export function FillSignSurface({
             border: "1px dashed #1a73e8",
             pointerEvents: "none",
           }}
-        />
+        >
+          {image ? (
+            <img
+              data-testid="fillsign-image-preview-img"
+              src={`data:${image.mime};base64,${image.data}`}
+              alt=""
+              style={{ width: "100%", height: "100%", objectFit: "contain" }}
+            />
+          ) : null}
+        </div>
       ) : null}
       {inkPoints.length > 1 ? (
         <svg
