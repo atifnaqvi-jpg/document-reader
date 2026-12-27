@@ -163,6 +163,7 @@ export function PageStage({
     fillSignImage,
     prepareFormDraw,
     prepareFormRegion,
+    prepareFormPending,
     redactionMarks,
     addRedactionMark,
   } = useEditor();
@@ -275,6 +276,46 @@ export function PageStage({
           }}
         />
       ) : null}
+      {/* Pending Prepare Form fields (hand test 2026-12-27, Q4 option a): each added field is
+          drawn on its page with its name above it, until Save form writes them in one copy. */}
+      {prepareFormPending
+        .filter((field) => field.page === page)
+        .map((field, index) => {
+          const box = pdfToPage(
+            { x0: field.rect[0], y0: field.rect[1], x1: field.rect[2], y1: field.rect[3] },
+            metrics.scale,
+            metrics.pageHeightPoints,
+          );
+          return (
+            <div
+              key={`${field.name}-${index}`}
+              data-testid="prepare-form-pending"
+              style={{
+                position: "absolute",
+                left: box.x,
+                top: box.y,
+                width: box.width,
+                height: box.height,
+                border: "1px dashed #1a73e8",
+                pointerEvents: "none",
+              }}
+            >
+              <span
+                data-testid="prepare-form-pending-label"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: -15,
+                  fontSize: 11,
+                  color: "#1a73e8",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {field.name}
+              </span>
+            </div>
+          );
+        })}
       {/* The refusal notice (P3.6 S3.2, design §2). It **overlays** the page rather than
           sitting below it: a sentence explaining a refused stroke must appear where the
           stroke was, and a notice in the scrolling column landed under the raster and took

@@ -2656,7 +2656,7 @@ phase is `[~]` until the user confirms an installer (ruling Q9).
 - **[x] P3.12.2 — form field authoring.** A Prepare Form mode creating a field (text, checkbox, radio, list, dropdown, signature) with a name, position, size and required flag, saved as a real AcroForm field.
 - **[x] P3.12.3 — barcode fields.** PDF417 and QR field types written as real widgets with an `/AP` appearance; no decoding.
 - **[x] P3.12.4 — auto-detect form fields.** A detect pass proposing fields from the page's text runs; the user accepts a proposal (never auto-created silently).
-- **[x] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF (`editor::xfdf::{export_fdf,parse_fdf}`; commands `export_fdf` / `save_fdf` / `import_fdf`; `FdfPanel` reached from **All tools → Export/Import FDF**; `src-tauri/tests/fdf_form_data.rs` +11, `src-tauri/tests/p3_12_closeout.rs` +2); Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0. Counts: plain **1362/131**, included **1493/0**, Windows floor **1471**; vitest **508 passed in 55 files**.
+- **[x] P3.12.5 — FDF form-data import/export + close-out.** FDF beside XFDF (`editor::xfdf::{export_fdf,parse_fdf}`; commands `export_fdf` / `save_fdf` / `import_fdf`; `FdfPanel` reached from **All tools → Export/Import FDF**; `src-tauri/tests/fdf_form_data.rs` +11, `src-tauri/tests/p3_12_closeout.rs` +2); Reachability table; docs; `RELEASE-NOTES.md` §1.10.0; carriers to 1.10.0. Counts: plain **1364/131**, included **1495/0**, Windows floor **1473**; vitest **508 passed in 55 files**.
 
 ---
 

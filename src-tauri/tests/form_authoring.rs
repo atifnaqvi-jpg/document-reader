@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use document_reader_lib::editor::forms::{
-    create_field_to, fill_to, open_bytes, FillValue, NewField,
+    create_field_to, create_fields_to, fill_to, open_bytes, FillValue, NewField,
 };
 use lopdf::{dictionary, Document, Object, Stream};
 
@@ -338,4 +338,85 @@ fn an_invalid_field_is_refused_before_any_copy_is_written() {
     })
     .expect_err("a duplicate field name must be refused");
     assert!(!second.exists());
+}
+
+#[test]
+fn several_fields_are_created_in_one_copy_and_all_read_back() {
+    // Hand test 2026-12-27 Q4 option a: a form is several fields, saved together in one copy.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = write_source(dir.path(), "source.pdf", &one_page_pdf());
+    let target = dir.path().join("created.pdf");
+
+    create_fields_to(
+        &source,
+        &target,
+        &[
+            new_field("first", "text", &[]),
+            new_field("second", "text", &[]),
+        ],
+        |path| path.exists(),
+    )
+    .expect("two fields create");
+
+    let saved = open_bytes(std::fs::read(&target).expect("copy readable")).expect("reopens");
+    assert!(saved.field("first").is_some(), "first must be in the copy");
+    assert!(
+        saved.field("second").is_some(),
+        "second must be in the copy"
+    );
+    // One sibling copy: source + created.
+    assert_eq!(
+        std::fs::read_dir(dir.path()).expect("dir").count(),
+        2,
+        "both fields must land in ONE copy"
+    );
+}
+
+#[test]
+fn a_created_field_prints_its_name_as_a_label_above_its_box() {
+    // Hand test 2026-12-27 Q3 option a: the field name is a visible label on the page.
+    let dir = tempfile::tempdir().expect("temp dir");
+    let source = write_source(dir.path(), "source.pdf", &one_page_pdf());
+    let target = dir.path().join("created.pdf");
+
+    create(&source, &target, &new_field("Name:", "text", &[]));
+
+    let saved = std::fs::read(&target).expect("copy readable");
+    let document = Document::load_mem(&saved).expect("copy opens");
+    let page = document
+        .get_object(*document.get_pages().get(&1).expect("page 1 exists"))
+        .and_then(Object::as_dict)
+        .expect("page is a dictionary");
+    let ids: Vec<lopdf::ObjectId> = page
+        .get(b"Annots")
+        .expect("page has annotations")
+        .as_array()
+        .expect("Annots is an array")
+        .iter()
+        .map(|item| item.as_reference().expect("annotation is a reference"))
+        .collect();
+
+    let mut label = false;
+    let mut widget = false;
+    for id in ids {
+        let dict = document
+            .get_object(id)
+            .and_then(Object::as_dict)
+            .expect("annotation is a dictionary");
+        match dict.get(b"Subtype").and_then(Object::as_name).ok() {
+            Some(name) if name == &b"FreeText"[..] => {
+                let contents = dict
+                    .get(b"Contents")
+                    .and_then(Object::as_str)
+                    .unwrap_or(b"");
+                if contents == &b"Name:"[..] {
+                    label = true;
+                }
+            }
+            Some(name) if name == &b"Widget"[..] => widget = true,
+            _ => {}
+        }
+    }
+    assert!(widget, "the field widget must still be on the page");
+    assert!(label, "the field name must be printed as a FreeText label");
 }

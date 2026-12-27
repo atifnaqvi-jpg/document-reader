@@ -209,6 +209,36 @@ describe("a user can place a visual signature, and the row says so", () => {
   });
 });
 
+describe("hand test 2026-12-27 second round: trace size and typed drag box", () => {
+  it("sizes the draft ink svg to the page, not the 300x150 default that clips the trace", () => {
+    renderSurface({ mode: "drawn" });
+    const element = surface();
+    pointer(element, "pointerdown", 100, 300);
+    pointer(element, "pointermove", 140, 305);
+
+    const svg = screen.getByTestId("fillsign-ink-preview");
+    expect(svg.getAttribute("width")).toBe(String(metrics.width));
+    expect(svg.getAttribute("height")).toBe(String(metrics.height));
+  });
+
+  it("places a typed signature in a drawn box on a page with no text runs", () => {
+    renderSurface({ mode: "typed", typedText: "A. Nachname", runs: [] });
+    const element = surface();
+    pointer(element, "pointerdown", 100, 300);
+    pointer(element, "pointermove", 260, 340);
+    pointer(element, "pointerup", 260, 340);
+
+    const calls = backend.callsTo("add_annotation");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].kind).toBe("textbox");
+    expect(calls[0].text).toBe("A. Nachname");
+    const payload = JSON.parse(calls[0].data as string) as { rect: number[]; visualSignature: boolean };
+    expect(payload.visualSignature).toBe(true);
+    // UI box (100,300)-(260,340) at scale 1 on a 792pt page → PDF [100, 452, 260, 492].
+    expect(payload.rect).toEqual([100, 452, 260, 492]);
+  });
+});
+
 describe("placing an image shows the image while it is being placed (hand test 2026-12-27)", () => {
   it("draws the chosen image inside the drag preview", () => {
     const image = { mime: "image/png" as const, data: "iVBORw0KGgo=" };

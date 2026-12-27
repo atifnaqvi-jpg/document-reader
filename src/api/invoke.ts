@@ -360,6 +360,15 @@ export const createFormField = (documentId: string, field: NewFormField) =>
   invoke<FillResult>("create_form_field", { documentId, field });
 
 /**
+ * Writes several fields into ONE sibling copy (hand test 2026-12-27, Q4 option a).
+ *
+ * The Prepare Form panel accumulates pending fields and saves them together, so one form
+ * is one copy holding every field — not one copy per field.
+ */
+export const createFormFields = (documentId: string, fields: NewFormField[]) =>
+  invoke<FillResult>("create_form_fields", { documentId, fields });
+
+/**
  * Proposes likely fillable fields from the page's text runs (P3.12.4, design D5).
  *
  * Read-only: the detect pass never creates a field. Accepting a proposal calls {@link createFormField}.

@@ -226,7 +226,7 @@ describe("P3.12.1 — image Fill & Sign", () => {
 describe("P3.12.2 — form field authoring", () => {
   it("creates a required text field through Prepare Form and shows the saved copy", async () => {
     backend = shellWithDocument();
-    backend.on("create_form_field", () => ({
+    backend.on("create_form_fields", () => ({
       path: "/books/maastricht-edited.pdf",
       fields: [textField()],
     }));
@@ -245,18 +245,23 @@ describe("P3.12.2 — form field authoring", () => {
     fireEvent.change(within(panel).getByLabelText("Height"), { target: { value: "30" } });
     fireEvent.click(within(panel).getByLabelText("Required"));
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+    // Pending only: nothing is written until Save form (hand test 2026-12-27, Q4 option a).
+    expect(backend!.callsTo("create_form_fields")).toHaveLength(0);
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
 
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_fields")[0]).toEqual({
       documentId: "maastricht",
-      field: {
-        name: "customer_name",
-        fieldType: "text",
-        page: 0,
-        rect: [100, 600, 300, 630],
-        required: true,
-        options: [],
-      },
+      fields: [
+        {
+          name: "customer_name",
+          fieldType: "text",
+          page: 0,
+          rect: [100, 600, 300, 630],
+          required: true,
+          options: [],
+        },
+      ],
     });
 
     expect(await within(panel).findByRole("status")).toHaveTextContent(
@@ -267,7 +272,7 @@ describe("P3.12.2 — form field authoring", () => {
 
   it("offers the eight field types and sends options for a radio group", async () => {
     backend = shellWithDocument();
-    backend.on("create_form_field", () => ({
+    backend.on("create_form_fields", () => ({
       path: "/books/maastricht-edited.pdf",
       fields: [textField({ name: "color", fieldType: "Btn", states: ["Red", "Blue"], radio: true })],
     }));
@@ -296,13 +301,14 @@ describe("P3.12.2 — form field authoring", () => {
       target: { value: "Red\nBlue" },
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
 
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    const call = backend!.callsTo("create_form_field")[0] as unknown as {
-      field: { fieldType: string; options: string[] };
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    const call = backend!.callsTo("create_form_fields")[0] as unknown as {
+      fields: { fieldType: string; options: string[] }[];
     };
-    expect(call.field.fieldType).toBe("radio");
-    expect(call.field.options).toEqual(["Red", "Blue"]);
+    expect(call.fields[0].fieldType).toBe("radio");
+    expect(call.fields[0].options).toEqual(["Red", "Blue"]);
   });
 
   it("refuses a field with no name without calling the backend", async () => {
@@ -322,7 +328,7 @@ describe("P3.12.2 — form field authoring", () => {
 describe("P3.12.3 — barcode fields", () => {
   it("creates a QR barcode field with its data through Prepare Form", async () => {
     backend = shellWithDocument();
-    backend.on("create_form_field", () => ({
+    backend.on("create_form_fields", () => ({
       path: "/books/maastricht-edited.pdf",
       fields: [
         textField({
@@ -353,19 +359,22 @@ describe("P3.12.3 — barcode fields", () => {
     fireEvent.change(within(panel).getByLabelText("Width"), { target: { value: "200" } });
     fireEvent.change(within(panel).getByLabelText("Height"), { target: { value: "80" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
 
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_fields")[0]).toEqual({
       documentId: "maastricht",
-      field: {
-        name: "qr_shipment",
-        fieldType: "barcode-qr",
-        page: 0,
-        rect: [100, 550, 300, 630],
-        required: false,
-        options: [],
-        data: "https://example.test/form",
-      },
+      fields: [
+        {
+          name: "qr_shipment",
+          fieldType: "barcode-qr",
+          page: 0,
+          rect: [100, 550, 300, 630],
+          required: false,
+          options: [],
+          data: "https://example.test/form",
+        },
+      ],
     });
 
     expect(await within(panel).findByRole("status")).toHaveTextContent(
@@ -376,7 +385,7 @@ describe("P3.12.3 — barcode fields", () => {
 
   it("creates a PDF417 barcode and refuses empty barcode data without invoking", async () => {
     backend = shellWithDocument();
-    backend.on("create_form_field", () => ({
+    backend.on("create_form_fields", () => ({
       path: "/books/maastricht-edited.pdf",
       fields: [
         textField({
@@ -402,19 +411,20 @@ describe("P3.12.3 — barcode fields", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
 
     expect(await within(panel).findByRole("alert")).toHaveTextContent(/needs data/i);
-    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+    expect(backend.callsTo("create_form_fields")).toHaveLength(0);
 
     fireEvent.change(within(panel).getByLabelText("Barcode data"), {
       target: { value: "DOCUPRO-2026-001" },
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
 
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    const call = backend!.callsTo("create_form_field")[0] as unknown as {
-      field: { fieldType: string; data: string };
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    const call = backend!.callsTo("create_form_fields")[0] as unknown as {
+      fields: { fieldType: string; data: string }[];
     };
-    expect(call.field.fieldType).toBe("barcode-pdf417");
-    expect(call.field.data).toBe("DOCUPRO-2026-001");
+    expect(call.fields[0].fieldType).toBe("barcode-pdf417");
+    expect(call.fields[0].data).toBe("DOCUPRO-2026-001");
     expect(await within(panel).findByRole("status")).toHaveTextContent(
       "/books/maastricht-edited.pdf",
     );
@@ -440,9 +450,9 @@ describe("P3.12.4 — auto-detect form fields", () => {
         label: "Signature:",
       },
     ]);
-    backend.on("create_form_field", (args) => ({
+    backend.on("create_form_fields", (args) => ({
       path: "/books/maastricht-edited.pdf",
-      fields: [textField({ name: (args.field as { name: string }).name })],
+      fields: [textField({ name: (args.fields as { name: string }[])[0].name })],
     }));
     render(<Root />);
     await openDocument();
@@ -457,7 +467,7 @@ describe("P3.12.4 — auto-detect form fields", () => {
       page: 0,
     });
     // Detection alone never creates anything.
-    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+    expect(backend.callsTo("create_form_fields")).toHaveLength(0);
 
     const proposals = within(panel).getByRole("list", { name: "Proposed fields" });
     const items = within(proposals).getAllByRole("listitem");
@@ -466,17 +476,25 @@ describe("P3.12.4 — auto-detect form fields", () => {
     expect(items[1]).toHaveTextContent("Signature:");
 
     fireEvent.click(within(items[0]).getByRole("button", { name: /accept/i }));
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    expect(backend!.callsTo("create_form_field")[0]).toEqual({
+    // Accepted fields join the pending list; Save form writes them in one copy.
+    expect(backend.callsTo("create_form_fields")).toHaveLength(0);
+    expect(within(panel).getByRole("list", { name: "Fields to save" })).toHaveTextContent(
+      "customer_name",
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    expect(backend!.callsTo("create_form_fields")[0]).toEqual({
       documentId: "maastricht",
-      field: {
-        name: "customer_name",
-        fieldType: "text",
-        page: 0,
-        rect: [180, 694, 380, 706],
-        required: false,
-        options: [],
-      },
+      fields: [
+        {
+          name: "customer_name",
+          fieldType: "text",
+          page: 0,
+          rect: [180, 694, 380, 706],
+          required: false,
+          options: [],
+        },
+      ],
     });
     expect(await within(panel).findByRole("status")).toHaveTextContent(
       "/books/maastricht-edited.pdf",
@@ -495,7 +513,7 @@ describe("P3.12.4 — auto-detect form fields", () => {
 
     expect(await within(panel).findByText(/no likely fillable areas/i)).toBeInTheDocument();
     expect(within(panel).queryByRole("list", { name: "Proposed fields" })).toBeNull();
-    expect(backend.callsTo("create_form_field")).toHaveLength(0);
+    expect(backend.callsTo("create_form_fields")).toHaveLength(0);
   });
 });
 
@@ -570,7 +588,7 @@ describe("P3.12.5 — FDF form-data import and export", () => {
 describe("Prepare Form draw region (hand test 2026-12-27)", () => {
   it("draws a region on the page, keeps it visible and fills the position and size inputs", async () => {
     backend = shellWithDocument();
-    backend.on("create_form_field", () => ({
+    backend.on("create_form_fields", () => ({
       path: "/books/maastricht-edited.pdf",
       fields: [textField()],
     }));
@@ -596,17 +614,20 @@ describe("Prepare Form draw region (hand test 2026-12-27)", () => {
     expect(within(panel).getByLabelText("Width")).toHaveValue(100);
     expect(within(panel).getByLabelText("Height")).toHaveValue(30);
 
-    // Create uses the drawn rect, and the pending outline yields once the field is written.
+    // Create uses the drawn rect: the field joins the pending list, drawn with its name.
     fireEvent.change(within(panel).getByLabelText("Field name"), {
       target: { value: "customer_name" },
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Create field" }));
-
-    await waitFor(() => expect(backend!.callsTo("create_form_field")).toHaveLength(1));
-    const created = backend!.callsTo("create_form_field")[0] as {
-      field: { rect: number[] };
-    };
-    expect(created.field.rect).toEqual([50, 266, 150, 296]);
     await waitFor(() => expect(screen.queryByTestId("prepare-form-region")).toBeNull());
+    expect(screen.getByTestId("prepare-form-pending-label")).toHaveTextContent("customer_name");
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Save form" }));
+    await waitFor(() => expect(backend!.callsTo("create_form_fields")).toHaveLength(1));
+    const created = backend!.callsTo("create_form_fields")[0] as {
+      fields: { rect: number[] }[];
+    };
+    expect(created.fields[0].rect).toEqual([50, 266, 150, 296]);
+    await waitFor(() => expect(screen.queryAllByTestId("prepare-form-pending")).toHaveLength(0));
   });
 });

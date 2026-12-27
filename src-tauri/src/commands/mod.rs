@@ -1422,6 +1422,42 @@ pub fn save_form_fields(
 ///
 /// Gated at `EditKind::FormFill` for the same reason as the fill commands: it edits the document's
 /// form data and is refused at certification level `P=1`.
+/// Creates several AcroForm fields in ONE sibling copy (hand test 2026-12-27, Q4 option a).
+///
+/// Same guarantees as `create_form_field`, for the whole set at once: every field is appended as
+/// its own incremental revision of the same bytes, and the copy is written once.
+#[tauri::command]
+pub fn create_form_fields(
+    db: State<'_, Db>,
+    document_id: String,
+    fields: Vec<crate::editor::forms::NewField>,
+) -> Result<FillResult, AppError> {
+    let original_path = document_path(&db, &document_id)?;
+    refuse_if_certification_forbids(
+        &original_path,
+        crate::editor::signature::editpolicy::EditKind::FormFill,
+    )?;
+
+    let target = crate::editor::save::next_edited_path(Path::new(&original_path), |candidate| {
+        candidate.exists()
+    })?;
+    let outcome = crate::editor::forms::create_fields_to(
+        Path::new(&original_path),
+        &target,
+        &fields,
+        |candidate| candidate.exists(),
+    )?;
+
+    let written = std::fs::read(&outcome.path)
+        .map_err(|error| AppError::Other(format!("could not read {}: {error}", outcome.path)))?;
+    let fields = crate::editor::forms::open_bytes(written)?.fields().to_vec();
+
+    Ok(FillResult {
+        path: outcome.path,
+        fields,
+    })
+}
+
 #[tauri::command]
 pub fn create_form_field(
     db: State<'_, Db>,

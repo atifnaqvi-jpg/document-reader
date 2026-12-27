@@ -120,6 +120,7 @@ pub fn run() {
             commands::fill_form_field,
             commands::save_form_fields,
             commands::create_form_field,
+            commands::create_form_fields,
             commands::detect_form_fields,
             commands::export_fdf,
             commands::save_fdf,

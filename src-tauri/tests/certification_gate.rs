@@ -124,6 +124,8 @@ const GOVERNED: &[(&str, &str)] = &[
     // P3.12.2: creating a form field edits the document's form data just as filling does; the
     // same kind and the same refusal at `P=1`.
     ("create_form_field", "FormFill"),
+    // Hand test 2026-12-27 Q4: the pending-fields batch writes the same form data in one copy.
+    ("create_form_fields", "FormFill"),
     // P3.12.5: importing FDF form data writes the document's form values, so it is the same edit
     // and the same refusal at `P=1`.
     ("import_fdf", "FormFill"),
@@ -303,6 +305,7 @@ fn the_gate_runs_before_the_mutation_in_each_command() {
         ("redact_search_with", "redactions::add_many("),
         ("redact_apply_with", "write_derived("),
         ("create_form_field", "editor::forms::create_field_to("),
+        ("create_form_fields", "editor::forms::create_fields_to("),
         ("import_fdf", "editor::forms::fill_to("),
     ];
 

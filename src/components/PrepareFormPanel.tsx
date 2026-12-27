@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { createFormField, detectFormFields, toAppError } from "../api/invoke";
+import { createFormFields, detectFormFields, toAppError } from "../api/invoke";
 import { useEditor } from "../state/EditorProvider";
-import type { DetectedField, FormFieldAuthorType, FillResult } from "../api/types";
+import type { DetectedField, FormFieldAuthorType, FillResult, NewFormField } from "../api/types";
 
 const FIELD_TYPES: { value: FormFieldAuthorType; label: string }[] = [
   { value: "text", label: "Text" },
@@ -53,8 +53,14 @@ export function PrepareFormPanel({
   const [proposals, setProposals] = useState<DetectedField[] | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
-  const { prepareFormDraw, setPrepareFormDraw, prepareFormRegion, setPrepareFormRegion } =
-    useEditor();
+  const {
+    prepareFormDraw,
+    setPrepareFormDraw,
+    prepareFormRegion,
+    setPrepareFormRegion,
+    prepareFormPending,
+    setPrepareFormPending,
+  } = useEditor();
 
   // The drawn region is the geometry input: a drag on the page fills the same X/Y/W/H fields the
   // user could type into (hand test 2026-12-27).
@@ -67,7 +73,9 @@ export function PrepareFormPanel({
     setHeight(String(Math.round(y1 - y0)));
   }, [prepareFormRegion]);
 
-  const submit = useCallback(async () => {
+  // "Create field" adds the field to the pending list drawn on the page; "Save form" writes
+  // them all in ONE copy (hand test 2026-12-27, Q4 option a).
+  const submit = useCallback(() => {
     if (!documentId) return;
     const trimmed = name.trim();
     if (!trimmed) {
@@ -96,26 +104,19 @@ export function PrepareFormPanel({
           .map((option) => option.trim())
           .filter(Boolean)
       : [];
-    setBusy(true);
+    const field: NewFormField = {
+      name: trimmed,
+      fieldType,
+      page,
+      rect: [left, bottom, left + w, bottom + h],
+      required,
+      options: list,
+      ...(isBarcode(fieldType) ? { data: barcodeData } : {}),
+    };
+    setCreated(null);
     setError(null);
-    try {
-      const result = await createFormField(documentId, {
-        name: trimmed,
-        fieldType,
-        page,
-        rect: [left, bottom, left + w, bottom + h],
-        required,
-        options: list,
-        ...(isBarcode(fieldType) ? { data: barcodeData } : {}),
-      });
-      setCreated(result);
-      setPrepareFormRegion(null);
-    } catch (caught) {
-      setCreated(null);
-      setError(toAppError(caught).message);
-    } finally {
-      setBusy(false);
-    }
+    setPrepareFormPending([...prepareFormPending, field]);
+    setPrepareFormRegion(null);
   }, [
     documentId,
     name,
@@ -128,8 +129,33 @@ export function PrepareFormPanel({
     height,
     required,
     page,
+    prepareFormPending,
+    setPrepareFormPending,
     setPrepareFormRegion,
   ]);
+
+  const saveForm = useCallback(async () => {
+    if (!documentId || prepareFormPending.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await createFormFields(documentId, prepareFormPending);
+      setCreated(result);
+      setPrepareFormPending([]);
+    } catch (caught) {
+      setCreated(null);
+      setError(toAppError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [documentId, prepareFormPending, setPrepareFormPending]);
+
+  const removePending = useCallback(
+    (index: number) => {
+      setPrepareFormPending(prepareFormPending.filter((_, item) => item !== index));
+    },
+    [prepareFormPending, setPrepareFormPending],
+  );
 
   const detect = useCallback(async () => {
     if (!documentId) return;
@@ -145,32 +171,23 @@ export function PrepareFormPanel({
     }
   }, [documentId, page]);
 
+  // An accepted proposal joins the same pending list; nothing is written until Save form.
   const accept = useCallback(
-    async (proposal: DetectedField) => {
-      if (!documentId) return;
-      setBusy(true);
-      setError(null);
-      try {
-        const result = await createFormField(documentId, {
-          name: proposal.name,
-          fieldType: proposal.fieldType,
-          page: proposal.page,
-          rect: proposal.rect,
-          required: false,
-          options: [],
-        });
-        setCreated(result);
-        setProposals((current) =>
-          current ? current.filter((item) => item.name !== proposal.name) : current,
-        );
-      } catch (caught) {
-        setCreated(null);
-        setError(toAppError(caught).message);
-      } finally {
-        setBusy(false);
-      }
+    (proposal: DetectedField) => {
+      const field: NewFormField = {
+        name: proposal.name,
+        fieldType: proposal.fieldType,
+        page: proposal.page,
+        rect: proposal.rect,
+        required: false,
+        options: [],
+      };
+      setPrepareFormPending([...prepareFormPending, field]);
+      setProposals((current) =>
+        current ? current.filter((item) => item.name !== proposal.name) : current,
+      );
     },
-    [documentId],
+    [prepareFormPending, setPrepareFormPending],
   );
 
   if (!documentId) {
@@ -291,7 +308,28 @@ export function PrepareFormPanel({
       </label>
 
       <button type="button" onClick={() => void submit()} disabled={busy}>
-        {busy ? "Creating…" : "Create field"}
+        Create field
+      </button>
+
+      {prepareFormPending.length > 0 ? (
+        <ul className="prepare-form-pending" aria-label="Fields to save">
+          {prepareFormPending.map((field, index) => (
+            <li key={`${field.name}-${index}`}>
+              <span>{field.name}</span> <span className="muted">{field.fieldType}</span>{" "}
+              <button type="button" onClick={() => removePending(index)} disabled={busy}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => void saveForm()}
+        disabled={busy || prepareFormPending.length === 0}
+      >
+        {busy ? "Saving…" : "Save form"}
       </button>
 
       {error ? (

@@ -32,6 +32,7 @@ import type {
   AnnotationStatus,
   AppError,
   CommonData,
+  NewFormField,
   NoteData,
   DecryptOutcome,
   PageTextRun,
@@ -258,6 +259,9 @@ interface EditorContextValue {
   /** The region the draw mode resolved, in PDF points `[x0, y0, x1, y1]`, or `null`. */
   prepareFormRegion: PrepareFormRegion | null;
   setPrepareFormRegion: (region: PrepareFormRegion | null) => void;
+  /** Pending Prepare Form fields awaiting one Save (hand test 2026-12-27, Q4 option a). */
+  prepareFormPending: NewFormField[];
+  setPrepareFormPending: (fields: NewFormField[]) => void;
   setRedactMode: (on: boolean) => void;
   /** Pending redaction marks for the open document, from the database. */
   redactionMarks: RedactionMark[];
@@ -401,6 +405,7 @@ export function EditorProvider({
   const [fillSignImage, setFillSignImage] = useState<SignatureImage | null>(null);
   const [prepareFormDraw, setPrepareFormDrawState] = useState(false);
   const [prepareFormRegion, setPrepareFormRegion] = useState<PrepareFormRegion | null>(null);
+  const [prepareFormPending, setPrepareFormPending] = useState<NewFormField[]>([]);
   const [redactionMarks, setRedactionMarks] = useState<RedactionMark[]>([]);
   const [selectedRun, setSelectedRun] = useState<PageTextRun | null>(null);
   const [selection, setSelection] = useState<PageTextRun[]>([]);
@@ -1139,6 +1144,8 @@ export function EditorProvider({
       setPrepareFormDraw,
       prepareFormRegion,
       setPrepareFormRegion,
+      prepareFormPending,
+      setPrepareFormPending,
       setRedactMode,
       redactionMarks,
       refreshRedactionMarks,
@@ -1197,6 +1204,8 @@ export function EditorProvider({
       setPrepareFormDraw,
       prepareFormRegion,
       setPrepareFormRegion,
+      prepareFormPending,
+      setPrepareFormPending,
       selectedRun,
       selection,
       selectRun,

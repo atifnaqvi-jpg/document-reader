@@ -91,8 +91,12 @@ export function FillSignSurface({
   const [inkPoints, setInkPoints] = useState<Point[]>([]);
   const [preview, setPreview] = useState<SnapTarget | null>(null);
   const [imageDraft, setImageDraft] = useState<UiRect | null>(null);
+  const [typedDraft, setTypedDraft] = useState<UiRect | null>(null);
   const drawing = useRef(false);
   const imageStart = useRef<Point | null>(null);
+  // Typed signatures can be drawn as a box too (hand test 2026-12-27, Q2 option b): a click
+  // still snaps to a text line, a drag places the text in the box the user drew.
+  const typedStart = useRef<Point | null>(null);
 
   /** Pointer position relative to the overlay, which is what all geometry assumes. */
   const localPoint = useCallback((event: React.PointerEvent): Point => {
@@ -137,6 +141,11 @@ export function FillSignSurface({
         setImageDraft({ x: point.x, y: point.y, width: 0, height: 0 });
         return;
       }
+      if (mode === "typed") {
+        typedStart.current = point;
+        setTypedDraft(null);
+        return;
+      }
       drawing.current = true;
       setInkPoints([point]);
     },
@@ -150,6 +159,10 @@ export function FillSignSurface({
 
       if (mode === "image" && imageStart.current) {
         setImageDraft(dragToRect(imageStart.current, point));
+        return;
+      }
+      if (mode === "typed" && typedStart.current) {
+        setTypedDraft(dragToRect(typedStart.current, point));
         return;
       }
       if (drawing.current) {
@@ -209,15 +222,50 @@ export function FillSignSurface({
       setInkPoints([]);
 
       if (mode === "typed") {
+        const origin = typedStart.current;
+        typedStart.current = null;
+        setTypedDraft(null);
         const text = typedText.trim();
         if (!text) {
           onRefused?.("A typed signature needs text before it can be placed.");
           return;
         }
+        // A drag is a box the user drew: the text is placed in it, wherever it is (a scanned
+        // page has no text line to snap to). A plain click falls back to the line snap.
+        const dragged = dragToRect(origin ?? point, point);
+        if (origin && isDrawable(dragged, metrics.scale)) {
+          const [ax, ay] = pointToPdf(
+            dragged.x,
+            dragged.y,
+            metrics.scale,
+            metrics.pageHeightPoints,
+          );
+          const [bx, by] = pointToPdf(
+            dragged.x + dragged.width,
+            dragged.y + dragged.height,
+            metrics.scale,
+            metrics.pageHeightPoints,
+          );
+          await create(
+            metrics.pageNumber,
+            "textbox" as AnnotationKind,
+            signatureFreeTextData(
+              {
+                x0: Math.min(ax, bx),
+                y0: Math.min(ay, by),
+                x1: Math.max(ax, bx),
+                y1: Math.max(ay, by),
+              },
+              SIGNATURE_COLOUR,
+            ),
+            text,
+          );
+          return;
+        }
         const target = targetAt(point);
         if (!target) {
           onRefused?.(
-            "Nothing on this line to sign against. Place the mark on a text line, or draw it instead.",
+            "Nothing on this line to sign against. Drag a box for the text, or draw it instead.",
           );
           return;
         }
@@ -322,9 +370,28 @@ export function FillSignSurface({
           ) : null}
         </div>
       ) : null}
+      {typedDraft ? (
+        <div
+          data-testid="fillsign-typed-preview"
+          style={{
+            position: "absolute",
+            left: typedDraft.x,
+            top: typedDraft.y,
+            width: typedDraft.width,
+            height: typedDraft.height,
+            border: "1px dashed #1a73e8",
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
       {inkPoints.length > 1 ? (
         <svg
           data-testid="fillsign-ink-preview"
+          // Without width/height the svg lays out at the replaced-element default (300x150)
+          // and clips the trace, which is why the draft was invisible until the stroke
+          // committed (hand test 2026-12-27). `AnnotationOverlay` sizes its own draft svg.
+          width={metrics.width}
+          height={metrics.height}
           style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
         >
           <polyline

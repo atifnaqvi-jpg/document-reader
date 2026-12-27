@@ -993,6 +993,26 @@ pub fn create_field_to<F>(
 where
     F: Fn(&Path) -> bool,
 {
+    create_fields_to(source, target, std::slice::from_ref(field), exists)
+}
+
+/// Creates one or more fields in a **single** sibling copy (hand test 2026-12-27, Q4 option a).
+///
+/// Each field is appended as its own incremental revision of the same bytes, so the copy the user
+/// keeps holds every field at once — not one copy per field. The certification check runs once
+/// against the source, as for a single field.
+pub fn create_fields_to<F>(
+    source: &Path,
+    target: &Path,
+    fields: &[NewField],
+    exists: F,
+) -> Result<CreateOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    if fields.is_empty() {
+        return Err(AppError::Other("no fields to create".to_string()));
+    }
     let source_bytes = std::fs::read(source)
         .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
 
@@ -1002,8 +1022,11 @@ where
         crate::editor::signature::editpolicy::EditKind::FormFill,
     )?;
 
-    let bytes = append_field(&source_bytes, field)?;
-    verify_created(&bytes, field)?;
+    let mut bytes = source_bytes;
+    for field in fields {
+        bytes = append_field(&bytes, field)?;
+        verify_created(&bytes, field)?;
+    }
 
     let final_path = if exists(target) {
         crate::editor::save::next_edited_path(target, exists)?
@@ -1013,7 +1036,7 @@ where
     crate::editor::save::write_atomically(&final_path, &bytes)?;
     Ok(CreateOutcome {
         path: final_path.to_string_lossy().to_string(),
-        created: 1,
+        created: fields.len(),
     })
 }
 
@@ -1160,7 +1183,7 @@ fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppErr
 
     let mut incremental = IncrementalDocument::create_from(source_bytes.to_vec(), previous);
 
-    let (field_ref, annot_refs) = match &shape {
+    let (field_ref, mut annot_refs) = match &shape {
         FieldShape::Radio => {
             build_radio_group(&mut incremental, field, &rect, page_id, shape.field_type())?
         }
@@ -1169,6 +1192,10 @@ fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppErr
             (Object::Reference(id), vec![Object::Reference(id)])
         }
     };
+    // The visible field label (hand test 2026-12-27, Q3 option a): the field name printed just
+    // above its box.
+    let label_id = build_field_label(&mut incremental, field, &rect, page_id)?;
+    annot_refs.push(Object::Reference(label_id));
 
     // Stage the page and append the widget(s) to its /Annots.
     incremental
@@ -1273,6 +1300,54 @@ fn append_field(source_bytes: &[u8], field: &NewField) -> Result<Vec<u8>, AppErr
         AppError::Other(format!("could not append the form-field revision: {error}"))
     })?;
     Ok(bytes)
+}
+
+/// Draws the field's name as a visible label just above the field box.
+///
+/// A FreeText annotation with its own `/AP` appearance and no `/FT`, so it is not a form field
+/// and never appears in `/AcroForm /Fields`; the page raster composites it because PDFium
+/// renders annotations. The label uses the field's own name (hand test 2026-12-27, Q3 option a).
+fn build_field_label(
+    incremental: &mut IncrementalDocument,
+    field: &NewField,
+    rect: &[f32; 4],
+    page_id: ObjectId,
+) -> Result<ObjectId, AppError> {
+    const LABEL_SIZE: f32 = 10.0;
+    let text = field.name.trim();
+    let text = if text.is_empty() { "Field" } else { text };
+    let _ = LABEL_SIZE;
+    // A wider box than the text needs: the full name is the point of the label.
+    let width = (text.chars().count() as f32 * 5.0 + 6.0).max(24.0);
+    let height = 13.0_f32;
+    let x0 = rect[0];
+    let y0 = rect[3] + 2.0;
+    let appearance = crate::editor::annotate::appearance::free_text_appearance(
+        text,
+        width,
+        height,
+        (0.0, 0.0, 0.0),
+        crate::model::FreeTextMode::Textbox,
+    );
+    let appearance_id = incremental.new_document.add_object(appearance);
+    let id = incremental.new_document.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "FreeText",
+        "Rect" => Object::Array(vec![
+            Object::Real(x0),
+            Object::Real(y0),
+            Object::Real(x0 + width),
+            Object::Real(y0 + height),
+        ]),
+        "Contents" => pdf_text_object(text),
+        "DA" => Object::string_literal(b"/Helv 12 Tf 0 g".to_vec()),
+        "F" => Object::Integer(4),
+        "P" => Object::Reference(page_id),
+        "AP" => dictionary! {
+            "N" => Object::Reference(appearance_id),
+        },
+    });
+    Ok(id)
 }
 
 /// Builds one merged field/widget dictionary (text, checkbox, choice, signature or barcode).
