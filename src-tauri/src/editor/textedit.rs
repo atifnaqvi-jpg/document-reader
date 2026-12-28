@@ -317,16 +317,205 @@ pub type WidthMeasure<'a> = &'a dyn Fn(&str) -> Result<f32, AppError>;
 /// the feature feel broken. Anything beyond that is a hard refusal that reports **both**
 /// measured widths, because "it does not fit" without the numbers is not actionable.
 pub fn width_refusal(old_width: f32, new_width: f32) -> Option<AppError> {
-    let tolerance = 0.5_f32.max(old_width.abs() * 0.01);
-    if new_width > old_width + tolerance {
-        return Some(AppError::TextRunNotEditable(format!(
+    if fits_within(old_width, new_width) {
+        return None;
+    }
+    Some(AppError::TextRunNotEditable(fits_width_message(
+        old_width, new_width, None,
+    )))
+}
+
+/// Whether a replacement at `new_width` fits the run's `old_width` under the width gate's
+/// tolerance. `false` means the gate refuses.
+pub fn fits_within(old_width: f32, new_width: f32) -> bool {
+    let tolerance = tolerance_for(old_width);
+    new_width <= old_width + tolerance
+}
+
+/// The width gate's tolerance: `max(0.5pt, 1% of old_width)` (O1, confirmed).
+fn tolerance_for(old_width: f32) -> f32 {
+    0.5_f32.max(old_width.abs() * 0.01)
+}
+
+/// The smallest horizontal scale (`Tz`) a "shrink the replacement" choice will use, as a
+/// percentage (P3.13.1). Below this the glyphs are condensed past legibility, so the choice
+/// refuses honestly rather than producing text the user cannot read.
+pub const MIN_SHRINK_PERCENT: f32 = 50.0;
+
+/// The smallest point size a "reduce the font size" choice will use (P3.13.1). Same reason
+/// as [`MIN_SHRINK_PERCENT`]: below this, refuse instead of writing unreadable text.
+pub const MIN_FONT_SIZE: f32 = 4.0;
+
+/// P3.13.1: the choice a user made on a `fits-width` refusal, carried on the edit request.
+///
+/// The wire carries a plain string (`"shrink"` / `"font-size"`); the command layer parses it
+/// into this so the editor never sees an unvalidated mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextFit {
+    /// Condense the replacement horizontally (`Tz`) so it fits the run's available width.
+    Shrink,
+    /// Reduce the run's point size (`Tf`) so the replacement fits.
+    FontSize,
+}
+
+/// The alternatives a `fits-width` refusal offers, computed from the same widths the gate
+/// compared (P3.13.1).
+///
+/// `font_size` is the point size the replacement would be written at, on the same metrics the
+/// gate used; `shrink_percent` is the horizontal scale (as a percentage, `Tz`) it would be
+/// condensed to. An alternative whose required scale or size falls below its readable floor is
+/// `None`: the message and the buttons omit it rather than offer a route that will be refused.
+pub fn overflow_alternatives(
+    old_width: f32,
+    new_width: f32,
+    font_size: f32,
+    following_line: bool,
+) -> crate::model::TextOverflowAlternatives {
+    let factor = if new_width > 0.0 && old_width > 0.0 {
+        old_width / new_width
+    } else {
+        0.0
+    };
+    let percent = factor * 100.0;
+    let shrink_percent =
+        (percent.is_finite() && (MIN_SHRINK_PERCENT..100.0).contains(&percent)).then_some(percent);
+    let reduced = font_size * factor;
+    let font_size =
+        (reduced.is_finite() && reduced >= MIN_FONT_SIZE && factor < 1.0).then_some(reduced);
+    crate::model::TextOverflowAlternatives {
+        shrink_percent,
+        font_size,
+        following_line,
+    }
+}
+
+/// The `fits-width` refusal's sentence, with the P3.13.1 alternatives named when any exist.
+///
+/// Kept in one place so the gate's own refusal and reflow's content-box refusal (R3, which
+/// reaches the user through this gate) cannot drift apart. Both measured widths survive
+/// verbatim: the user is judged by this gate, so the sentence must say what it compared.
+pub fn fits_width_message(
+    old_width: f32,
+    new_width: f32,
+    alternatives: Option<&crate::model::TextOverflowAlternatives>,
+) -> String {
+    let mut offers: Vec<String> = Vec::new();
+    if let Some(alternatives) = alternatives {
+        if let Some(percent) = alternatives.shrink_percent {
+            offers.push(format!("shrink the replacement to {percent:.0}%"));
+        }
+        if let Some(size) = alternatives.font_size {
+            offers.push(format!("reduce the font size to {size:.1}pt"));
+        }
+        if alternatives.following_line {
+            offers.push("extend onto the following line".to_string());
+        }
+    }
+    if offers.is_empty() {
+        return format!(
             "the replacement needs {new_width:.1}pt, available {old_width:.1}pt; \
              select a narrower range, or use the annotation tools to add a note \
              (gate: {})",
             Gate::FitsWidth.name()
-        )));
+        );
     }
-    None
+    format!(
+        "the replacement needs {new_width:.1}pt, available {old_width:.1}pt; you can {}; \
+         or select a narrower range, or use the annotation tools to add a note (gate: {})",
+        offers.join(", "),
+        Gate::FitsWidth.name()
+    )
+}
+
+/// The P3.13.1 `fits-width` refusal: the gate's sentence plus the alternatives the UI offers.
+pub struct FitsWidthRefusal {
+    pub old_width: f32,
+    pub new_width: f32,
+    pub font_size: f32,
+    pub following_line: bool,
+}
+
+impl FitsWidthRefusal {
+    /// Builds the refusal `AppError`, computing the alternatives from the widths it names.
+    pub fn into_error(self) -> AppError {
+        let alternatives = overflow_alternatives(
+            self.old_width,
+            self.new_width,
+            self.font_size,
+            self.following_line,
+        );
+        AppError::TextRunFitsWidth {
+            message: fits_width_message(self.old_width, self.new_width, Some(&alternatives)),
+            alternatives,
+        }
+    }
+}
+
+/// Whether a line of text follows `run`: another run in the same content level on a lower
+/// baseline by more than the baseline tolerance (P3.13.1; the multi-line growth itself is
+/// P3.13.2).
+fn following_line_exists(runs: &[RawRun], run: &RawRun) -> bool {
+    let baseline = run.baseline();
+    runs.iter().any(|candidate| {
+        candidate.id.xobject_path == run.id.xobject_path
+            && baseline - candidate.baseline() > BASELINE_TOLERANCE
+    })
+}
+
+/// P3.13.1: resolves a chosen fit into the concrete scaling the writer will apply.
+///
+/// Returns `None` — so `edit` falls through to the ordinary refusal — when the run's shape is
+/// not one the fit writer can scale (a range, or a merged run whose fragments live in more than
+/// one showing operation, or a `TJ` array that also draws other runs), or when the required
+/// scale/size is below the readable floor. Those cases refuse honestly rather than write text
+/// the user cannot read or scale text they did not select.
+fn fit_write_for(
+    choice: TextFit,
+    request: &EditRequest<'_>,
+    run: &RawRun,
+    scaled_new_width: f32,
+    runs: &[RawRun],
+) -> Option<textlocate::FitWrite> {
+    if !request.range.is_empty() {
+        return None;
+    }
+    let head = &request.run_id;
+    let same_op = |run_id: &RunId| {
+        run_id.op_index == head.op_index && run_id.xobject_path == head.xobject_path
+    };
+    if !request.fragments.iter().all(|f| same_op(&f.run_id)) {
+        return None;
+    }
+    // Scaling the text state around the showing operation scales everything that operation
+    // draws. Refuse when the array also holds a run the user did not select.
+    let selected: Vec<&RunId> = std::iter::once(head)
+        .chain(request.fragments.iter().map(|f| &f.run_id))
+        .collect();
+    let shared_op_has_other_runs = runs.iter().any(|candidate| {
+        candidate.id.op_index == head.op_index
+            && candidate.id.xobject_path == head.xobject_path
+            && !selected.contains(&&candidate.id)
+    });
+    if shared_op_has_other_runs {
+        return None;
+    }
+    if scaled_new_width <= 0.0 {
+        return None;
+    }
+    let factor = request.old_width / scaled_new_width;
+    if !(factor > 0.0 && factor < 1.0) {
+        return None;
+    }
+    match choice {
+        TextFit::Shrink => {
+            let percent = factor * 100.0;
+            (percent >= MIN_SHRINK_PERCENT).then_some(textlocate::FitWrite::Shrink { percent })
+        }
+        TextFit::FontSize => {
+            let size = run.font_size * factor;
+            (size >= MIN_FONT_SIZE).then_some(textlocate::FitWrite::FontSize { size })
+        }
+    }
 }
 
 /// One run as the picker presents it (P2.4 §4): the address the write path will use, the
@@ -2235,6 +2424,21 @@ fn try_reflow(
 ///    MECH-A fires, the caller's measured width otherwise;
 /// 6. mutate through lopdf (bytes + `/Fx` swap).
 pub fn edit(document: &mut Document, request: &EditRequest<'_>) -> Result<EditOutcome, AppError> {
+    edit_with_fit(document, request, None)
+}
+
+/// Applies an edit, optionally choosing one of the P3.13.1 `fits-width` alternatives.
+///
+/// [`edit`] is the ordinary path (`fit = None`). When a fit is chosen and the replacement would
+/// fail the width gate, the edit writes the scaling that makes it fit — a horizontal scale
+/// (`Tz`) for [`TextFit::Shrink`], a smaller point size (`Tf`) for [`TextFit::FontSize`] — and
+/// still refuses honestly when the required scale or size is below the readable floor. A fit
+/// that is not needed (the replacement already fits) is ignored: the ordinary edit runs.
+pub fn edit_with_fit(
+    document: &mut Document,
+    request: &EditRequest<'_>,
+    fit: Option<TextFit>,
+) -> Result<EditOutcome, AppError> {
     let page_id = textlocate::page_id(document, request.page)?;
     let runs = textlocate::locate_runs(document, page_id)?;
 
@@ -2466,7 +2670,12 @@ pub fn edit(document: &mut Document, request: &EditRequest<'_>) -> Result<EditOu
             return Err(refuse(Gate::FitsWidth));
         }
     };
-    if let Some(error) = width_refusal(request.old_width, scaled_new_width) {
+    // P3.13.1: a chosen fit is only applied when the replacement overflows *and* the run has
+    // the shape the fit writer can scale (one showing operation, no range). A choice that is
+    // below the readable floor, or a shape it cannot write, falls through to the refusal —
+    // honestly, with the same alternatives named.
+    let mut fit_write: Option<textlocate::FitWrite> = None;
+    if !fits_within(request.old_width, scaled_new_width) {
         // P2.8 R-6 (A10): "wider than the run's own advance" is not the same question as "wider
         // than the line has room for". When the run is one fragment of a `TJ` array with a tail
         // and the line still fits inside the content box, the replacement is a **reflow** — the
@@ -2485,7 +2694,18 @@ pub fn edit(document: &mut Document, request: &EditRequest<'_>) -> Result<EditOu
                 return Ok(outcome);
             }
         }
-        return Err(error);
+        if let Some(choice) = fit {
+            fit_write = fit_write_for(choice, request, run, scaled_new_width, &runs);
+        }
+        if fit_write.is_none() {
+            return Err(FitsWidthRefusal {
+                old_width: request.old_width,
+                new_width: scaled_new_width,
+                font_size: run.font_size,
+                following_line: following_line_exists(&runs, run),
+            }
+            .into_error());
+        }
     }
 
     // Bytes first, then the `/Fx` swap, so a failure in either leaves no half-done state
@@ -2534,6 +2754,7 @@ pub fn edit(document: &mut Document, request: &EditRequest<'_>) -> Result<EditOu
         },
         replacement: Some(&request.replacement),
         level: level.clone(),
+        fit: fit_write,
     };
     let (mut inverse, actual_text_preserved) =
         textlocate::apply_merged(document, request.page, page_id, &merged)?;

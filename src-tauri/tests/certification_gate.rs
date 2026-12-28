@@ -297,7 +297,7 @@ fn the_gate_runs_before_the_mutation_in_each_command() {
         ("restore_page", "editor::pages::restore_page("),
         ("move_page", "editor::pages::move_page("),
         ("add_watermark", "editor::export::watermark("),
-        ("edit_page_text", "editor::textedit::edit("),
+        ("edit_page_text", "editor::textedit::edit_with_fit("),
         ("revert_page_text", "editor::textedit::revert("),
         // The gate lives in the `_with` core, so the anchors are the writes those cores reach:
         // a mark row, a batch of marks, and the redacted output file.

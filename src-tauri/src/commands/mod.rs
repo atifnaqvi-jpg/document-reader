@@ -2406,6 +2406,10 @@ pub struct TextEditResult {
 /// set the replacement refuses (`SUBSTITUTE_REFUSED`) instead of being switched to a
 /// standard-14 font. It defaults to `true` at the UI, and is explicit on the wire so the
 /// backend never has to guess the user's intent.
+///
+/// `fit` is the P3.13.1 fits-width alternative the user chose on a refusal (`"shrink"` or
+/// `"font-size"`), or `None`/absent for the ordinary edit. An unknown value refuses rather
+/// than falling back to an ordinary edit.
 #[tauri::command]
 // The run's font name and size travel with the request so the width gate measures with
 // the same metrics the picker showed the user (T3d); folding them into a struct would
@@ -2426,6 +2430,7 @@ pub async fn edit_page_text(
     allow_substitution: bool,
     fragments: Vec<crate::editor::textedit::FragmentRef>,
     range: Option<Vec<crate::editor::textedit::FragmentRef>>,
+    fit: Option<String>,
 ) -> Result<TextEditResult, AppError> {
     let path = document_path(&db, &document_id)?;
 
@@ -2448,6 +2453,18 @@ pub async fn edit_page_text(
     let target_path = path.clone();
     let target_page = page;
     let written = replacement.clone();
+    // P3.13.1: the wire carries the alternative as a plain string; parse it here so the
+    // editor only ever sees a validated mode. An unknown value refuses rather than editing.
+    let fit_choice = match fit.as_deref() {
+        None | Some("") => None,
+        Some("shrink") => Some(crate::editor::textedit::TextFit::Shrink),
+        Some("font-size") => Some(crate::editor::textedit::TextFit::FontSize),
+        Some(other) => {
+            return Err(AppError::Other(format!(
+                "unknown fits-width alternative {other:?}"
+            )));
+        }
+    };
 
     let (outcome, bytes) = tauri::async_runtime::spawn_blocking(move || {
         // PDFium measures through the shared handle cache, read-only (T1/T3d). Used only
@@ -2482,7 +2499,7 @@ pub async fn edit_page_text(
             range: range.unwrap_or_default(),
             measure: &measure,
         };
-        let outcome = crate::editor::textedit::edit(&mut document, &request)?;
+        let outcome = crate::editor::textedit::edit_with_fit(&mut document, &request, fit_choice)?;
 
         // Same serialisation discipline as every other lopdf write: renumber and compress
         // so the result is compact for a PDF reader (not a debugging aid).

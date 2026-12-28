@@ -38,6 +38,7 @@ import type {
   PageTextRun,
   RedactionMark,
   TextRunFragmentRef,
+  TextFit,
   TextRunId,
   ToolStyle,
 } from "../api/types";
@@ -191,8 +192,16 @@ interface EditorContextValue {
   /**
    * Replaces `run` (and the rest of the current selection, if any) in one write (P2.6 T26).
    * The range comes from `selection`, which this provider owns, so a caller cannot drop it.
+   *
+   * `fit` (P3.13.1) re-issues the edit with a `fits-width` alternative the user chose on the
+   * refusal (`"shrink"` | `"font-size"`); it is recorded so redo replays the same choice.
    */
-  editText: (page: number, run: PageTextRun, replacement: string) => Promise<string | null>;
+  editText: (
+    page: number,
+    run: PageTextRun,
+    replacement: string,
+    fit?: TextFit,
+  ) => Promise<string | null>;
   /**
    * The substitution disclosure from the most recent successful edit (T10), or `null`.
    * Set when MECH-A switched the run's font; the panel surfaces it as a toast so a
@@ -903,6 +912,7 @@ export function EditorProvider({
       targetPage: number,
       run: PageTextRun,
       replacement: string,
+      fit: TextFit | null = null,
     ): Promise<string | null> => {
       if (!documentId) return null;
       // A merged run's tail fragments travel with the edit so the backend can clear them in
@@ -948,9 +958,11 @@ export function EditorProvider({
             // Same rule as the head: range entries are re-validated by their operand bytes.
             text: selected.fragments?.[0]?.text ?? selected.text,
           })),
+          fit,
         );
         // T10: a substitution is never silent. Carry the backend's disclosure into the
         // toast, and clear it again on any edit that keeps the original font.
+        setError(null);
         setSubstitution(
           result.substitution
             ? { baseFont: result.substitution, message: result.note ?? "" }
@@ -986,6 +998,8 @@ export function EditorProvider({
               run.fontSize,
               allowSubstitution,
               fragments,
+              [],
+              fit,
             ).then((again) => again.path);
           },
         });

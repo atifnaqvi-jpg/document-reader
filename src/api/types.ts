@@ -387,7 +387,27 @@ export interface FdfImportResult {
 export interface AppError {
   code: string;
   message: string;
+  /**
+   * P3.13.1: present on a `TEXT_RUN_NOT_EDITABLE` fits-width refusal. The backend computes
+   * the alternatives from the widths it compared; the UI offers them verbatim.
+   */
+  alternatives?: TextOverflowAlternatives;
 }
+
+/**
+ * P3.13.1: the alternatives a `fits-width` refusal offers (mirrors
+ * `model::TextOverflowAlternatives`). A `null`/absent field means that alternative is not
+ * available (below the readable floor), so it is neither named nor offered.
+ */
+export interface TextOverflowAlternatives {
+  shrinkPercent?: number | null;
+  fontSize?: number | null;
+  /** Whether a following line exists below the run (P3.13.2 extends onto it). */
+  followingLine: boolean;
+}
+
+/** P3.13.1: the fits-width alternative a user can choose when re-issuing an edit. */
+export type TextFit = "shrink" | "font-size";
 
 export type IndexState = "running" | "done" | "failed";
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { LibraryEntry, PageTextRun } from "../api/types";
+import type { LibraryEntry, PageTextRun, TextFit } from "../api/types";
 import { sameTextRunId, textRunIdKey } from "../api/types";
 import type { PdfRect } from "../state/geometry";
 import { pdfToPage } from "../state/geometry";
@@ -358,6 +358,19 @@ export function TextEditPanel({
     if (path) setSavedPath(path);
   }, [editText, page, selectedRun, selection, replacement, clearSubstitution]);
 
+  // P3.13.1: re-issues the edit with the fits-width alternative the user chose. The backend
+  // still refuses honestly if the scaled replacement overflows (or falls below its floor).
+  const applyFit = useCallback(
+    async (fit: TextFit) => {
+      if (!selectedRun) return;
+      setSavedPath(null);
+      clearSubstitution();
+      const path = await editText(page, selectedRun, replacement, fit);
+      if (path) setSavedPath(path);
+    },
+    [editText, page, selectedRun, selection, replacement, clearSubstitution],
+  );
+
   // A protected document refuses every edit (P2.4 T7), so the picker is not offered at
   // all: turning it on would promise an edit the backend will always reject.
   if (entry.encrypted) {
@@ -537,6 +550,38 @@ export function TextEditPanel({
         <p className="textedit-error" role="alert">
           {error.message}
         </p>
+      ) : null}
+
+      {/* P3.13.1: on a fits-width refusal the backend also names and offers the ways to make
+          the replacement fit. Choose one to re-issue the edit scaled; it can still refuse
+          honestly if it still does not fit. Extend-onto-the-following-line is offered here
+          when a line follows, and its multi-line growth lands in P3.13.2. */}
+      {error?.alternatives ? (
+        <div
+          className="textedit-alternatives"
+          role="group"
+          aria-label="Ways to make the replacement fit"
+        >
+          {error.alternatives.shrinkPercent ? (
+            <button type="button" onClick={() => applyFit("shrink")}>
+              Shrink the replacement to {Math.round(error.alternatives!.shrinkPercent!)}%
+            </button>
+          ) : null}
+          {error.alternatives.fontSize ? (
+            <button type="button" onClick={() => applyFit("font-size")}>
+              Reduce the font size to {error.alternatives!.fontSize!.toFixed(1)}pt
+            </button>
+          ) : null}
+          {error.alternatives.followingLine ? (
+            <button
+              type="button"
+              disabled
+              title="Multi-line growth onto the following line is added in P3.13.2"
+            >
+              Extend onto the following line
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </fieldset>
   );

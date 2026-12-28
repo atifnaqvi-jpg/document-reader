@@ -347,6 +347,27 @@ pub struct RedactionMark {
     pub created_at: i64,
 }
 
+/// P3.13.1: the alternatives a `fits-width` refusal offers the user.
+///
+/// Carried with the refusal rather than recomputed in the UI: the measured widths and the
+/// font metrics are the backend's, and the frontend must not second-guess them with
+/// arithmetic of its own. A `None` field means that alternative would not fit acceptably
+/// (below the readable floor), so the message and the buttons omit it rather than offer a
+/// route the write path will refuse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextOverflowAlternatives {
+    /// Horizontal-scale percentage (`Tz`) at which the replacement fits its available width,
+    /// when the resulting scale is at or above the readable floor (P3.13.1).
+    pub shrink_percent: Option<f32>,
+    /// Reduced point size at which the replacement fits, when it is at or above the readable
+    /// floor (P3.13.1).
+    pub font_size: Option<f32>,
+    /// Whether a following line exists below the edited run, so "extend onto the following
+    /// line" can be offered. The multi-line growth itself is P3.13.2.
+    pub following_line: bool,
+}
+
 /// A rendered page as it crosses to the frontend (P1-D2): encoded pixel bytes plus
 /// dimensions, so the UI can size its container without a second round trip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,6 +419,20 @@ pub enum AppError {
     /// that does not say why is indistinguishable from a bug.
     #[error("{0}")]
     TextRunNotEditable(String),
+    /// P3.13.1: the `fits-width` gate refused the edit, and the ways forward are carried
+    /// alongside the sentence so the UI can offer them without guessing.
+    ///
+    /// The same error **code** as [`TextRunNotEditable`](Self::TextRunNotEditable): the
+    /// frontend's text-edit error set is keyed on that code, and this is the same gate
+    /// refusing. `alternatives` travels as an extra field, so a client that ignores it
+    /// still reads the ordinary refusal.
+    #[error("{message}")]
+    TextRunFitsWidth {
+        /// The gate's own sentence, naming the gate and both measured widths.
+        message: String,
+        /// What the user can choose to make the replacement fit.
+        alternatives: TextOverflowAlternatives,
+    },
     /// A redaction could not be applied with the certainty D-RD3 requires, so it stopped
     /// rather than removing less than the user marked and reporting success. The string names
     /// the part of the document this build could not account for.
@@ -691,6 +726,7 @@ impl AppError {
             AppError::WrongPassword => "WRONG_PASSWORD",
             AppError::PasswordRequired => "PASSWORD_REQUIRED",
             AppError::TextRunNotEditable(_) => "TEXT_RUN_NOT_EDITABLE",
+            AppError::TextRunFitsWidth { .. } => "TEXT_RUN_NOT_EDITABLE",
             AppError::RedactionIncomplete(_) => "REDACTION_INCOMPLETE",
             AppError::GlyphsNotCoverable => "GLYPHS_NOT_COVERABLE",
             AppError::SubsetBuildFailed(_) => "SUBSET_BUILD_FAILED",
@@ -727,9 +763,19 @@ impl AppError {
 impl Serialize for AppError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("AppError", 2)?;
+        // P3.13.1: a `fits-width` refusal carries its alternatives as an extra field, so the
+        // frontend can offer them without re-deriving the widths. Every other error keeps the
+        // two-field shape the whole app reads.
+        let fields = match self {
+            AppError::TextRunFitsWidth { .. } => 3,
+            _ => 2,
+        };
+        let mut state = serializer.serialize_struct("AppError", fields)?;
         state.serialize_field("code", self.code())?;
         state.serialize_field("message", &self.to_string())?;
+        if let AppError::TextRunFitsWidth { alternatives, .. } = self {
+            state.serialize_field("alternatives", alternatives)?;
+        }
         state.end()
     }
 }

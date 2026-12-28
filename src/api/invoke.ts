@@ -40,6 +40,7 @@ import type {
   TrustAnchorView,
   TrustCrlView,
   TextRunFragmentRef,
+  TextFit,
   TextRunId,
 } from "./types";
 import { ANNOTATION_CHANGED_EVENT } from "./types";
@@ -632,6 +633,11 @@ export const editPageText = (
    * they are one contiguous, same-style span. Empty for a single-run pick.
    */
   range: TextRunFragmentRef[] = [],
+  /**
+   * P3.13.1: the fits-width alternative the user chose on a refusal (`"shrink"` or
+   * `"font-size"`), or `null` for the ordinary edit.
+   */
+  fit: TextFit | null = null,
 ) =>
   invoke<TextEditResult>("edit_page_text", {
     documentId,
@@ -647,6 +653,7 @@ export const editPageText = (
     allowSubstitution,
     fragments,
     range,
+    fit,
   });
 
 /**

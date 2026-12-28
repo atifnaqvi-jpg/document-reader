@@ -1873,6 +1873,24 @@ pub struct MergedWrite<'a> {
     /// The content stream being written. Empty is the page; a non-empty path is the Form
     /// XObject clone the edit was copied into (P2.7.3 X2).
     pub level: Vec<XObjectStep>,
+    /// P3.13.1: the fits-width alternative the user chose, when the replacement overflows.
+    /// `None` for an ordinary edit. The writer wraps the showing operation in the text-state
+    /// operators that apply the scale/size and restore the prior state afterwards.
+    pub fit: Option<FitWrite>,
+}
+
+/// P3.13.1: the text-state change a fits-width alternative writes around one showing
+/// operation.
+///
+/// Both arms touch only the showing operation's own text state, wrapped in a pair of operators
+/// that restore the previous value right after it, so no following run is scaled or resized:
+/// `Tz` for [`FitWrite::Shrink`], `Tf` for [`FitWrite::FontSize`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FitWrite {
+    /// Set `Tz` (horizontal scale, percent) to this value for the showing operation.
+    Shrink { percent: f32 },
+    /// Set the showing operation's font size (`Tf`) to this point size.
+    FontSize { size: f32 },
 }
 
 /// Applies a merged run's edit in **one** decode -> mutate -> encode -> replace pass
@@ -1897,6 +1915,20 @@ pub fn apply_merged(
     let head = write.fragments.first().ok_or(AppError::TextRunMismatch)?;
     let level = &write.level;
     let mut content = read_level(document, page_id, level)?;
+    // P3.13.1: with a fit the showing operation is wrapped in the text-state operators that
+    // apply it, which changes the operator count — so the inverse must be the vector leg
+    // (`ops`), and the original operation has to be kept before the byte writes below mutate
+    // it in place.
+    let fit_original = match write.fit {
+        Some(_) => Some(
+            content
+                .operations
+                .get(head.id.op_index)
+                .ok_or(AppError::TextRunMismatch)?
+                .clone(),
+        ),
+        None => None,
+    };
 
     // Every name a fragment reads resolves through the resources **in force at this level**
     // (P2.7.3 §6). The page's table may not name the resource at all, and where it does reuse
@@ -1998,28 +2030,59 @@ pub fn apply_merged(
         &named,
     )?;
 
+    // P3.13.1: apply the chosen fits-width alternative around the showing operation. The fit
+    // is scoped to that one operation (the caller checked no other run shares it) and the
+    // previous text state is restored immediately after it, so nothing following is scaled.
+    let fit_vector = match write.fit {
+        Some(fit) => {
+            let original = fit_original.ok_or(AppError::TextRunMismatch)?;
+            let index = head.id.op_index;
+            let showing = content
+                .operations
+                .get(index)
+                .ok_or(AppError::TextRunMismatch)?
+                .clone();
+            let sequence = fit_sequence(&content.operations, index, &showing, fit)?;
+            let old_stream = crate::editor::reflow::encode(std::slice::from_ref(&original));
+            let new_stream = crate::editor::reflow::encode(&sequence);
+            content.operations.splice(index..index + 1, sequence);
+            Some(OpVector {
+                old_stream,
+                new_stream,
+            })
+        }
+        None => None,
+    };
+
     write_level(document, page_id, level, &content)?;
     prune_unused_embedded_fonts(document, page_id, level, &content.operations);
 
-    let also: Vec<ContentOperation> = write
-        .fragments
-        .iter()
-        .zip(originals.iter())
-        .skip(1)
-        .map(|(fragment, old)| ContentOperation {
-            page: page_index,
-            op_index: fragment.id.op_index,
-            operand_path: fragment.id.operand_path.clone(),
-            old_bytes: old.clone(),
-            new_bytes: fragment.new_bytes.clone(),
-            font_swap: None,
-            also: Vec::new(),
-            property_clone: None,
-            xobject_path: level.clone(),
-            xobject_clones: Vec::new(),
-            ops: None,
-        })
-        .collect();
+    // A fit edit's whole write is the vector leg (`ops`): the inserted operators exist only in
+    // that record, and the head/tail bytes it replaced travel inside `old_stream`/`new_stream`.
+    // There is no separate operand-level inverse to record, so `also` is empty in that case.
+    let also: Vec<ContentOperation> = if fit_vector.is_some() {
+        Vec::new()
+    } else {
+        write
+            .fragments
+            .iter()
+            .zip(originals.iter())
+            .skip(1)
+            .map(|(fragment, old)| ContentOperation {
+                page: page_index,
+                op_index: fragment.id.op_index,
+                operand_path: fragment.id.operand_path.clone(),
+                old_bytes: old.clone(),
+                new_bytes: fragment.new_bytes.clone(),
+                font_swap: None,
+                also: Vec::new(),
+                property_clone: None,
+                xobject_path: level.clone(),
+                xobject_clones: Vec::new(),
+                ops: None,
+            })
+            .collect()
+    };
 
     let font_swap = swaps.split_first().map(|(first, rest)| FontSwap {
         op_index: first.op_index,
@@ -2038,22 +2101,84 @@ pub fn apply_merged(
             .collect(),
     });
 
+    let fitted = fit_vector.is_some();
     Ok((
         ContentOperation {
             page: page_index,
             op_index: head.id.op_index,
-            operand_path: head.id.operand_path.clone(),
-            old_bytes: originals[0].clone(),
-            new_bytes: head.new_bytes.clone(),
+            operand_path: if fitted {
+                Vec::new()
+            } else {
+                head.id.operand_path.clone()
+            },
+            old_bytes: if fitted {
+                Vec::new()
+            } else {
+                originals[0].clone()
+            },
+            new_bytes: if fitted {
+                Vec::new()
+            } else {
+                head.new_bytes.clone()
+            },
             font_swap,
             also,
             property_clone,
             xobject_path: level.clone(),
             xobject_clones: Vec::new(),
-            ops: None,
+            ops: fit_vector,
         },
         actual_text_preserved,
     ))
+}
+
+/// The operator sequence that applies a [`FitWrite`] around one showing operation and restores
+/// the prior text state immediately after it (P3.13.1).
+///
+/// The value to restore is read from the stream, not assumed: a run already under `Tz 50` or a
+/// different `Tf` must return to *that* value, not to the PDF default. When the governing
+/// operator cannot be read the edit refuses rather than leave the text state changed for every
+/// following run.
+fn fit_sequence(
+    operations: &[Operation],
+    index: usize,
+    showing: &Operation,
+    fit: FitWrite,
+) -> Result<Vec<Operation>, AppError> {
+    let before = operations[..index]
+        .iter()
+        .rev()
+        .find(|operation| operation.operator == "Tf")
+        .and_then(|operation| operation.operands.get(1).and_then(|o| o.as_float().ok()));
+    match fit {
+        FitWrite::Shrink { percent } => {
+            let restore = operations[..index]
+                .iter()
+                .rev()
+                .find(|operation| operation.operator == "Tz")
+                .and_then(|operation| operation.operands.first().and_then(|o| o.as_float().ok()))
+                .unwrap_or(100.0);
+            Ok(vec![
+                Operation::new("Tz", vec![Object::Real(percent)]),
+                showing.clone(),
+                Operation::new("Tz", vec![Object::Real(restore)]),
+            ])
+        }
+        FitWrite::FontSize { size } => {
+            let restore = before.ok_or(AppError::TextRunMismatch)?;
+            let name = operations[..index]
+                .iter()
+                .rev()
+                .find(|operation| operation.operator == "Tf")
+                .and_then(|operation| operation.operands.first().cloned())
+                .ok_or(AppError::TextRunMismatch)?;
+            Ok(vec![
+                Operation::new("Tf", vec![name.clone(), Object::Real(size)]),
+                showing.clone(),
+                Operation::new("Tf", vec![name, Object::Real(restore)]),
+            ])
+        }
+    }
 }
 
 /// The `/Properties` entries in force at one content level.
