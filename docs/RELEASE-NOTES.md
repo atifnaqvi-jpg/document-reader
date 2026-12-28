@@ -19,6 +19,40 @@ record. Release tags keep their names.
 
 ---
 
+## 1.11.0 — Text editing polish: in-refusal alternatives, multi-line growth, and copy
+
+**DocuPro 1.11.0 — the overflow-edit UX.** Three text-editing items from the P3.13 phase
+(`docs/P3.13-text-editing-polish-DESIGN.md`): the fits-width refusal now offers ways forward —
+shrink the replacement, reduce the font size, or extend onto the following line — a long
+replacement can wrap onto the next line, and the refusal message can copy the typed replacement
+to the clipboard. Still Windows-only, offline, local-first.
+
+**Awaiting the installer hand test (Q9).** The gate is green and the three rows have landed, but
+no installer built from this tree has been confirmed by the user yet. The phase closes only when
+the user hand-tests the installer.
+
+### What the reader gains
+
+- **In-refusal alternatives** (P3.13.1): on a `fits-width` refusal the message offers shrinking
+  the replacement (`Tz`), reducing the run's font size (`Tf`), or extending onto the following
+  line when one follows; each is applied to the showing operation and restored after it, and a
+  choice below its readable floor still refuses honestly.
+- **Multi-line growth** (P3.13.2): a replacement that overflows can wrap at a word break onto
+  the following line, prepended to its text, when that line is a single same-font run and still
+  fits the content box; otherwise the refusal stays honest.
+- **Copy affordance** (P3.13.3): the refusal message offers **Copy replacement**, copying the
+  typed replacement to the clipboard so it can be pasted into an annotation note.
+
+### What this release does not claim
+
+- No change to the fits-width gate itself: an edit that still does not fit still refuses.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.10.0 — Forms & signing leftovers: image signatures, form authoring, barcodes, auto-detect, FDF
 
 **DocuPro 1.10.0 — the forms story finished.** Five form and signing capabilities from the P3.12

@@ -8,7 +8,7 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
 import type { LibraryEntry, PageTextRun } from "./api/types";
@@ -287,5 +287,33 @@ describe("P3.13.1 — in-refusal alternatives", () => {
     expect(alert.textContent).toBe(STILL_TOO_WIDE);
     expect(screen.queryByRole("group", { name: "Ways to make the replacement fit" })).toBeNull();
     expect(screen.queryByText(/Saved to|edited/)).toBeNull();
+  });
+
+  it("copies the typed replacement from the refusal message", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const fake = shellWithDocument();
+    backend = fake;
+    fake.on("edit_page_text", () => {
+      throw refusal(REFUSAL, {
+        shrinkPercent: 93.7,
+        fontSize: 22.5,
+        followingLine: true,
+      });
+    });
+
+    render(<Root />);
+    await openTextEdit();
+    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Copy replacement" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("ALPHABETIC"));
+    expect(
+      await screen.findByRole("status", { name: "Copy result" }),
+    ).toHaveTextContent("Copied the replacement.");
   });
 });

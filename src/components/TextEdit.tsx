@@ -339,6 +339,7 @@ export function TextEditPanel({
   } = useEditor();
   const [replacement, setReplacement] = useState("");
   const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   // P2.6 T26: a selection is a range of runs. The box edits the head's text, so extending
   // the selection keeps the typed replacement rather than resetting it; only picking a
@@ -348,11 +349,13 @@ export function TextEditPanel({
   useEffect(() => {
     setReplacement(selectedRun?.text ?? "");
     setSavedPath(null);
+    setCopyStatus(null);
   }, [selectedRun]);
 
   const apply = useCallback(async () => {
     if (!selectedRun) return;
     setSavedPath(null);
+    setCopyStatus(null);
     clearSubstitution();
     const path = await editText(page, selectedRun, replacement);
     if (path) setSavedPath(path);
@@ -364,12 +367,29 @@ export function TextEditPanel({
     async (fit: TextFit) => {
       if (!selectedRun) return;
       setSavedPath(null);
+      setCopyStatus(null);
       clearSubstitution();
       const path = await editText(page, selectedRun, replacement, fit);
       if (path) setSavedPath(path);
     },
     [editText, page, selectedRun, selection, replacement, clearSubstitution],
   );
+
+  // P3.13.3: the refusal offers a copy of the typed replacement so it can be pasted into an
+  // annotation note instead of retyping it.
+  const copyReplacement = useCallback(async () => {
+    try {
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        throw new Error("The clipboard is not available in this window.");
+      }
+      await navigator.clipboard.writeText(replacement);
+      setCopyStatus("Copied the replacement.");
+    } catch (cause: unknown) {
+      setCopyStatus(
+        cause instanceof Error ? cause.message : "Could not copy the replacement.",
+      );
+    }
+  }, [replacement]);
 
   // A protected document refuses every edit (P2.4 T7), so the picker is not offered at
   // all: turning it on would promise an edit the backend will always reject.
@@ -547,9 +567,20 @@ export function TextEditPanel({
       {/* The refusal quotes the backend's message verbatim: it names the violated gate and,
           for the width gate, both measured widths (T3d), so it is never paraphrased here. */}
       {error ? (
-        <p className="textedit-error" role="alert">
-          {error.message}
-        </p>
+        <div className="textedit-error-row">
+          <p className="textedit-error" role="alert">
+            {error.message}
+          </p>
+          {/* P3.13.3: copy the typed replacement so it can be pasted into an annotation note. */}
+          <button type="button" onClick={() => void copyReplacement()}>
+            Copy replacement
+          </button>
+          {copyStatus ? (
+            <span role="status" aria-label="Copy result">
+              {copyStatus}
+            </span>
+          ) : null}
+        </div>
       ) : null}
 
       {/* P3.13.1/P3.13.2: on a fits-width refusal the backend also names and offers the ways to
