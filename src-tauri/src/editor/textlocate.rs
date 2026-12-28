@@ -1915,18 +1915,28 @@ pub fn apply_merged(
     let head = write.fragments.first().ok_or(AppError::TextRunMismatch)?;
     let level = &write.level;
     let mut content = read_level(document, page_id, level)?;
-    // P3.13.1: with a fit the showing operation is wrapped in the text-state operators that
-    // apply it, which changes the operator count — so the inverse must be the vector leg
-    // (`ops`), and the original operation has to be kept before the byte writes below mutate
-    // it in place.
-    let fit_original = match write.fit {
-        Some(_) => Some(
-            content
+    // P3.13.1/P3.13.4: with a fit the showing operation is wrapped in the text-state operators
+    // that apply it, which changes the operator count — so the inverse must be the vector leg
+    // (`ops`). A merged run's tail fragments may live in later showing operations, so the vector
+    // leg spans the whole affected range: restoring it restores the head wrapper and every
+    // cleared tail together, in one undo leg.
+    let fit_span_old: Option<(usize, usize, Vec<Operation>)> = match write.fit {
+        Some(_) => {
+            let lo = head.id.op_index;
+            let mut hi = lo;
+            for fragment in &write.fragments {
+                if fragment.id.op_index < lo {
+                    return Err(AppError::TextRunMismatch);
+                }
+                hi = hi.max(fragment.id.op_index);
+            }
+            let operations = content
                 .operations
-                .get(head.id.op_index)
+                .get(lo..=hi)
                 .ok_or(AppError::TextRunMismatch)?
-                .clone(),
-        ),
+                .to_vec();
+            Some((lo, hi, operations))
+        }
         None => None,
     };
 
@@ -2035,7 +2045,7 @@ pub fn apply_merged(
     // previous text state is restored immediately after it, so nothing following is scaled.
     let fit_vector = match write.fit {
         Some(fit) => {
-            let original = fit_original.ok_or(AppError::TextRunMismatch)?;
+            let (lo, hi, old_ops) = fit_span_old.as_ref().ok_or(AppError::TextRunMismatch)?;
             let index = head.id.op_index;
             let showing = content
                 .operations
@@ -2043,12 +2053,16 @@ pub fn apply_merged(
                 .ok_or(AppError::TextRunMismatch)?
                 .clone();
             let sequence = fit_sequence(&content.operations, index, &showing, fit)?;
-            let old_stream = crate::editor::reflow::encode(std::slice::from_ref(&original));
-            let new_stream = crate::editor::reflow::encode(&sequence);
+            let inserted = sequence.len();
             content.operations.splice(index..index + 1, sequence);
+            let new_end = hi + (inserted - 1);
+            let new_ops = content
+                .operations
+                .get(*lo..=new_end)
+                .ok_or(AppError::TextRunMismatch)?;
             Some(OpVector {
-                old_stream,
-                new_stream,
+                old_stream: crate::editor::reflow::encode(old_ops),
+                new_stream: crate::editor::reflow::encode(new_ops),
             })
         }
         None => None,

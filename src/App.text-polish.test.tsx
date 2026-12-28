@@ -50,7 +50,7 @@ const run: PageTextRun = {
 const library = () => screen.getByRole("complementary", { name: "Library" });
 const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
 
-function shellWithDocument(): FakeBackend {
+function shellWithDocument(runs: PageTextRun[] = [run]): FakeBackend {
   const fake = installFakeBackend();
   fake.on("list_library", () => [pdf]);
   fake.on("get_app_state", () => null);
@@ -59,7 +59,7 @@ function shellWithDocument(): FakeBackend {
   fake.on("list_annotations", () => []);
   fake.on("redact_marks", () => []);
   fake.on("list_form_fields", () => []);
-  fake.on("get_page_text_runs", () => [run]);
+  fake.on("get_page_text_runs", () => runs);
   fake.on("get_document_page_count", () => 3);
   fake.on("get_document_page_render", () => ({
     page: 0,
@@ -105,7 +105,7 @@ async function openTextEdit() {
   fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
   fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));
   const list = await screen.findByRole("list", { name: "Text runs on this page" });
-  fireEvent.click(within(list).getByRole("button", { name: /ALPHA/ }));
+  fireEvent.click(within(list).getByRole("button", { name: /^ALPHA/ }));
   const field = await screen.findByLabelText(/Replace ALPHA with/);
   fireEvent.change(field, { target: { value: "ALPHABETIC" } });
   return field;
@@ -287,6 +287,78 @@ describe("P3.13.1 — in-refusal alternatives", () => {
     expect(alert.textContent).toBe(STILL_TOO_WIDE);
     expect(screen.queryByRole("group", { name: "Ways to make the replacement fit" })).toBeNull();
     expect(screen.queryByText(/Saved to|edited/)).toBeNull();
+  });
+
+  it("offers the ways forward on a merged run and carries its fragments into the chosen fit", async () => {
+    const headFragment: PageTextRun = {
+      ...run,
+      runId: { opIndex: 3, operandPath: [0] },
+      text: "AL",
+      fragmentCount: 1,
+    };
+    const tailFragment: PageTextRun = {
+      ...run,
+      runId: { opIndex: 4, operandPath: [0] },
+      text: "PHA ",
+      fragmentCount: 1,
+    };
+    const merged: PageTextRun = {
+      ...run,
+      text: "ALPHA",
+      fragmentCount: 2,
+      fragments: [headFragment, tailFragment],
+    };
+    const fake = shellWithDocument([merged]);
+    backend = fake;
+    const MERGED_SHAPE =
+      "the chosen fit cannot apply: the merged run shares its showing operation with text " +
+      "that was not selected, so scaling it would change that text too; select a narrower " +
+      "range, or use the annotation tools to add a note (gate: fits-width)";
+    let edits = 0;
+    fake.on("edit_page_text", () => {
+      edits += 1;
+      if (edits === 1) {
+        throw refusal(REFUSAL, {
+          shrinkPercent: 93.7,
+          fontSize: 22.5,
+          followingLine: true,
+        });
+      }
+      throw refusal(MERGED_SHAPE);
+    });
+
+    render(<Root />);
+    fireEvent.click(await within(library()).findByText("Maastricht"));
+    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));
+    const list = await screen.findByRole("list", { name: "Text runs on this page" });
+    expect(within(list).getByText(/combines 2 fragments/)).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", { name: /^ALPHA/ }));
+    const field = await screen.findByLabelText(/Replace ALPHA with/);
+    fireEvent.change(field, { target: { value: "ALPHABETIC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+
+    const alternatives = await screen.findByRole("group", {
+      name: "Ways to make the replacement fit",
+    });
+    fireEvent.click(
+      within(alternatives).getByRole("button", { name: "Shrink the replacement to 94%" }),
+    );
+    await waitFor(() => expect(fake.callsTo("edit_page_text")).toHaveLength(2));
+    const calls = fake.callsTo("edit_page_text");
+    expect(calls[1]!.fit).toBe("shrink");
+    expect(calls[1]!.fragments).toEqual([
+      { runId: tailFragment.runId, text: "PHA " },
+    ]);
+
+    // The merged-shape refusal is its own sentence, so the button no longer looks inert by
+    // repeating the original refusal verbatim, and the stale alternatives group is gone.
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(MERGED_SHAPE);
+    expect(alert.textContent).not.toBe(REFUSAL);
+    expect(screen.queryByRole("group", { name: "Ways to make the replacement fit" })).toBeNull();
   });
 
   it("copies the typed replacement from the refusal message", async () => {

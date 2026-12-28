@@ -56,10 +56,9 @@ Design: `docs/P3.11-reading-comfort-DESIGN.md`. Do not reopen a P3.11 row.
 1.10.0; design `docs/P3.12-forms-leftovers-DESIGN.md`). The phase is `[~]` awaiting the installer
 hand test (Q9). Do not reopen a P3.12 row.
 
-**`P3.13` — text editing polish — has ONE startable row: P3.13.4, the merged-run
-defect from hand-test round 1** (design `docs/P3.13-text-editing-polish-DESIGN.md` §4).
-P3.13.1–P3.13.3 are `[x]` at 1.11.0 and closed to the loop; **P3.13.4 is the row you work now**. The phase is `[~]` awaiting the
-installer hand test (Q9). Do not reopen P3.13.1–P3.13.3.
+**`P3.13` — text editing polish — is complete in its rows** (P3.13.1–P3.13.4 all `[x]` at
+1.11.0; design `docs/P3.13-text-editing-polish-DESIGN.md`). The phase is `[~]` awaiting the
+installer hand test (Q9). No P3.13 row is startable; do not reopen one.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
@@ -68,9 +67,7 @@ There is nothing for an iteration to pick up **outside** these rows:
 - **The hand tests are the user's, not yours.** P3.7.1–P3.7.7, P2.7.6, P3.11.1–P3.11.6 and
   P3.12.1–P3.12.5 are `[~]`: gate-green, awaiting confirmation of an installer (Q9). That is a
   human step.
-- **P3.13.4 is startable** — the merged-run fit defect: on a merged run the chosen
-  shrink/font-size/extend must apply (or the refusal must say why it cannot), and a no-fit
-  refusal must not repeat the original message verbatim. See `IMPLEMENTATION_PLAN.md` § P3.13.
+- **P3.13 is complete in its rows.** Do not reopen P3.13.1–P3.13.4.
 - When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none |
   NEXT BLOCKED` and end the iteration.
 - **A guard is not free work.** An earlier version of this paragraph invited the loop to go
@@ -123,8 +120,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1388 passed, 131 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1519 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1391 passed, 131 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1522 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

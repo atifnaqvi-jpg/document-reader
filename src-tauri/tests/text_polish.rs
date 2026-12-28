@@ -12,8 +12,9 @@ use document_reader_lib::editor::afm;
 use document_reader_lib::editor::textedit::{self, EditOutcome, TextFit};
 use document_reader_lib::editor::textlocate::{self, RawRun};
 use document_reader_lib::model::{AppError, TextOverflowAlternatives};
-use lopdf::content::Content;
+use lopdf::content::{Content, Operation};
 use lopdf::Object;
+use lopdf::{dictionary, Dictionary, Document, Stream};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -530,4 +531,260 @@ fn extending_refuses_when_no_following_line_exists() {
     assert!(message.contains("fits-width"), "{message}");
     assert!(message.contains("following line"), "{message}");
     assert_eq!(page_content_bytes(&document), before);
+}
+
+// --- P3.13.4: the fits-width alternatives on a merged run ---------------------------
+
+fn winansi_helvetica() -> Dictionary {
+    dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    }
+}
+
+fn document_with_operations(operations: Vec<Operation>) -> Document {
+    let mut document = Document::with_version("1.4");
+    let pages_id = document.new_object_id();
+    let font_id = document.add_object(winansi_helvetica());
+    let resources_id = document.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => font_id },
+    });
+    let content = Content { operations };
+    let content_id = document.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+    let page_id = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Contents" => content_id,
+        "Resources" => resources_id,
+    });
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => Object::Array(vec![Object::Reference(page_id)]),
+            "Count" => 1,
+        }),
+    );
+    let catalog_id = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    document.trailer.set("Root", catalog_id);
+    document.renumber_objects();
+    document
+}
+
+/// A line 1 merged run spread over two showing operations (`AL` and `PHA `), with a single
+/// same-font run `WXYZ` on the following line.
+fn merged_two_op_document(near_edge: bool) -> Document {
+    let x: i64 = if near_edge { 452 } else { 72 };
+    document_with_operations(vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 24.into()]),
+        Operation::new("Td", vec![x.into(), 700.into()]),
+        Operation::new("Tj", vec![Object::string_literal("AL")]),
+        Operation::new("Tj", vec![Object::string_literal("PHA ")]),
+        // The following line is placed by its own Tm, as a single run of the same font/size.
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                640.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("WXYZ")]),
+        Operation::new("ET", vec![]),
+    ])
+}
+
+fn merged_runs(document: &Document) -> (RawRun, RawRun) {
+    let page_id = textlocate::page_id(document, 0).unwrap();
+    let runs = textlocate::locate_runs(document, page_id).unwrap();
+    assert_eq!(
+        runs.len(),
+        3,
+        "two fragments on line 1 and one run below: {runs:?}"
+    );
+    assert_eq!(runs[0].text, "AL");
+    assert_eq!(runs[1].text, "PHA ");
+    (runs[0].clone(), runs[1].clone())
+}
+
+fn merged_request<'a>(
+    head: &RawRun,
+    tail: &RawRun,
+    replacement: &'a str,
+    old_width: f32,
+    measure: &'a dyn Fn(&str) -> Result<f32, AppError>,
+) -> textedit::EditRequest<'a> {
+    textedit::EditRequest {
+        page: 0,
+        run_id: head.id.clone(),
+        expected: head.text.clone(),
+        replacement: replacement.to_string(),
+        old_width,
+        font_size: head.font_size,
+        allow_substitution: true,
+        fragments: vec![textedit::FragmentRef {
+            run_id: tail.id.clone(),
+            text: tail.text.clone(),
+        }],
+        range: Vec::new(),
+        measure,
+    }
+}
+
+#[test]
+fn merged_run_shrink_and_font_size_apply_to_the_whole_run_and_undo_restores_the_stream() {
+    for choice in [TextFit::Shrink, TextFit::FontSize] {
+        let mut document = merged_two_op_document(false);
+        let before = page_content_bytes(&document);
+        let (head, tail) = merged_runs(&document);
+        let fixed = |_text: &str| Ok(91.0_f32);
+        let request = merged_request(&head, &tail, "ALPHABETIC", 85.368, &fixed);
+
+        let outcome = textedit::edit_with_fit(&mut document, &request, Some(choice))
+            .unwrap_or_else(|e| panic!("{choice:?} applies to the merged run: {e:?}"));
+
+        // The whole replacement sits in the head showing op, the tail op is cleared, and the
+        // fit wraps that head op - so the scale/size applies to the whole merged text.
+        let page_id = textlocate::page_id(&document, 0).unwrap();
+        let after = textlocate::locate_runs(&document, page_id).unwrap();
+        assert_eq!(
+            after.len(),
+            2,
+            "an empty tail run is skipped by the locator: {after:?}"
+        );
+        assert_eq!(after[0].text, "ALPHABETIC", "head carries the replacement");
+        assert_eq!(after[1].text, "WXYZ", "the following line is untouched");
+
+        let operations = page_operations(&document);
+        let shown = operations
+            .iter()
+            .position(|op| {
+                op.operator == "Tj"
+                    && op.operands.iter().any(|operand| {
+                        operand
+                            .as_str()
+                            .map(|bytes| bytes == b"ALPHABETIC")
+                            .unwrap_or(false)
+                    })
+            })
+            .expect("the replacement Tj is in the stream");
+        match choice {
+            TextFit::Shrink => {
+                assert_eq!(operations[shown - 1].operator, "Tz");
+                let percent = operations[shown - 1].operands[0].as_float().unwrap();
+                assert!((percent - 93.811).abs() < 0.05, "Tz was {percent}");
+                assert_eq!(operations[shown + 1].operator, "Tz");
+            }
+            TextFit::FontSize => {
+                assert_eq!(operations[shown - 1].operator, "Tf");
+                let size = operations[shown - 1].operands[1].as_float().unwrap();
+                assert!((size - 22.515).abs() < 0.05, "Tf size was {size}");
+                assert_eq!(operations[shown + 1].operator, "Tf");
+            }
+            TextFit::Extend => unreachable!(),
+        }
+
+        textedit::revert(&mut document, &outcome.inverse).expect("one undo replays");
+        assert_eq!(
+            page_content_bytes(&document),
+            before,
+            "one undo restores the exact pre-edit stream with the tail fragment intact"
+        );
+    }
+}
+
+#[test]
+fn merged_run_extends_onto_the_following_line() {
+    let mut document = merged_two_op_document(true);
+    let before = page_content_bytes(&document);
+    let (head, tail) = merged_runs(&document);
+    let size = head.font_size;
+    let measure = move |text: &str| {
+        afm::text_width("Helvetica", text, size)
+            .ok_or_else(|| AppError::TextRunNotEditable("cannot measure the text".into()))
+    };
+    let old_width = afm::text_width("Helvetica", "ALPHA ", size).expect("Helvetica covers ALPHA");
+    let request = merged_request(&head, &tail, "ALPHAi extended", old_width, &measure);
+
+    let outcome = textedit::edit_with_fit(&mut document, &request, Some(TextFit::Extend))
+        .expect("a merged run extends onto the following line");
+
+    let page_id = textlocate::page_id(&document, 0).unwrap();
+    let after = textlocate::locate_runs(&document, page_id).unwrap();
+    let texts: Vec<&str> = after.iter().map(|r| r.text.as_str()).collect();
+    assert!(texts.contains(&"ALPHAi"), "{texts:?}");
+    let line2 = after
+        .iter()
+        .find(|r| (r.baseline() - 640.0).abs() < 0.5)
+        .expect("line 2 survived");
+    assert_eq!(line2.text, "extended WXYZ", "{texts:?}");
+    assert!(!texts.contains(&"ALPHAi extended"), "{texts:?}");
+
+    textedit::revert(&mut document, &outcome.inverse).expect("one undo replays");
+    assert_eq!(page_content_bytes(&document), before);
+}
+
+#[test]
+fn a_merged_run_sharing_its_showing_operation_refuses_the_fit_in_its_own_words() {
+    let document = document_with_operations(vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 24.into()]),
+        Operation::new("Td", vec![72.into(), 700.into()]),
+        Operation::new(
+            "TJ",
+            vec![Object::Array(vec![
+                Object::string_literal("H"),
+                Object::Integer(-4),
+                Object::string_literal("I"),
+                Object::Integer(-2000),
+                Object::string_literal("THERE"),
+            ])],
+        ),
+        Operation::new("ET", vec![]),
+    ]);
+    let page_id = textlocate::page_id(&document, 0).unwrap();
+    let runs = textlocate::locate_runs(&document, page_id).unwrap();
+    assert_eq!(runs.len(), 3, "H, I and the unselected THERE: {runs:?}");
+    assert_eq!(runs[0].text, "H");
+    assert_eq!(runs[1].text, "I");
+    assert_eq!(runs[2].text, "THERE");
+
+    let fixed = |_text: &str| Ok(20.0_f32);
+    let request = merged_request(&runs[0], &runs[1], "HI THERE", 10.0, &fixed);
+
+    let mut plain = document.clone();
+    let original = textedit::edit_with_fit(&mut plain, &request, None)
+        .expect_err("the ordinary replacement is too wide");
+    let original_message = original.to_string();
+
+    let mut chosen = document.clone();
+    let before = page_content_bytes(&chosen);
+    let refused = textedit::edit_with_fit(&mut chosen, &request, Some(TextFit::Shrink))
+        .expect_err("the chosen fit cannot scale the shared showing operation");
+    let message = refused.to_string();
+
+    assert!(message.contains("fits-width"), "{message}");
+    assert!(
+        message.contains("shares its showing operation"),
+        "the refusal must say why the chosen fit cannot apply: {message}"
+    );
+    assert_ne!(
+        message, original_message,
+        "a fit that cannot apply must not repeat the original refusal verbatim"
+    );
+    assert_eq!(
+        page_content_bytes(&chosen),
+        before,
+        "a refusal must write nothing"
+    );
 }

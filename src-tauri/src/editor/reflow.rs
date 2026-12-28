@@ -904,6 +904,321 @@ pub fn reflow_across_lines(
     Ok((content, applied))
 }
 
+/// P3.13.4: multi-line growth for a **merged run** (the picker's "combines N fragments" run).
+///
+/// The merged write puts the whole replacement in the head fragment and clears every tail
+/// fragment, so the old tail is not left on line 1. The replacement is split at a word break
+/// the same way as [`reflow_across_lines`], the fitting prefix goes into the head fragment, the
+/// tail fragments are cleared, and the remainder is prepended to the single same-font run on
+/// the following line. One operation-vector replacement covers every affected operation, so
+/// the edit remains one undo.
+#[allow(clippy::too_many_arguments)]
+pub fn reflow_merged_across_lines(
+    document: &Document,
+    page_index: u32,
+    page_id: ObjectId,
+    runs: &[RawRun],
+    head: &RunId,
+    tails: &[RunId],
+    replacement: &str,
+    limit_x: f32,
+) -> Result<(Content<Vec<Operation>>, MultiLineApplied), ReflowRefused> {
+    let run = runs
+        .iter()
+        .find(|candidate| candidate.id == *head)
+        .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+    let level = head.xobject_path.clone();
+
+    let mut selected: Vec<&RunId> = vec![head];
+    selected.extend(tails.iter());
+    for id in selected.iter().skip(1) {
+        let fragment = runs
+            .iter()
+            .find(|candidate| candidate.id == **id)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+        if fragment.id.xobject_path != level {
+            return Err(ReflowRefused::new(ReflowRefusal::R5StraddlesLevels, head));
+        }
+    }
+    if !run.frame.is_orthogonal() {
+        return Err(ReflowRefused::new(
+            ReflowRefusal::R6NonUniformTransform,
+            head,
+        ));
+    }
+    // Another run on this baseline that was not selected would either be overlapped by the
+    // extension or sit outside the head showing operation's array; refuse it by name.
+    if runs.iter().any(|candidate| {
+        candidate.id.xobject_path == level
+            && (candidate.baseline() - run.baseline()).abs()
+                <= crate::editor::textedit::BASELINE_TOLERANCE
+            && !selected.contains(&&candidate.id)
+    }) {
+        return Err(ReflowRefused::new(
+            ReflowRefusal::R10bUnattributedPrefix,
+            head,
+        ));
+    }
+
+    let candidates = wrap_candidates(replacement);
+    if candidates.is_empty() {
+        return Err(ReflowRefused::new(ReflowRefusal::WrapNoBreak, head));
+    }
+
+    let metrics = FontMetrics::resolve(document, page_id, &run.font_key);
+    let scale = run.horizontal_scale;
+    let page_scale = match run.page_scale {
+        Some(scale) if scale > 0.0 => scale,
+        _ => {
+            return Err(ReflowRefused::new(
+                ReflowRefusal::R6NonUniformTransform,
+                head,
+            ))
+        }
+    };
+    let measure_page = |text: &str| -> Option<f32> {
+        if scale <= 0.0 {
+            return None;
+        }
+        metrics
+            .advance(text, run.font_size)
+            .map(|width| width * scale * page_scale)
+    };
+
+    let mut chosen: Option<(String, String)> = None;
+    let mut first_need = None;
+    for (prefix, rest) in candidates {
+        let width = measure_page(&prefix)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+        if first_need.is_none() {
+            first_need = Some(width);
+        }
+        if run.page_origin.0 + width <= limit_x + f32::EPSILON {
+            chosen = Some((prefix, rest));
+        }
+    }
+    let (first_line, remainder) = match chosen {
+        Some(pair) => pair,
+        None => {
+            return Err(ReflowRefused::measured(
+                ReflowRefusal::WrapLineFull,
+                head,
+                first_need.unwrap_or(0.0),
+                limit_x - run.page_origin.0,
+            ));
+        }
+    };
+
+    let baseline = run.baseline();
+    let following = runs
+        .iter()
+        .filter(|candidate| {
+            candidate.id.xobject_path == level
+                && baseline - candidate.baseline() > crate::editor::textedit::BASELINE_TOLERANCE
+        })
+        .max_by(|a, b| {
+            a.baseline()
+                .partial_cmp(&b.baseline())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .ok_or_else(|| ReflowRefused::new(ReflowRefusal::WrapFollowingLineShape, head))?;
+    let on_following_baseline = runs
+        .iter()
+        .filter(|candidate| {
+            (candidate.baseline() - following.baseline()).abs()
+                <= crate::editor::textedit::BASELINE_TOLERANCE
+        })
+        .count();
+    if on_following_baseline != 1
+        || selected
+            .iter()
+            .any(|id| id.op_index == following.id.op_index)
+        || !single_string_run(following)
+        || following.font_key != run.font_key
+        || (following.font_size - run.font_size).abs() > 0.01
+        || (following.horizontal_scale - run.horizontal_scale).abs() > 0.001
+        || following.frame != run.frame
+        || following.page_scale.is_none()
+    {
+        return Err(ReflowRefused::new(
+            ReflowRefusal::WrapFollowingLineShape,
+            head,
+        ));
+    }
+
+    let mut following_text = remainder.clone();
+    if !following_text.ends_with(char::is_whitespace)
+        && !following.text.is_empty()
+        && !following.text.starts_with(char::is_whitespace)
+    {
+        following_text.push(' ');
+    }
+    following_text.push_str(&following.text);
+
+    let following_page_scale = following.page_scale.unwrap_or(1.0);
+    let following_width = metrics
+        .advance(&following_text, following.font_size)
+        .map(|width| width * following.horizontal_scale * following_page_scale)
+        .ok_or_else(|| ReflowRefused::new(ReflowRefusal::WrapFollowingLineShape, head))?;
+    let following_room = limit_x - following.page_origin.0;
+    if following_width > following_room + f32::EPSILON {
+        return Err(ReflowRefused::measured(
+            ReflowRefusal::WrapFollowingLineFull,
+            head,
+            following_width,
+            following_room,
+        ));
+    }
+
+    let original = decoded_content(document, page_id)
+        .map_err(|_| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+    let mut content = Content {
+        operations: original.operations.clone(),
+    };
+
+    {
+        let head_op = content
+            .operations
+            .get_mut(run.id.op_index)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+        match run.operator.as_str() {
+            "TJ" => {
+                let array_index = run.id.operand_path[0];
+                let fragment_index = run.id.operand_path[1];
+                let items = match head_op.operands.get_mut(array_index) {
+                    Some(Object::Array(items)) => items,
+                    _ => return Err(ReflowRefused::new(ReflowRefusal::NotOneArray, head)),
+                };
+                if fragment_index >= items.len() {
+                    return Err(ReflowRefused::new(ReflowRefusal::NotOneArray, head));
+                }
+                items.truncate(fragment_index + 1);
+                match items.get_mut(fragment_index) {
+                    Some(Object::String(bytes, _)) => *bytes = escape_literal(&first_line),
+                    _ => return Err(ReflowRefused::new(ReflowRefusal::NotOneArray, head)),
+                }
+            }
+            "Tj" => {
+                let slot = string_bytes_mut(head_op, &run.id.operand_path)
+                    .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+                *slot = escape_literal(&first_line);
+            }
+            _ => return Err(ReflowRefused::new(ReflowRefusal::NotOneArray, head)),
+        }
+    }
+    for tail in tails {
+        if tail.op_index == run.id.op_index {
+            continue;
+        }
+        let tail_op = content
+            .operations
+            .get_mut(tail.op_index)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+        let slot = string_bytes_mut(tail_op, &tail.operand_path)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+        slot.clear();
+    }
+    {
+        let following_op = content
+            .operations
+            .get_mut(following.id.op_index)
+            .ok_or_else(|| ReflowRefused::new(ReflowRefusal::WrapFollowingLineShape, head))?;
+        if following.operator == "TJ" {
+            let items = match following_op.operands.first_mut() {
+                Some(Object::Array(items)) if items.len() == 1 => items,
+                _ => {
+                    return Err(ReflowRefused::new(
+                        ReflowRefusal::WrapFollowingLineShape,
+                        head,
+                    ))
+                }
+            };
+            match items.first_mut() {
+                Some(Object::String(bytes, _)) => *bytes = escape_literal(&following_text),
+                _ => {
+                    return Err(ReflowRefused::new(
+                        ReflowRefusal::WrapFollowingLineShape,
+                        head,
+                    ))
+                }
+            }
+        } else {
+            let slot = string_bytes_mut(following_op, &following.id.operand_path)
+                .ok_or_else(|| ReflowRefused::new(ReflowRefusal::WrapFollowingLineShape, head))?;
+            *slot = escape_literal(&following_text);
+        }
+    }
+
+    let mut lo = run.id.op_index.min(following.id.op_index);
+    let mut hi = run.id.op_index.max(following.id.op_index);
+    for tail in tails {
+        lo = lo.min(tail.op_index);
+        hi = hi.max(tail.op_index);
+    }
+    let old_ops = original
+        .operations
+        .get(lo..=hi)
+        .map(|slice| slice.to_vec())
+        .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+    let new_ops = content
+        .operations
+        .get(lo..=hi)
+        .map(|slice| slice.to_vec())
+        .ok_or_else(|| ReflowRefused::new(ReflowRefusal::NotOneArray, head))?;
+
+    let applied = MultiLineApplied {
+        operation: ReflowOperation {
+            page: page_index,
+            op_index: lo,
+            xobject_path: level,
+            old_ops,
+            new_ops,
+        },
+        first_line,
+        remainder,
+        following_text,
+        following_origin_x: following.page_origin.0,
+    };
+    Ok((content, applied))
+}
+
+/// P3.13.4: the merged-run multi-line entry point, resolving the page's content box.
+pub fn reflow_merged_across_lines_within_content_box(
+    document: &Document,
+    page_index: u32,
+    page_id: ObjectId,
+    runs: &[RawRun],
+    head: &RunId,
+    tails: &[RunId],
+    replacement: &str,
+) -> Result<(Content<Vec<Operation>>, MultiLineApplied), AppError> {
+    let box_ = content_box(document, page_id)?;
+    reflow_merged_across_lines(
+        document,
+        page_index,
+        page_id,
+        runs,
+        head,
+        tails,
+        replacement,
+        box_.x1,
+    )
+    .map_err(|refused| {
+        let gate = crate::editor::textedit::Gate::FitsWidth.name();
+        match refused.rule {
+            ReflowRefusal::WrapFollowingLineFull => {
+                let (needed, available) = refused.measured.unwrap_or((0.0, 0.0));
+                AppError::TextRunNotEditable(format!(
+                    "extending onto the following line needs {needed:.1}pt, available \
+                     {available:.1}pt; select a narrower range, or use the annotation tools to \
+                     add a note (gate: {gate})"
+                ))
+            }
+            _ => AppError::TextRunNotEditable(format!("{refused} (gate: {gate})")),
+        }
+    })
+}
+
 /// P3.13.2: the multi-line entry point an edit takes, resolving the content box from the page.
 pub fn reflow_across_lines_within_content_box(
     document: &Document,

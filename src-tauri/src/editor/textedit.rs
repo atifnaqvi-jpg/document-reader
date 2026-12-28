@@ -465,32 +465,47 @@ fn following_line_exists(runs: &[RawRun], run: &RawRun) -> bool {
     })
 }
 
-/// P3.13.1: resolves a chosen fit into the concrete scaling the writer will apply.
+/// A chosen fit that cannot apply to the selected shape, in its own words (P3.13.4).
+fn fit_shape_refusal(reason: &str) -> AppError {
+    AppError::TextRunNotEditable(format!(
+        "the chosen fit cannot apply: {reason}; select a narrower range, or use the annotation \
+         tools to add a note (gate: {})",
+        Gate::FitsWidth.name()
+    ))
+}
+
+/// P3.13.1/P3.13.4: resolves a chosen fit into the concrete scaling the writer will apply.
 ///
-/// Returns `None` — so `edit` falls through to the ordinary refusal — when the run's shape is
-/// not one the fit writer can scale (a range, or a merged run whose fragments live in more than
-/// one showing operation, or a `TJ` array that also draws other runs), or when the required
-/// scale/size is below the readable floor. Those cases refuse honestly rather than write text
-/// the user cannot read or scale text they did not select.
+/// Returns `Ok(None)` when the required scale/size is below the readable floor (the ordinary
+/// fits-width refusal then speaks). Returns `Err` when the selected shape cannot be scaled or
+/// resized by one showing operation — a range, or a merged run that shares the head showing
+/// operation with unselected text — naming that reason rather than repeating the original
+/// refusal verbatim.
 fn fit_write_for(
     choice: TextFit,
     request: &EditRequest<'_>,
     run: &RawRun,
     scaled_new_width: f32,
     runs: &[RawRun],
-) -> Option<textlocate::FitWrite> {
+) -> Result<Option<textlocate::FitWrite>, AppError> {
     if !request.range.is_empty() {
-        return None;
+        return Err(fit_shape_refusal(
+            "a selection of several runs cannot be scaled or resized as one run",
+        ));
     }
     let head = &request.run_id;
-    let same_op = |run_id: &RunId| {
-        run_id.op_index == head.op_index && run_id.xobject_path == head.xobject_path
-    };
-    if !request.fragments.iter().all(|f| same_op(&f.run_id)) {
-        return None;
+    if request
+        .fragments
+        .iter()
+        .any(|f| f.run_id.xobject_path != head.xobject_path)
+    {
+        return Err(fit_shape_refusal(
+            "the merged fragments live at more than one content level",
+        ));
     }
-    // Scaling the text state around the showing operation scales everything that operation
-    // draws. Refuse when the array also holds a run the user did not select.
+    // The merged write puts the whole replacement in the head showing operation and clears
+    // every tail fragment, so a scale/size wrapped around that one operation applies to the
+    // whole merged run. It must not also draw a run the user did not select.
     let selected: Vec<&RunId> = std::iter::once(head)
         .chain(request.fragments.iter().map(|f| &f.run_id))
         .collect();
@@ -500,26 +515,29 @@ fn fit_write_for(
             && !selected.contains(&&candidate.id)
     });
     if shared_op_has_other_runs {
-        return None;
+        return Err(fit_shape_refusal(
+            "the merged run shares its showing operation with text that was not selected, so \
+             scaling it would change that text too",
+        ));
     }
     if scaled_new_width <= 0.0 {
-        return None;
+        return Ok(None);
     }
     let factor = request.old_width / scaled_new_width;
     if !(factor > 0.0 && factor < 1.0) {
-        return None;
+        return Ok(None);
     }
     match choice {
         TextFit::Shrink => {
             let percent = factor * 100.0;
-            (percent >= MIN_SHRINK_PERCENT).then_some(textlocate::FitWrite::Shrink { percent })
+            Ok((percent >= MIN_SHRINK_PERCENT).then_some(textlocate::FitWrite::Shrink { percent }))
         }
         TextFit::FontSize => {
             let size = run.font_size * factor;
-            (size >= MIN_FONT_SIZE).then_some(textlocate::FitWrite::FontSize { size })
+            Ok((size >= MIN_FONT_SIZE).then_some(textlocate::FitWrite::FontSize { size }))
         }
         // P3.13.2: extending is a multi-line write, not a text-state wrapper.
-        TextFit::Extend => None,
+        TextFit::Extend => Ok(None),
     }
 }
 
@@ -2475,6 +2493,78 @@ fn try_extend(
     }))
 }
 
+/// P3.13.4: extends a merged run's replacement onto the following line.
+///
+/// The merged run is the picker's joined group: the head fragment and every tail fragment are
+/// replaced by one text, so the old tail does not survive on line 1. The split prefix goes into
+/// the head fragment, the tail fragments are cleared, and the remainder is prepended to the
+/// following line. One vector inverse covers every affected operation, so undo is one leg.
+fn try_extend_merged(
+    document: &mut Document,
+    request: &EditRequest<'_>,
+    runs: &[RawRun],
+    run: &RawRun,
+    all_runs: &[RawRun],
+) -> Result<Option<EditOutcome>, AppError> {
+    // The merged run ends where its last fragment ends; it must end a word.
+    let last_id = request
+        .fragments
+        .iter()
+        .map(|fragment| &fragment.run_id)
+        .next_back()
+        .unwrap_or(&request.run_id);
+    let last = all_runs
+        .iter()
+        .find(|candidate| candidate.id == *last_id)
+        .unwrap_or(run);
+    if !request.replacement.is_empty() && !ends_a_word(last, all_runs) {
+        return Err(AppError::TextRunNotEditable(format!(
+            "this replacement continues the word after it, so it cannot be extended onto the \
+             following line; select a narrower range, or use the annotation tools to add a note \
+             (gate: {})",
+            Gate::FitsWidth.name()
+        )));
+    }
+    let page_id = textlocate::page_id(document, request.page)?;
+    let tails: Vec<RunId> = request
+        .fragments
+        .iter()
+        .map(|fragment| fragment.run_id.clone())
+        .collect();
+    let (content, applied) = crate::editor::reflow::reflow_merged_across_lines_within_content_box(
+        document,
+        request.page,
+        page_id,
+        runs,
+        &request.run_id,
+        &tails,
+        &request.replacement,
+    )?;
+    textlocate::write_level(document, page_id, &run.id.xobject_path, &content)?;
+    let inverse = ContentOperation {
+        page: request.page,
+        op_index: applied.operation.op_index,
+        operand_path: Vec::new(),
+        old_bytes: Vec::new(),
+        new_bytes: Vec::new(),
+        font_swap: None,
+        also: Vec::new(),
+        ops: Some(textlocate::OpVector {
+            old_stream: crate::editor::reflow::encode(&applied.operation.old_ops),
+            new_stream: crate::editor::reflow::encode(&applied.operation.new_ops),
+        }),
+        property_clone: None,
+        xobject_path: applied.operation.xobject_path.clone(),
+        xobject_clones: Vec::new(),
+    };
+    Ok(Some(EditOutcome {
+        inverse,
+        substitution: None,
+        note: None,
+        actual_text_preserved: true,
+    }))
+}
+
 /// Applies a Stage-2 edit, returning the inverse operation for undo (T5).
 ///
 /// Gate order (T11/T13/T14 is load-bearing):
@@ -2757,20 +2847,32 @@ pub fn edit_with_fit(
             }
         }
         if fit == Some(TextFit::Extend) {
-            if !reflowable {
+            // P3.13.4: a merged run extends too when it keeps its own font and is not a range;
+            // the merged write moves the replacement into the head fragment and clears the tail.
+            let merged_extendable = !request.fragments.is_empty()
+                && request.range.is_empty()
+                && matches!(plan, crate::editor::substitute::Plan::KeepOriginal)
+                && cid.is_none();
+            if !reflowable && !merged_extendable {
                 return Err(AppError::TextRunNotEditable(format!(
                     "this replacement cannot extend onto the following line because it is \
-                     written through a substituted font or a merged selection; select a narrower \
+                     written through a substituted font or a range selection; select a narrower \
                      range, or use the annotation tools to add a note (gate: {})",
                     Gate::FitsWidth.name()
                 )));
             }
-            if let Some(outcome) = try_extend(document, request, &runs, run)? {
+            if reflowable {
+                if let Some(outcome) = try_extend(document, request, &runs, run)? {
+                    return Ok(outcome);
+                }
+            } else if let Some(outcome) =
+                try_extend_merged(document, request, &runs, run, &all_runs)?
+            {
                 return Ok(outcome);
             }
         }
         if let Some(choice) = fit {
-            fit_write = fit_write_for(choice, request, run, scaled_new_width, &runs);
+            fit_write = fit_write_for(choice, request, run, scaled_new_width, &runs)?;
         }
         if fit_write.is_none() {
             return Err(FitsWidthRefusal {

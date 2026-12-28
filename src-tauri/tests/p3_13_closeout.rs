@@ -153,12 +153,12 @@ fn p3_13_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     let root = repo_root();
     let note = read(&root.join("docs/P3.13-text-editing-polish-DESIGN.md"));
 
-    // The design note's own status and row: all three rows landed, the phase awaits the
+    // The design note's own status and row: all four rows landed, the phase awaits the
     // installer hand test (Q9), and no row is left unchecked.
     let flat = collapse_ws(&note);
     assert!(
-        flat.contains("all three rows landed"),
-        "docs/P3.13-text-editing-polish-DESIGN.md must state that all three rows landed; the \
+        flat.contains("all four rows landed"),
+        "docs/P3.13-text-editing-polish-DESIGN.md must state that all four rows landed; the \
          status line is what a reader trusts for where the phase stands"
     );
     assert!(
@@ -173,6 +173,10 @@ fn p3_13_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     assert!(
         !note.lines().any(|line| line.starts_with("- **[ ] P3.13.3")),
         "docs/P3.13-text-editing-polish-DESIGN.md still carries an unchecked P3.13.3 row"
+    );
+    assert!(
+        note.lines().any(|line| line.starts_with("- **[x] P3.13.4")),
+        "docs/P3.13-text-editing-polish-DESIGN.md must mark P3.13.4 `[x]`"
     );
 
     // §6 Reachability — every row names at least one real test in the tree.
