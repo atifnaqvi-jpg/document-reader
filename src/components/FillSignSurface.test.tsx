@@ -241,10 +241,16 @@ describe("hand test 2026-12-27 second round: trace size and typed drag box", () 
     expect(calls).toHaveLength(1);
     expect(calls[0].kind).toBe("textbox");
     expect(calls[0].text).toBe("A. Nachname");
-    const payload = JSON.parse(calls[0].data as string) as { rect: number[]; visualSignature: boolean };
+    const payload = JSON.parse(calls[0].data as string) as {
+      rect: number[];
+      visualSignature: boolean;
+      size?: number;
+    };
     expect(payload.visualSignature).toBe(true);
     // UI box (100,300)-(260,340) at scale 1 on a 792pt page → PDF [100, 452, 260, 492].
     expect(payload.rect).toEqual([100, 452, 260, 492]);
+    // 40pt-tall box → height 32pt, capped by the 156pt usable width / (0.5 x 11 chars).
+    expect(payload.size).toBeCloseTo((160 - 2 * 2) / (0.5 * "A. Nachname".length), 2);
   });
 });
 

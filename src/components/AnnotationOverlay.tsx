@@ -11,7 +11,7 @@ import type {
   LineData,
   ImageData,
 } from "../api/types";
-import { VISUAL_SIGNATURE_LABEL } from "../state/fillsign";
+import { VISUAL_SIGNATURE_LABEL, signatureFontSize } from "../state/fillsign";
 import { parseAnnotationData } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
 import {
@@ -543,28 +543,48 @@ function AnnotationMark({
 
   if (annotation.kind === "ink") {
     const strokes = (data as InkData).strokes ?? [];
-    // Ink is drawn from its vertices, so the mark's own scale conversion is per point.
+    // Ink is drawn from its vertices, so the mark's own scale conversion is per point. A
+    // single-point stroke is a dot and draws as a circle: an SVG polyline with one vertex
+    // paints nothing, which is why a tapped dot of a small "i" never showed on the page even
+    // after the file learned to hold one (hand test 2026-12-27 round 4).
     return (
       <button type="button" className={className} onClick={onSelect} aria-label="ink annotation">
         <svg width={metrics.width} height={metrics.height}>
-          {strokes.map((stroke, index) => (
-            <polyline
-              key={index}
-              points={stroke
-                .map(([x, y]) => {
-                  const box = pdfToPage(
-                    { x0: x, y0: y, x1: x, y1: y },
-                    metrics.scale,
-                    metrics.pageHeightPoints,
-                  );
-                  return `${box.x},${box.y}`;
-                })
-                .join(" ")}
-              fill="none"
-              stroke={colour}
-              strokeWidth={2}
-            />
-          ))}
+          {strokes.map((stroke, index) => {
+            const points = stroke.map(([x, y]) => {
+              const box = pdfToPage(
+                { x0: x, y0: y, x1: x, y1: y },
+                metrics.scale,
+                metrics.pageHeightPoints,
+              );
+              return [box.x, box.y] as [number, number];
+            });
+            const unique = points.filter(
+              (p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1],
+            );
+            if (unique.length === 1) {
+              const [cx, cy] = unique[0];
+              return (
+                <circle
+                  key={index}
+                  data-testid="ink-dot"
+                  cx={cx}
+                  cy={cy}
+                  r={Math.max(1, metrics.scale)}
+                  fill={colour}
+                />
+              );
+            }
+            return (
+              <polyline
+                key={index}
+                points={points.map(([x, y]) => `${x},${y}`).join(" ")}
+                fill="none"
+                stroke={colour}
+                strokeWidth={2}
+              />
+            );
+          })}
         </svg>
       </button>
     );
@@ -750,7 +770,22 @@ function AnnotationMark({
     // the one saved at every zoom except 1, which is why text typed into the box looked
     // displaced once the page was zoomed. Line height and inset are the writer's own
     // constants for the same reason -- the box in the file is padded by 2pt, not 3px.
-    const fontSize = FREE_TEXT_SIZE_POINTS * metrics.scale;
+    // A typed signature carries its fitted size on the blob (an older one is recomputed from
+    // its rect), so the preview matches what the file draws. Ordinary free text keeps the
+    // writer's 12pt default.
+    const textData = data as FreeTextData;
+    const fontSizePoints =
+      typeof textData.size === "number" && Number.isFinite(textData.size) && textData.size > 0
+        ? textData.size
+        : textData.visualSignature
+          ? signatureFontSize(annotation.text ?? "", {
+              x0: rect[0],
+              y0: rect[1],
+              x1: rect[2],
+              y1: rect[3],
+            })
+          : FREE_TEXT_SIZE_POINTS;
+    const fontSize = fontSizePoints * metrics.scale;
     const lineHeight = fontSize * FREE_TEXT_LEADING;
     return (
       <button

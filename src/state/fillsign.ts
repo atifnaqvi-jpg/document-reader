@@ -1,5 +1,6 @@
 import type { PageTextRun, TextRunId } from "../api/types";
 import type { PdfRect } from "../state/geometry";
+import { FREE_TEXT_INSET_POINTS } from "./geometry";
 
 /**
  * Placement assistance for Fill & Sign (D-N1).
@@ -227,6 +228,37 @@ export function signatureInkData(
 export function signatureFreeTextData(
   rect: PdfRect,
   color: string,
-): { v: 1; rect: [number, number, number, number]; color: string; visualSignature: true } {
-  return { v: 1, rect: [rect.x0, rect.y0, rect.x1, rect.y1], color, visualSignature: true };
+  text?: string,
+): {
+  v: 1;
+  rect: [number, number, number, number];
+  color: string;
+  visualSignature: true;
+  size?: number;
+} {
+  return {
+    v: 1,
+    rect: [rect.x0, rect.y0, rect.x1, rect.y1],
+    color,
+    visualSignature: true,
+    ...(text === undefined ? {} : { size: signatureFontSize(text, rect) }),
+  };
+}
+
+/**
+ * The font size a typed signature takes in a box drawn `rect` points wide and tall.
+ *
+ * Mirrors `appearance::signature_free_text_size`: height x 0.8 leaves room for ascender and
+ * descender, and the width estimate keeps the name on one line. The surface stores this in the
+ * blob so the live preview and the saved appearance use the exact same number -- the frontend
+ * has no Helvetica metrics table, and a fixed 12pt preview is what the operator still saw after
+ * round 3 (hand test 2026-12-27 round 4).
+ */
+export function signatureFontSize(text: string, rect: PdfRect): number {
+  const width = Math.abs(rect.x1 - rect.x0);
+  const height = Math.abs(rect.y1 - rect.y0);
+  const usable = Math.max(width - 2 * FREE_TEXT_INSET_POINTS, 1);
+  const chars = Math.max(text.length, 1);
+  const size = Math.min(height * 0.8, usable / (0.5 * chars));
+  return Number.isFinite(size) && size > 0 ? Math.max(1, size) : 12;
 }

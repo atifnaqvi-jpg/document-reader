@@ -680,18 +680,29 @@ fn dictionary_for(
         // thing distinguishing it from a text box.
         AnnotationKind::FreeText(mode) => {
             let is_signature = is_visual_signature(&blob);
+            // The surface computes the fitted size when it creates the typed signature and
+            // stores it on the blob, so the live preview and this appearance draw the same
+            // number (hand test 2026-12-27 round 4: the preview was still fixed at 12pt).
+            // Older signature blobs without `size` fall back to the same fit computed here.
+            let explicit_size = blob
+                .get("size")
+                .and_then(serde_json::Value::as_f64)
+                .filter(|size| size.is_finite() && *size > 0.0)
+                .map(|size| size as f32);
             let parsed: ShapeBlob = serde_json::from_value(blob).map_err(|error| {
                 AppError::Other(format!("annotation {}: {error}", annotation.id))
             })?;
             let rect = rect_from(&parsed.rect);
             // A typed signature is fitted to the box the user drew; an ordinary free-text box
-            // keeps the fixed default size (hand test 2026-12-27 round 3).
+            // keeps the fixed default size.
             let font_size = if is_signature {
-                Some(appearance::signature_free_text_size(
-                    contents.unwrap_or_default(),
-                    rect.width(),
-                    rect.height(),
-                ))
+                Some(explicit_size.unwrap_or_else(|| {
+                    appearance::signature_free_text_size(
+                        contents.unwrap_or_default(),
+                        rect.width(),
+                        rect.height(),
+                    )
+                }))
             } else {
                 None
             };
@@ -2101,6 +2112,36 @@ mod tests {
         assert!(
             (tf.operands[1].as_float().unwrap() - 12.0).abs() < 0.001,
             "an ordinary text box must keep its default size"
+        );
+    }
+
+    /// The surface stores the fitted size on the signature blob so the preview and the file
+    /// agree; the writer must honour that number rather than recomputing a different one.
+    #[test]
+    fn a_typed_signature_honours_the_size_stored_on_its_blob() {
+        let mut row = free_text_row(
+            FreeTextMode::Textbox,
+            r##"{"v":1,"visualSignature":true,"size":30,"rect":[72,600,272,640],"color":"#000000"}"##,
+        );
+        row.text = Some("Atif".to_string());
+        let saved = apply_annotations(&sample_pdf(), &[row]).unwrap();
+        let document = Document::load_mem(&saved).unwrap();
+        let dictionary = only_annotation(&document);
+        let stream = appearance_stream_of(&document, dictionary);
+        let content = lopdf::content::Content::decode(&stream.content).unwrap();
+        let tf = content
+            .operations
+            .iter()
+            .find(|operation| operation.operator == "Tf")
+            .expect("a free-text appearance needs a Tf");
+        assert!(
+            (tf.operands[1].as_float().unwrap() - 30.0).abs() < 0.001,
+            "the writer must use the size the surface fitted"
+        );
+        let da = dictionary.get(b"DA").and_then(Object::as_str).unwrap();
+        assert!(
+            String::from_utf8_lossy(da).contains("30"),
+            "the /DA must carry the same size"
         );
     }
 

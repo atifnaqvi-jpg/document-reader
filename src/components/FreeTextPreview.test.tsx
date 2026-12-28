@@ -101,6 +101,76 @@ describe("free-text preview: draws at the size the file draws (A-11)", () => {
   });
 });
 
+function freeTextAnnotation(data: Record<string, unknown>, kind: AnnotationKind = "textbox") {
+  return makeAnnotation({
+    id: "ft-extra",
+    page: 0,
+    kind,
+    data: JSON.stringify({ v: 1, rect: [0, 732, 200, 792], color: "#000000", ...data }),
+    text: "Atif",
+  });
+}
+
+function renderAnnotation(annotation: Annotation, scale: number) {
+  const backend = installFakeBackend();
+  backend.on("list_annotations", () => []);
+  backend.on("get_app_state", () => null);
+  backend.on("set_app_state", () => null);
+  const { container, unmount } = render(
+    <EditorProvider documentId="doc-1" page={0}>
+      <AnnotationOverlay metrics={metricsAt(scale)} annotations={[annotation]} />
+    </EditorProvider>,
+  );
+  backend.teardown();
+  return { container, unmount };
+}
+
+describe("typed signature preview: the drawn box sets the size (hand test round 4)", () => {
+  it("draws at the size stored on the signature blob, scaled by zoom", () => {
+    const { container, unmount } = renderAnnotation(
+      freeTextAnnotation({ visualSignature: true, size: 30 }),
+      2,
+    );
+    const mark = container.querySelector(".kind-free-text") as HTMLElement;
+    expect(mark.style.fontSize).toBe(`${30 * 2}px`);
+    unmount();
+  });
+
+  it("recomputes a fitted size for an older signature blob with no stored size", () => {
+    const { container, unmount } = renderAnnotation(
+      freeTextAnnotation({ visualSignature: true }),
+      1,
+    );
+    const mark = container.querySelector(".kind-free-text") as HTMLElement;
+    // 60pt-tall box: 0.8 x 60 = 48pt, not the 12pt default for ordinary text.
+    expect(parseFloat(mark.style.fontSize)).toBeCloseTo(48, 3);
+    unmount();
+  });
+});
+
+describe("ink preview: a single-point stroke is a visible dot (hand test round 4)", () => {
+  it("renders a one-point stroke as a circle rather than an empty polyline", () => {
+    const dot = makeAnnotation({
+      id: "dot-1",
+      page: 0,
+      kind: "ink",
+      data: JSON.stringify({
+        v: 1,
+        strokes: [[[100, 500]]],
+        color: "#000000",
+        visualSignature: true,
+      }),
+      text: null,
+    });
+    const { container, unmount } = renderAnnotation(dot, 1);
+    expect(
+      container.querySelector("circle[data-testid='ink-dot']"),
+      "a one-point ink stroke must render a visible dot",
+    ).toBeTruthy();
+    unmount();
+  });
+});
+
 /**
  * D12 in the overlay: only a callout carries `kind-callout`, which is the *only* rule in
  * `App.css` that draws a resting frame on a free-text mark.

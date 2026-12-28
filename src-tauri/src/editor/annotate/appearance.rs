@@ -542,14 +542,14 @@ pub fn free_text_font() -> Dictionary {
 /// sits misaligned and is hidden" looks like on screen. A free-text box is a text area, and a
 /// text area keeps its hard breaks.
 fn wrap_to_width(text: &str, width: f32, size: f32) -> Vec<String> {
-    // Width is estimated, not measured: an appearance stream has no metrics engine available,
-    // and Helvetica averages roughly half its point size per character. A generous estimate
-    // wraps early, which errs toward staying inside the box.
-    let per_char = size * 0.5;
-    let max_chars = if width > 0.0 {
-        (width / per_char).floor().max(1.0) as usize
-    } else {
-        1
+    // Measured with the same Helvetica metrics the writer already ships (`afm`), not a
+    // `chars x 0.5em` estimate. The estimate wrapped text that actually fitted: the field
+    // label "Name of the people:" split after "the" even though the box was measured wide
+    // enough for the whole name (hand test 2026-12-27 round 4). Non-WinAnsi fallback keeps
+    // the old estimate for characters AFM cannot measure.
+    let measure = |candidate: &str| -> f32 {
+        crate::editor::afm::text_width("Helvetica", candidate, size)
+            .unwrap_or(candidate.chars().count() as f32 * size * 0.5)
     };
 
     let mut lines = Vec::new();
@@ -561,12 +561,14 @@ fn wrap_to_width(text: &str, width: f32, size: f32) -> Vec<String> {
         for word in paragraph.split_whitespace() {
             if current.is_empty() {
                 current.push_str(word);
-            } else if current.chars().count() + 1 + word.chars().count() <= max_chars {
-                current.push(' ');
-                current.push_str(word);
             } else {
-                lines.push(std::mem::take(&mut current));
-                current.push_str(word);
+                let candidate = format!("{current} {word}");
+                if width > 0.0 && measure(&candidate) <= width {
+                    current = candidate;
+                } else {
+                    lines.push(std::mem::take(&mut current));
+                    current.push_str(word);
+                }
             }
         }
         // Pushed even when empty: a blank line the user typed has to occupy a row, or every
@@ -634,12 +636,28 @@ mod tests {
         let lines = wrap_to_width("the quick brown fox jumps over the lazy dog", 120.0, 12.0);
         assert!(lines.len() > 1, "a long sentence must wrap");
         for line in &lines {
-            // 120pt at 12pt Helvetica is ~20 characters at the 0.5 estimate.
+            // Measured with the face the appearance declares, not a character count: the
+            // count was a proxy that broke on the label wrapping (round 4).
+            let measured = crate::editor::afm::text_width("Helvetica", line, 12.0)
+                .expect("Helvetica measures the sample words");
             assert!(
-                line.chars().count() <= 20,
-                "line {line:?} exceeds the box width"
+                measured <= 120.0 + 0.001,
+                "line {line:?} is {measured}pt wide, over the 120pt box"
             );
         }
+    }
+
+    #[test]
+    fn a_field_label_that_fits_is_not_wrapped_by_a_char_estimate() {
+        // Hand test 2026-12-27 round 4: "Name of the people:" rendered as "Name of the"
+        // because the 0.5em/char estimate said the 19-character label overran the box the
+        // measured width had sized for it.
+        let label = "Name of the people:";
+        let measured = crate::editor::afm::text_width("Helvetica", label, 10.0).unwrap();
+        assert_eq!(
+            wrap_to_width(label, measured + 4.0, 10.0),
+            vec![label.to_string()]
+        );
     }
 
     #[test]

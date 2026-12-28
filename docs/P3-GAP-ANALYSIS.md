@@ -40,7 +40,7 @@ re-verified since.
   **P3.12 (forms & signing leftovers: image Fill & Sign, form field authoring, barcode fields,
   auto-detect form fields, FDF form-data import/export) has rows P3.12.1–P3.12.5 all `[x]` at
   1.10.0 and is built awaiting the installer hand test (Q9).**
-- **Test posture:** **1371** plain / **131** ignored, and **1502** with `--include-ignored` (the
+- **Test posture:** **1373** plain / **131** ignored, and **1504** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **55**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.

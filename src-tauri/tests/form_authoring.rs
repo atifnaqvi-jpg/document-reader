@@ -379,7 +379,11 @@ fn a_created_field_prints_its_name_as_a_label_above_its_box() {
     let source = write_source(dir.path(), "source.pdf", &one_page_pdf());
     let target = dir.path().join("created.pdf");
 
-    create(&source, &target, &new_field("Name:", "text", &[]));
+    create(
+        &source,
+        &target,
+        &new_field("Name of the people:", "text", &[]),
+    );
 
     let saved = std::fs::read(&target).expect("copy readable");
     let document = Document::load_mem(&saved).expect("copy opens");
@@ -409,7 +413,7 @@ fn a_created_field_prints_its_name_as_a_label_above_its_box() {
                     .get(b"Contents")
                     .and_then(Object::as_str)
                     .unwrap_or(b"");
-                if contents == &b"Name:"[..] {
+                if contents == &b"Name of the people:"[..] {
                     label = true;
                     // Hand test 2026-12-27 round 3: labels rendered as "Nam" / "Choos".
                     // The label box must be wide enough for the measured text and draw it on
@@ -424,9 +428,12 @@ fn a_created_field_prints_its_name_as_a_label_above_its_box() {
                         .collect();
                     let width = rect[2] - rect[0];
                     let height = rect[3] - rect[1];
-                    let measured =
-                        document_reader_lib::editor::afm::text_width("Helvetica", "Name:", 10.0)
-                            .expect("Helvetica measures Name:");
+                    let measured = document_reader_lib::editor::afm::text_width(
+                        "Helvetica",
+                        "Name of the people:",
+                        10.0,
+                    )
+                    .expect("Helvetica measures the label");
                     assert!(
                         width >= measured + 2.0 * 2.0,
                         "label box {width} is narrower than the measured text {measured}"
@@ -460,7 +467,7 @@ fn a_created_field_prints_its_name_as_a_label_above_its_box() {
                     );
                     assert_eq!(
                         tj[0].operands[0].as_str().unwrap(),
-                        &b"Name:"[..],
+                        &b"Name of the people:"[..],
                         "the whole field name must be drawn, not a truncated prefix"
                     );
                     let da = dict.get(b"DA").and_then(Object::as_str).unwrap();

@@ -254,6 +254,7 @@ export function FillSignSurface({
                 y1: Math.max(ay, by),
               },
               SIGNATURE_COLOUR,
+              text,
             ),
             text,
           );
@@ -271,7 +272,7 @@ export function FillSignSurface({
           // The typed case reuses the existing free-text kind rather than inventing one: the
           // writer already resolves a `/DA` against the annotation's own `/DR`.
           "textbox" as AnnotationKind,
-          signatureFreeTextData(target.rect, SIGNATURE_COLOUR),
+          signatureFreeTextData(target.rect, SIGNATURE_COLOUR, text),
           text,
         );
         return;

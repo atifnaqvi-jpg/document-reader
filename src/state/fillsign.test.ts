@@ -161,6 +161,15 @@ describe("D-N6 the surface declares the signature", () => {
     expect(data.rect).toEqual([72, 100, 200, 112]);
   });
 
+  it("stores the fitted size on the blob so preview and file agree (round 4)", () => {
+    const small = signatureFreeTextData({ x0: 72, y0: 100, x1: 200, y1: 110 }, "#000000", "Atif");
+    const big = signatureFreeTextData({ x0: 72, y0: 100, x1: 200, y1: 160 }, "#000000", "Atif");
+    // 10pt-tall box -> 8pt; 60pt-tall box -> 48pt (both height-bound: 124pt usable / 2 = 62).
+    expect(small.size).toBeCloseTo(8, 5);
+    expect(big.size).toBeCloseTo(48, 5);
+    expect(big.size!).toBeGreaterThan(small.size!);
+  });
+
   it("is the only place the flag is set: an ordinary ink row must not carry it", () => {
     // The invariant in one line. `signatureInkData` adds the flag; the plain ink shape this
     // module does NOT use for signatures has no such field, which is what `annotate.rs` reads.

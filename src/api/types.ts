@@ -118,6 +118,10 @@ export interface FreeTextData {
   rect: [number, number, number, number];
   color?: string;
   callout?: [number, number];
+  /** Marks the row as a visual signature (P3.3a D-N2). */
+  visualSignature?: boolean;
+  /** Typed-signature font size in points, fitted to its box when the surface created it. */
+  size?: number;
 }
 
 /**
