@@ -2660,14 +2660,15 @@ phase is `[~]` until the user confirms an installer (ruling Q9).
 
 ---
 
-## P3.13 — Text editing polish: overflow-edit UX — **all rows `[x]` at 1.11.0; awaiting the installer hand test (Q9)**
+## P3.13 — Text editing polish: overflow-edit UX — **P3.13.4 open (hand-test round 1 defect); P3.13.1–P3.13.3 `[x]` at 1.11.0; awaiting the installer hand test (Q9)**
 
 **Design: `docs/P3.13-text-editing-polish-DESIGN.md` (governed; decisions frozen). Read it before
-any row.** Runs after P3.12. **P3.13.1–P3.13.3 are `[x]` at 1.11.0; no row remains startable.**
+any row.** Runs after P3.12. **P3.13.1–P3.13.3 are `[x]`; P3.13.4 is the one startable row (the merged-run defect from hand test round 1).**
 The phase is `[~]` until the user confirms an installer (ruling Q9).
 
 - **[x] P3.13.1 — in-refusal alternatives.** On a fits-width refusal, offer shrink-the-replacement, reduce the run's font size, or extend to the following line when one follows; a chosen shrink (`Tz`) or reduced font size (`Tf`) is applied for that showing operation and restored after it, while a choice below its readable floor still refuses honestly. `src-tauri/tests/text_polish.rs` (+8), `src/App.text-polish.test.tsx` (+3).
 - **[x] P3.13.2 — multi-line growth.** Allow the replacement to span the end-of-line boundary as a multi-line reflow when a following line exists and the line-level path refuses; the overflow (replacement remainder and old line tail) wraps at a word break onto the following line, prepended to its text, when that line is a single same-font run and still fits the content box. `src-tauri/tests/text_polish.rs` (+5), `src/App.text-polish.test.tsx` (+1).
+- **[ ] P3.13.4 — the alternatives on a merged run (hand-test round 1 defect).** On a merged run (the picker's "combines N fragments" run) a chosen shrink/font-size must apply to the whole merged showing operation (or, where its fragments cannot be wrapped by one showing, the refusal says why the chosen fit cannot apply, in its own words); extend works for a merged run too; when no fit is applied the message differs from the original refusal. Merged-run fixture in `src-tauri/tests/text_polish.rs`; mounted test in `src/App.text-polish.test.tsx`. See `docs/P3.13-text-editing-polish-DESIGN.md` §4.
 - **[x] P3.13.3 — copy affordance + close-out.** A **Copy replacement** action in the refusal message copies the typed replacement to the clipboard; Reachability table filled with real tests; docs; `RELEASE-NOTES.md` §1.11.0; all eight carriers to 1.11.0. `src/App.text-polish.test.tsx` (+1 in the same 56 files), `src-tauri/tests/p3_13_closeout.rs` (+2). Counts: plain **1388/131**, included **1519/0**, Windows floor **1497**; vitest **523 passed in 56 files**.
 
 ---
