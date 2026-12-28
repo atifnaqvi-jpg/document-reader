@@ -193,8 +193,9 @@ interface EditorContextValue {
    * Replaces `run` (and the rest of the current selection, if any) in one write (P2.6 T26).
    * The range comes from `selection`, which this provider owns, so a caller cannot drop it.
    *
-   * `fit` (P3.13.1) re-issues the edit with a `fits-width` alternative the user chose on the
-   * refusal (`"shrink"` | `"font-size"`); it is recorded so redo replays the same choice.
+   * `fit` (P3.13.1/P3.13.2) re-issues the edit with a `fits-width` alternative the user chose
+   * on the refusal (`"shrink"` | `"font-size"` | `"extend"`); it is recorded so redo replays
+   * the same choice.
    */
   editText: (
     page: number,

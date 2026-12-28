@@ -2407,9 +2407,9 @@ pub struct TextEditResult {
 /// standard-14 font. It defaults to `true` at the UI, and is explicit on the wire so the
 /// backend never has to guess the user's intent.
 ///
-/// `fit` is the P3.13.1 fits-width alternative the user chose on a refusal (`"shrink"` or
-/// `"font-size"`), or `None`/absent for the ordinary edit. An unknown value refuses rather
-/// than falling back to an ordinary edit.
+/// `fit` is the P3.13.1/P3.13.2 fits-width alternative the user chose on a refusal (`"shrink"`,
+/// `"font-size"` or `"extend"`), or `None`/absent for the ordinary edit. An unknown value
+/// refuses rather than falling back to an ordinary edit.
 #[tauri::command]
 // The run's font name and size travel with the request so the width gate measures with
 // the same metrics the picker showed the user (T3d); folding them into a struct would
@@ -2459,6 +2459,7 @@ pub async fn edit_page_text(
         None | Some("") => None,
         Some("shrink") => Some(crate::editor::textedit::TextFit::Shrink),
         Some("font-size") => Some(crate::editor::textedit::TextFit::FontSize),
+        Some("extend") => Some(crate::editor::textedit::TextFit::Extend),
         Some(other) => {
             return Err(AppError::Other(format!(
                 "unknown fits-width alternative {other:?}"

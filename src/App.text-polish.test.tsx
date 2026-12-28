@@ -209,6 +209,44 @@ describe("P3.13.1 — in-refusal alternatives", () => {
     expect(await screen.findByText(/maastricht \(edited 2\)\.pdf/)).toBeTruthy();
   });
 
+  it("extends the replacement onto the following line when chosen", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    let edits = 0;
+    fake.on("edit_page_text", () => {
+      edits += 1;
+      if (edits === 1) {
+        throw refusal(REFUSAL, {
+          shrinkPercent: 93.7,
+          fontSize: 22.5,
+          followingLine: true,
+        });
+      }
+      return {
+        path: "/books/maastricht (extended).pdf",
+        inverse: { page: 0, opIndex: 3, operandPath: [0], oldBytes: [65], newBytes: [66] },
+        text: "ALPHABETIC",
+      };
+    });
+
+    render(<Root />);
+    await openTextEdit();
+    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+
+    const alternatives = await screen.findByRole("group", {
+      name: "Ways to make the replacement fit",
+    });
+    const extend = within(alternatives).getByRole("button", {
+      name: "Extend onto the following line",
+    });
+    expect((extend as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(extend);
+    await waitFor(() => expect(fake.callsTo("edit_page_text")).toHaveLength(2));
+    expect(fake.callsTo("edit_page_text")[1]!.fit).toBe("extend");
+    expect(await screen.findByText(/maastricht \(extended\)\.pdf/)).toBeTruthy();
+  });
+
   it("refuses honestly when the chosen fit is still too wide, and omits extend without a line", async () => {
     const fake = shellWithDocument();
     backend = fake;

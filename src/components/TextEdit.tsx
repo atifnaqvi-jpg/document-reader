@@ -552,10 +552,9 @@ export function TextEditPanel({
         </p>
       ) : null}
 
-      {/* P3.13.1: on a fits-width refusal the backend also names and offers the ways to make
-          the replacement fit. Choose one to re-issue the edit scaled; it can still refuse
-          honestly if it still does not fit. Extend-onto-the-following-line is offered here
-          when a line follows, and its multi-line growth lands in P3.13.2. */}
+      {/* P3.13.1/P3.13.2: on a fits-width refusal the backend also names and offers the ways to
+          make the replacement fit. Choose one to re-issue the edit scaled or extended; it can
+          still refuse honestly if the chosen fit does not fit. */}
       {error?.alternatives ? (
         <div
           className="textedit-alternatives"
@@ -573,11 +572,7 @@ export function TextEditPanel({
             </button>
           ) : null}
           {error.alternatives.followingLine ? (
-            <button
-              type="button"
-              disabled
-              title="Multi-line growth onto the following line is added in P3.13.2"
-            >
+            <button type="button" onClick={() => applyFit("extend")}>
               Extend onto the following line
             </button>
           ) : null}

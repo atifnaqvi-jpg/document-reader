@@ -634,8 +634,8 @@ export const editPageText = (
    */
   range: TextRunFragmentRef[] = [],
   /**
-   * P3.13.1: the fits-width alternative the user chose on a refusal (`"shrink"` or
-   * `"font-size"`), or `null` for the ordinary edit.
+   * P3.13.1/P3.13.2: the fits-width alternative the user chose on a refusal (`"shrink"`,
+   * `"font-size"` or `"extend"`), or `null` for the ordinary edit.
    */
   fit: TextFit | null = null,
 ) =>

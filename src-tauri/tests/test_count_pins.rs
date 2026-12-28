@@ -266,10 +266,13 @@ fn read(relative: &str) -> String {
 /// 2026-12-27 (hand-test round 4): 1371 -> **1373**, +2 plain unit tests: the measured-wrap
 /// label guard in `editor::annotate::appearance` and the stored-size signature guard in
 /// `editor::annotate`. None is `#[ignore]`d, so `1504 - 131 = 1373` holds.
+/// 2026-12-28 (P3.13.2): 1381 -> **1386**, +5 plain tests in `tests/text_polish.rs` (multi-line
+/// growth onto the following line: the tail-moving case, the single-run case, no room, no word
+/// break and no following line). None is `#[ignore]`d, so `1517 - 131 = 1386` holds.
 /// 2026-12-28 (P3.13.1): 1373 -> **1381**, +8 plain tests in `tests/text_polish.rs` (the
 /// in-refusal alternatives, the `Tz`/`Tf` write and restore, and the error wire shape). None
 /// is `#[ignore]`d, so `1512 - 131 = 1381` holds.
-pub const PLAIN_PASSED: usize = 1381;
+pub const PLAIN_PASSED: usize = 1386;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -409,8 +412,9 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-27 (hand-test fixes): 1493 -> **1495**, the same +2 cross-platform form-authoring tests.
 /// 2026-12-27 (hand-test round 3): 1495 -> **1502**, the same +7 cross-platform unit tests.
 /// 2026-12-27 (hand-test round 4): 1502 -> **1504**, the same +2 cross-platform unit tests.
+/// 2026-12-28 (P3.13.2): 1512 -> **1517**, the same +5 cross-platform tests.
 /// 2026-12-28 (P3.13.1): 1504 -> **1512**, the same +8 cross-platform tests.
-pub const INCLUDED_PASSED: usize = 1512;
+pub const INCLUDED_PASSED: usize = 1517;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -473,8 +477,9 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-27 (hand-test fixes): 1362 -> **1364**, the same +2 cross-platform form-authoring tests.
 /// 2026-12-27 (hand-test round 3): 1364 -> **1371**, the same +7 cross-platform unit tests.
 /// 2026-12-27 (hand-test round 4): 1371 -> **1373**, the same +2 cross-platform unit tests.
+/// 2026-12-28 (P3.13.2): 1381 -> **1386**, the same +5 cross-platform tests.
 /// 2026-12-28 (P3.13.1): 1373 -> **1381**, the same +8 cross-platform tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1381;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1386;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -649,9 +654,11 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1381;
 /// `1502 - 3 - 20 + 3 - 1 - 1 = 1480`.
 /// 2026-12-27 (hand-test round 4): 1480 -> **1482**, the same +2 cross-platform unit tests.
 /// `1504 - 3 - 20 + 3 - 1 - 1 = 1482`.
+/// 2026-12-28 (P3.13.2): 1490 -> **1495**, the same +5 cross-platform tests.
+/// `1517 - 3 - 20 + 3 - 1 - 1 = 1495`.
 /// 2026-12-28 (P3.13.1): 1482 -> **1490**, the same +8 cross-platform tests.
 /// `1512 - 3 - 20 + 3 - 1 - 1 = 1490`.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1490;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1495;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

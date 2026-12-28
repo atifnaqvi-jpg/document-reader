@@ -356,6 +356,9 @@ pub enum TextFit {
     Shrink,
     /// Reduce the run's point size (`Tf`) so the replacement fits.
     FontSize,
+    /// P3.13.2: allow the replacement to span the end-of-line boundary, wrapping at a word
+    /// break onto the following line.
+    Extend,
 }
 
 /// The alternatives a `fits-width` refusal offers, computed from the same widths the gate
@@ -515,6 +518,8 @@ fn fit_write_for(
             let size = run.font_size * factor;
             (size >= MIN_FONT_SIZE).then_some(textlocate::FitWrite::FontSize { size })
         }
+        // P3.13.2: extending is a multi-line write, not a text-state wrapper.
+        TextFit::Extend => None,
     }
 }
 
@@ -612,7 +617,7 @@ fn origin_tolerance(font_size: f32) -> f32 {
 }
 
 /// The baseline agreement required to call a pair strong, in points (P2.4.1 T19/§3.3).
-const BASELINE_TOLERANCE: f32 = 0.5;
+pub(crate) const BASELINE_TOLERANCE: f32 = 0.5;
 
 /// The largest horizontal gap two fragments may have and still merge, as a fraction of the
 /// font size (P2.4.1 T19).
@@ -2413,6 +2418,63 @@ fn try_reflow(
     }))
 }
 
+/// P3.13.2: writes a replacement that overflows its line across the end-of-line boundary.
+///
+/// Only reached when the line-level reflow refused and the user chose "extend onto the
+/// following line". The write touches both lines in one pass and records one vector inverse,
+/// so the edit stays one undo. A shape or room refusal names the rule and writes nothing.
+fn try_extend(
+    document: &mut Document,
+    request: &EditRequest<'_>,
+    runs: &[RawRun],
+    run: &RawRun,
+) -> Result<Option<EditOutcome>, AppError> {
+    if !request.replacement.is_empty() && !ends_a_word(run, runs) {
+        return Err(AppError::TextRunNotEditable(format!(
+            "this replacement continues the word after it, so it cannot be extended onto the \
+             following line; select a narrower range, or use the annotation tools to add a note \
+             (gate: {})",
+            Gate::FitsWidth.name()
+        )));
+    }
+
+    let page_id = textlocate::page_id(document, request.page)?;
+    let (content, applied) = crate::editor::reflow::reflow_across_lines_within_content_box(
+        document,
+        request.page,
+        page_id,
+        runs,
+        &request.run_id,
+        &request.replacement,
+    )?;
+    textlocate::write_level(document, page_id, &run.id.xobject_path, &content)?;
+
+    let inverse = ContentOperation {
+        page: request.page,
+        // The vector leg spans both edited operations (one edit, one undo).
+        op_index: applied.operation.op_index,
+        operand_path: Vec::new(),
+        old_bytes: Vec::new(),
+        new_bytes: Vec::new(),
+        font_swap: None,
+        also: Vec::new(),
+        ops: Some(crate::editor::textlocate::OpVector {
+            old_stream: crate::editor::reflow::encode(&applied.operation.old_ops),
+            new_stream: crate::editor::reflow::encode(&applied.operation.new_ops),
+        }),
+        property_clone: None,
+        xobject_path: applied.operation.xobject_path.clone(),
+        xobject_clones: Vec::new(),
+    };
+
+    Ok(Some(EditOutcome {
+        inverse,
+        substitution: None,
+        note: None,
+        actual_text_preserved: true,
+    }))
+}
+
 /// Applies a Stage-2 edit, returning the inverse operation for undo (T5).
 ///
 /// Gate order (T11/T13/T14 is load-bearing):
@@ -2691,6 +2753,19 @@ pub fn edit_with_fit(
             && cid.is_none();
         if reflowable {
             if let Some(outcome) = try_reflow(document, request, &runs, run)? {
+                return Ok(outcome);
+            }
+        }
+        if fit == Some(TextFit::Extend) {
+            if !reflowable {
+                return Err(AppError::TextRunNotEditable(format!(
+                    "this replacement cannot extend onto the following line because it is \
+                     written through a substituted font or a merged selection; select a narrower \
+                     range, or use the annotation tools to add a note (gate: {})",
+                    Gate::FitsWidth.name()
+                )));
+            }
+            if let Some(outcome) = try_extend(document, request, &runs, run)? {
                 return Ok(outcome);
             }
         }

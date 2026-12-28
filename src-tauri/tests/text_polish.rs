@@ -1,4 +1,4 @@
-//! P3.13.1: in-refusal alternatives on a `fits-width` refusal.
+//! P3.13.1/P3.13.2: in-refusal alternatives on a `fits-width` refusal and multi-line growth.
 //!
 //! The width gate's refusal stays (P3.13 D2). These tests pin what the refusal now *offers*:
 //! the shrink and reduced-font-size alternatives with their computed values, the extend
@@ -8,10 +8,12 @@
 
 use std::path::{Path, PathBuf};
 
+use document_reader_lib::editor::afm;
 use document_reader_lib::editor::textedit::{self, EditOutcome, TextFit};
 use document_reader_lib::editor::textlocate::{self, RawRun};
 use document_reader_lib::model::{AppError, TextOverflowAlternatives};
 use lopdf::content::Content;
+use lopdf::Object;
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -38,6 +40,33 @@ fn edit(
     fit: Option<TextFit>,
 ) -> Result<EditOutcome, AppError> {
     let measure = move |_text: &str| Ok(new_width);
+    let request = textedit::EditRequest {
+        page: 0,
+        run_id: run.id.clone(),
+        expected: run.text.clone(),
+        replacement: replacement.to_string(),
+        old_width,
+        font_size: run.font_size,
+        allow_substitution: true,
+        fragments: Vec::new(),
+        range: Vec::new(),
+        measure: &measure,
+    };
+    textedit::edit_with_fit(document, &request, fit)
+}
+
+fn edit_measured(
+    document: &mut lopdf::Document,
+    run: &RawRun,
+    replacement: &str,
+    old_width: f32,
+    fit: Option<TextFit>,
+) -> Result<EditOutcome, AppError> {
+    let size = run.font_size;
+    let measure = move |text: &str| {
+        afm::text_width("Helvetica", text, size)
+            .ok_or_else(|| AppError::TextRunNotEditable("cannot measure the text".into()))
+    };
     let request = textedit::EditRequest {
         page: 0,
         run_id: run.id.clone(),
@@ -339,4 +368,166 @@ fn a_fits_width_error_serializes_its_code_message_and_alternatives() {
     let plain = serde_json::to_value(AppError::TextRunNotEditable("refused".into())).unwrap();
     assert_eq!(plain["code"], "TEXT_RUN_NOT_EDITABLE");
     assert!(plain.get("alternatives").is_none());
+}
+
+#[test]
+fn extending_onto_the_following_line_flows_the_remainder_into_it() {
+    let mut document = load(&fixture("reflow-line-near-edge.pdf"));
+    let before = page_content_bytes(&document);
+    let run = first_run(&document);
+    assert_eq!(run.text, "ALPHA ");
+    assert_eq!(run.advance, 85.368_f32);
+
+    let outcome = edit_measured(
+        &mut document,
+        &run,
+        "ALPHAi extended ",
+        run.advance,
+        Some(TextFit::Extend),
+    )
+    .expect("a replacement that overflows line 1 extends onto the following line");
+    assert!(
+        outcome.inverse.ops.is_some(),
+        "a write across two operations must record one vector inverse"
+    );
+
+    let page_id = textlocate::page_id(&document, 0).unwrap();
+    let after = textlocate::locate_runs(&document, page_id).unwrap();
+    let texts: Vec<&str> = after.iter().map(|r| r.text.as_str()).collect();
+    assert!(texts.contains(&"ALPHAi"), "{texts:?}");
+    assert!(
+        !texts.contains(&"ALPHAi extended "),
+        "the whole replacement must not stay on line 1: {texts:?}"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|r| (r.baseline() - 700.0).abs() < 0.5 && r.text == "BETA"),
+        "the old tail must leave line 1 with the overflow: {texts:?}"
+    );
+    let line2 = after
+        .iter()
+        .find(|r| (r.baseline() - 640.0).abs() < 0.5)
+        .expect("line 2 survived");
+    assert_eq!(line2.text, "extended BETA WXYZ");
+    assert!((line2.page_origin.0 - 72.0).abs() < 0.05);
+
+    textedit::revert(&mut document, &outcome.inverse).expect("the inverse replays");
+    assert_eq!(page_content_bytes(&document), before);
+}
+
+#[test]
+fn extending_a_single_run_line_flows_the_remainder_into_the_following_line() {
+    let mut document = load(&fixture("simple-winansi.pdf"));
+    let page_id = textlocate::page_id(&document, 0).unwrap();
+    let mut content = Content::decode(&document.get_page_content(page_id)).unwrap();
+    for operation in &mut content.operations {
+        if operation.operator == "Td"
+            && operation.operands.len() == 2
+            && operation.operands[1].as_float().ok() == Some(700.0)
+        {
+            // Put line 1 near the right edge so the replacement overflows it.
+            operation.operands[0] = Object::Integer(500);
+        }
+        if operation.operator == "Tf" {
+            operation.operands[1] = Object::Integer(24);
+        }
+        if operation.operator == "Tj"
+            && operation
+                .operands
+                .first()
+                .and_then(|operand| operand.as_str().ok())
+                .map(|bytes| bytes.starts_with(b"Document"))
+                .unwrap_or(false)
+        {
+            operation.operands[0] = Object::string_literal("WXYZ");
+        }
+    }
+    document
+        .change_page_content(page_id, content.encode().unwrap())
+        .unwrap();
+    let before = page_content_bytes(&document);
+
+    let runs = textlocate::locate_runs(&document, page_id).unwrap();
+    let run = runs.iter().find(|r| r.text == "ALPHA").expect("ALPHA");
+    let outcome = edit_measured(
+        &mut document,
+        run,
+        "ALPHAi extended",
+        run.advance,
+        Some(TextFit::Extend),
+    )
+    .expect("a single-run line extends onto the following line");
+
+    let after = textlocate::locate_runs(&document, page_id).unwrap();
+    let texts: Vec<&str> = after.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(texts, vec!["ALPHAi", "extended WXYZ"]);
+
+    textedit::revert(&mut document, &outcome.inverse).expect("the inverse replays");
+    assert_eq!(page_content_bytes(&document), before);
+}
+
+#[test]
+fn extending_refuses_honestly_when_the_following_line_has_no_room() {
+    let mut document = load(&fixture("reflow-line-near-edge.pdf"));
+    let before = page_content_bytes(&document);
+    let run = first_run(&document);
+    let replacement = format!("ALPHAi {}", "word ".repeat(20));
+
+    let error = edit_measured(
+        &mut document,
+        &run,
+        &replacement,
+        run.advance,
+        Some(TextFit::Extend),
+    )
+    .expect_err("the following line has no room for the whole remainder");
+    let message = error.to_string();
+    assert!(message.contains("fits-width"), "{message}");
+    assert!(message.contains("following line"), "{message}");
+    assert_eq!(
+        page_content_bytes(&document),
+        before,
+        "a refused extension must write nothing"
+    );
+}
+
+#[test]
+fn extending_refuses_when_the_replacement_has_no_word_break() {
+    let mut document = load(&fixture("reflow-line-near-edge.pdf"));
+    let before = page_content_bytes(&document);
+    let run = first_run(&document);
+
+    let error = edit_measured(
+        &mut document,
+        &run,
+        "ALPHAiEXTENDED",
+        run.advance,
+        Some(TextFit::Extend),
+    )
+    .expect_err("a single unbroken word cannot be split across lines");
+    let message = error.to_string();
+    assert!(message.contains("fits-width"), "{message}");
+    assert!(message.contains("word break"), "{message}");
+    assert_eq!(page_content_bytes(&document), before);
+}
+
+#[test]
+fn extending_refuses_when_no_following_line_exists() {
+    let mut document = load(&fixture("too-wide.pdf"));
+    let before = page_content_bytes(&document);
+    let run = first_run(&document);
+
+    let error = edit_measured(
+        &mut document,
+        &run,
+        "ALPHAi extended",
+        run.advance,
+        Some(TextFit::Extend),
+    )
+    .expect_err("there is no following line to extend onto");
+    let message = error.to_string();
+    assert!(message.contains("fits-width"), "{message}");
+    assert!(message.contains("following line"), "{message}");
+    assert_eq!(page_content_bytes(&document), before);
 }

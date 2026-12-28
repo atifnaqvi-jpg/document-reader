@@ -402,12 +402,12 @@ export interface AppError {
 export interface TextOverflowAlternatives {
   shrinkPercent?: number | null;
   fontSize?: number | null;
-  /** Whether a following line exists below the run (P3.13.2 extends onto it). */
+  /** Whether a following line exists below the run, so it can be extended onto (P3.13.2). */
   followingLine: boolean;
 }
 
 /** P3.13.1: the fits-width alternative a user can choose when re-issuing an edit. */
-export type TextFit = "shrink" | "font-size";
+export type TextFit = "shrink" | "font-size" | "extend";
 
 export type IndexState = "running" | "done" | "failed";
 
