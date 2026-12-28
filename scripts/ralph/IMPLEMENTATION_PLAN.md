@@ -2663,9 +2663,9 @@ phase is `[~]` until the user confirms an installer (ruling Q9).
 ## P3.13 — Text editing polish: overflow-edit UX (scheduled 2026-12-25; target 1.11.0)
 
 **Design: `docs/P3.13-text-editing-polish-DESIGN.md` (governed; decisions frozen). Read it before
-any row.** Runs after P3.12. **Not started.**
+any row.** Runs after P3.12. **P3.13.1 is `[x]`; P3.13.2 is the next startable row.**
 
-- **[ ] P3.13.1 — in-refusal alternatives.** On a fits-width refusal, offer shrink-the-replacement, reduce the run's font size, or extend to the following line when one follows.
+- **[x] P3.13.1 — in-refusal alternatives.** On a fits-width refusal, offer shrink-the-replacement, reduce the run's font size, or extend to the following line when one follows; a chosen shrink (`Tz`) or reduced font size (`Tf`) is applied for that showing operation and restored after it, while a choice below its readable floor still refuses honestly. `src-tauri/tests/text_polish.rs` (+8), `src/App.text-polish.test.tsx` (+3).
 - **[ ] P3.13.2 — multi-line growth.** Allow the replacement to span the end-of-line boundary as a multi-line reflow when a following line exists and the line-level path refuses.
 - **[ ] P3.13.3 — copy affordance + close-out.** A copy-to-clipboard action in the refusal message; Reachability table; docs; `RELEASE-NOTES.md` §1.11.0; carriers to 1.11.0.
 
