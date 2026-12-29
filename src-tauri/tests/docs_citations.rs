@@ -365,7 +365,8 @@ fn cited_paths(text: &str) -> Citations {
 /// crate API that moved, is wrong before a line of code exists. `docs/P3.1-annotations-DESIGN.md`
 /// is the case in point: writing it turned up that `docs/P2-DESIGN.md` F1 had overstated the
 /// `pub(crate)` boundary, which is exactly the drift this list is here to catch.
-const GOVERNED_DOCS: [&str; 26] = [
+const GOVERNED_DOCS: [&str; 27] = [
+    "docs/P3.15-accessibility-suite-DESIGN.md",
     "docs/P3.14-on-page-text-editing-DESIGN.md",
     "docs/P3.13-text-editing-polish-DESIGN.md",
     "docs/P3.12-forms-leftovers-DESIGN.md",
