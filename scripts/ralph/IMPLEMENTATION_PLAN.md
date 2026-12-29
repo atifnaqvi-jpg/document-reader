@@ -2660,11 +2660,11 @@ phase is `[~]` until the user confirms an installer (ruling Q9).
 
 ---
 
-## P3.13 — Text editing polish: overflow-edit UX — **all rows `[x]` at 1.11.0; awaiting the installer hand test (Q9)**
+## P3.13 — Text editing polish: overflow-edit UX — **[x] CLOSED at v1.11.0** (2026-12-29, hand-confirmed installer)
 
 **Design: `docs/P3.13-text-editing-polish-DESIGN.md` (governed; decisions frozen). Read it before
 any row.** Runs after P3.12. **P3.13.1–P3.13.4 are `[x]` at 1.11.0; no row remains startable.**
-The phase is `[~]` until the user confirms an installer (ruling Q9).
+The phase **CLOSED at v1.11.0** on 2026-12-29: the user hand-tested `DocuPro_1.11.0_x64-setup.exe` (run 52423126430 at 1eb5902) — ruling Q9 met, verdict 2026-12-29 *"it works"*.
 
 - **[x] P3.13.1 — in-refusal alternatives.** On a fits-width refusal, offer shrink-the-replacement, reduce the run's font size, or extend to the following line when one follows; a chosen shrink (`Tz`) or reduced font size (`Tf`) is applied for that showing operation and restored after it, while a choice below its readable floor still refuses honestly. `src-tauri/tests/text_polish.rs` (+8), `src/App.text-polish.test.tsx` (+3).
 - **[x] P3.13.2 — multi-line growth.** Allow the replacement to span the end-of-line boundary as a multi-line reflow when a following line exists and the line-level path refuses; the overflow (replacement remainder and old line tail) wraps at a word break onto the following line, prepended to its text, when that line is a single same-font run and still fits the content box. `src-tauri/tests/text_polish.rs` (+5), `src/App.text-polish.test.tsx` (+1).

@@ -27,9 +27,7 @@ shrink the replacement, reduce the font size, or extend onto the following line 
 replacement can wrap onto the next line, and the refusal message can copy the typed replacement
 to the clipboard. Still Windows-only, offline, local-first.
 
-**Awaiting the installer hand test (Q9).** The gate is green and the three rows have landed, but
-no installer built from this tree has been confirmed by the user yet. The phase closes only when
-the user hand-tests the installer.
+**Hand-tested and closed (Q9).** The user hand-tested `DocuPro_1.11.0_x64-setup.exe` (run 52423126430 at 1eb5902) and confirmed it works (2026-12-29), including the P3.13.4 merged-run fix.
 
 ### What the reader gains
 
