@@ -344,3 +344,37 @@ describe("P3.14.2 — refusal at the box and the panel-list fallback", () => {
     expect(input.value).toBe("ce");
   });
 });
+
+describe("P3.14.3 — close-out reachability", () => {
+  it("the panel toggle stays an alias for the Edit text rail mode", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    const railIcon = within(rail()).getByRole("button", { name: "Edit text" });
+    expect(railIcon).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
+    const panelToggle = await screen.findByRole("button", { name: "Edit text on this page" });
+    expect(panelToggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(panelToggle);
+    expect(railIcon).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: "Stop editing text" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await screen.findByRole("button", { name: /^Edit text: ALPHA/ })).toBeInTheDocument();
+
+    // Turning the same mode off from the panel flips the rail icon back too.
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing text" }));
+    expect(railIcon).toHaveAttribute("aria-pressed", "false");
+    expect(await screen.findByRole("button", { name: "Edit text on this page" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: /^Edit text: ALPHA/ })).toBeNull();
+  });
+});

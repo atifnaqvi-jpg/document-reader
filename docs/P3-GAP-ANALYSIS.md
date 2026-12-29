@@ -43,7 +43,10 @@ re-verified since.
   **P3.13 (text editing polish: in-refusal alternatives, multi-line growth, copy affordance,
   merged-run fit) has rows P3.13.1–P3.13.4 all `[x]` at 1.11.0 and is built awaiting the
   installer hand test (Q9).**
-- **Test posture:** **1391** plain / **131** ignored, and **1522** with `--include-ignored` (the
+  **P3.14 (on-page text editing: rail mode + inline box, live preview and commit, refusal at the
+  box, panel-list fallback) has rows P3.14.1–P3.14.3 all `[x]` at 1.12.0 and is built awaiting the
+  installer hand test (Q9).**
+- **Test posture:** **1393** plain / **131** ignored, and **1524** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **57**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.

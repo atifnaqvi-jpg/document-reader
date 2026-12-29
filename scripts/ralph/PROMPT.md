@@ -59,9 +59,9 @@ hand test (Q9). Do not reopen a P3.12 row.
 **`P3.13` is CLOSED** at v1.11.0 (2026-12-29) — all four rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
-**`P3.14` — on-page text editing — is the phase you work now** (design `docs/P3.14-on-page-text-editing-DESIGN.md`, decisions frozen). **P3.14.3 is the row you work now**: close-out. `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.14 carries the three rows.
+**`P3.14` — on-page text editing — is complete in its rows** (P3.14.1–P3.14.3 all `[x]` at 1.12.0; design `docs/P3.14-on-page-text-editing-DESIGN.md`). The phase is `[~]` awaiting the installer hand test (Q9). Do not reopen a P3.14 row.
 
-- **P3.14 has one startable row** (P3.14.3), `[ ]` (P3.14.1–P3.14.2 are `[x]`). The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+- **P3.14 has no startable row** — all three rows are `[x]` and the phase is `[~]` awaiting the user's installer hand test (Q9). When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
@@ -123,8 +123,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1391 passed, 131 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1522 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1393 passed, 131 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1524 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

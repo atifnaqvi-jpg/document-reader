@@ -19,6 +19,43 @@ record. Release tags keep their names.
 
 ---
 
+## 1.12.0 — On-page text editing: the inline edit box, rail mode, and refusal at the box
+
+**DocuPro 1.12.0 — type where you see the text.** Three on-page editing items from the P3.14
+phase (`docs/P3.14-on-page-text-editing-DESIGN.md`): the **Edit text** rail icon puts the viewer
+into text-edit mode, a click on page text opens an inline edit box over the run with a live
+preview in the run's font and size, and a refusal shows its message and the P3.13 alternatives
+at the box while the side panel keeps the run list as the fallback for overlapping text. Still
+Windows-only, offline, local-first.
+
+**Awaiting the installer hand test (Q9).** The gate is green and the three rows have landed, but
+no installer built from this tree has been confirmed by the user yet. The phase closes only when
+the user hand-tests the installer.
+
+### What the reader gains
+
+- **Rail mode and inline box** (P3.14.1): the left rail's **Edit text** icon (the panel toggle
+  stays an alias) enters text-edit mode; clicking a run on any visible page opens an inline box
+  over it with a mask, a live preview in the run's font and size (Helvetica fallback), and a
+  visible ✓/✕ bar. Enter or ✓ commits one write; Escape or ✕ cancels; click-outside commits when
+  valid; one box at a time.
+- **Refusals at the box** (P3.14.2): a refused commit shows its message in a strip under the box,
+  keeps the box open with the typed text, and offers the P3.13 alternatives (shrink, reduced font
+  size, extend) and **Copy replacement** there; choosing an alternative re-issues the edit.
+- **Panel-list fallback** (P3.14.2): the side panel keeps the run list and panel-level settings;
+  picking a run there opens the same inline box on that run, navigating to its page when needed.
+
+### What this release does not claim
+
+- No new backend capability: the same `edit_page_text` command writes the edit.
+- No change to the fits-width gate: an edit that still does not fit still refuses.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.11.0 — Text editing polish: in-refusal alternatives, multi-line growth, and copy
 
 **DocuPro 1.11.0 — the overflow-edit UX.** Three text-editing items from the P3.13 phase
