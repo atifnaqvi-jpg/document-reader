@@ -48,6 +48,7 @@ const run: PageTextRun = {
 
 const library = () => screen.getByRole("complementary", { name: "Library" });
 const rail = () => screen.getByRole("navigation", { name: "Tool modes" });
+const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
 
 function shellWithDocument(runs: PageTextRun[] = [run]): FakeBackend {
   const fake = installFakeBackend();
@@ -239,5 +240,107 @@ describe("P3.14.1 — the Edit text rail mode and inline box", () => {
     await waitFor(() => expect(fake.callsTo("edit_page_text")).toHaveLength(1));
     expect(fake.callsTo("edit_page_text")[0]!.replacement).toBe("ALPHABETIC");
     await waitFor(() => expect(screen.queryByTestId("inline-edit-box")).toBeNull());
+  });
+});
+
+describe("P3.14.2 — refusal at the box and the panel-list fallback", () => {
+  const REFUSAL =
+    "the replacement needs 41.3pt, available 38.7pt; you can shrink the replacement to 94%, " +
+    "reduce the font size to 22.5pt, extend onto the following line; or select a narrower " +
+    "range, or use the annotation tools to add a note (gate: fits-width)";
+
+  it("a refusal shows its alternatives at the box and the box stays open", async () => {
+    const fake = shellWithDocument();
+    backend = fake;
+    let edits = 0;
+    fake.on("edit_page_text", () => {
+      edits += 1;
+      if (edits === 1) {
+        throw {
+          code: "TEXT_RUN_NOT_EDITABLE",
+          message: REFUSAL,
+          alternatives: { shrinkPercent: 93.7, fontSize: 22.5, followingLine: true },
+        };
+      }
+      return editResult("/books/maastricht (shrunk).pdf");
+    });
+    render(<Root />);
+    await openDocument();
+
+    await openInlineBox();
+    const input = screen.getByLabelText('Edit "ALPHA" on the page') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "ALPHABETIC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
+
+    const box = await screen.findByTestId("inline-edit-box");
+    const alert = await within(box).findByRole("alert");
+    expect(alert.textContent).toBe(REFUSAL);
+    // The box stays open with the typed text so nothing is retyped.
+    expect((screen.getByLabelText('Edit "ALPHA" on the page') as HTMLInputElement).value).toBe(
+      "ALPHABETIC",
+    );
+    // The P3.13 alternatives and Copy replacement sit at the box, not the panel.
+    const alternatives = within(box).getByRole("group", {
+      name: "Ways to make the replacement fit",
+    });
+    expect(
+      within(alternatives).getByRole("button", { name: "Shrink the replacement to 94%" }),
+    ).toBeInTheDocument();
+    expect(
+      within(alternatives).getByRole("button", { name: "Reduce the font size to 22.5pt" }),
+    ).toBeInTheDocument();
+    expect(
+      within(alternatives).getByRole("button", { name: "Extend onto the following line" }),
+    ).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Copy replacement" })).toBeInTheDocument();
+
+    fireEvent.click(
+      within(alternatives).getByRole("button", { name: "Shrink the replacement to 94%" }),
+    );
+    await waitFor(() => expect(fake.callsTo("edit_page_text")).toHaveLength(2));
+    const call = fake.callsTo("edit_page_text")[1]!;
+    expect(call.fit).toBe("shrink");
+    expect(call.replacement).toBe("ALPHABETIC");
+    await waitFor(() => expect(screen.queryByTestId("inline-edit-box")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a list pick opens the inline box on that run", async () => {
+    const honest: PageTextRun = {
+      ...run,
+      runId: { opIndex: 1, operandPath: [1] },
+      text: "DataScien",
+      rect: { x0: 72, y0: 600, x1: 199.2, y1: 612 },
+      width: 108,
+    };
+    const orphan: PageTextRun = {
+      ...run,
+      runId: { opIndex: 2, operandPath: [2] },
+      text: "ce",
+      rect: { x0: 72, y0: 600, x1: 199.2, y1: 612 },
+      width: 24,
+      boxSuspicious: true,
+    };
+    const fake = shellWithDocument([honest, orphan]);
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    // Open the picker panel through All tools → Edit text and turn the mode on.
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));
+    const list = await screen.findByRole("list", { name: "Text runs on this page" });
+    // D5: the panel is list + settings only; the text-entry surface is the box on the page.
+    const panel = screen.getByRole("group", { name: "Edit text (page 1)" });
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+    // The overlapping orphan is not clickable on the page; the list is the way to it.
+    expect(screen.queryByRole("button", { name: /^Edit text: ce/ })).toBeNull();
+
+    fireEvent.click(within(list).getByRole("button", { name: /ce/ }));
+    const box = await screen.findByTestId("inline-edit-box");
+    expect(box.style.left).not.toBe("");
+    const input = screen.getByLabelText('Edit "ce" on the page') as HTMLInputElement;
+    expect(input.value).toBe("ce");
   });
 });

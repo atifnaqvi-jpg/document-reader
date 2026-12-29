@@ -106,7 +106,7 @@ async function openTextEdit() {
   fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));
   const list = await screen.findByRole("list", { name: "Text runs on this page" });
   fireEvent.click(within(list).getByRole("button", { name: /^ALPHA/ }));
-  const field = await screen.findByLabelText(/Replace ALPHA with/);
+  const field = await screen.findByLabelText('Edit "ALPHA" on the page');
   fireEvent.change(field, { target: { value: "ALPHABETIC" } });
   return field;
 }
@@ -147,7 +147,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     await openTextEdit();
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(REFUSAL);
@@ -196,7 +196,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     await openTextEdit();
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alternatives = await screen.findByRole("group", {
       name: "Ways to make the replacement fit",
@@ -231,7 +231,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     await openTextEdit();
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alternatives = await screen.findByRole("group", {
       name: "Ways to make the replacement fit",
@@ -268,7 +268,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     await openTextEdit();
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alternatives = await screen.findByRole("group", {
       name: "Ways to make the replacement fit",
@@ -336,9 +336,9 @@ describe("P3.13.1 — in-refusal alternatives", () => {
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     expect(within(list).getByText(/combines 2 fragments/)).toBeTruthy();
     fireEvent.click(within(list).getByRole("button", { name: /^ALPHA/ }));
-    const field = await screen.findByLabelText(/Replace ALPHA with/);
+    const field = await screen.findByLabelText('Edit "ALPHA" on the page');
     fireEvent.change(field, { target: { value: "ALPHABETIC" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alternatives = await screen.findByRole("group", {
       name: "Ways to make the replacement fit",
@@ -379,7 +379,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     await openTextEdit();
-    fireEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Copy replacement" }));

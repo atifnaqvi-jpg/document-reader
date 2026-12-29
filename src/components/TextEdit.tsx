@@ -195,14 +195,15 @@ export function TextRunOverlay({
 }
 
 /**
- * The on-page inline edit box (P3.14.1 D6).
+ * The on-page inline edit box (P3.14.1 D6, refusal at the box P3.14.2 D7).
  *
  * Sits over the selected run's printed box: an opaque mask hides the old text underneath,
  * the input is styled in the run's own font and size (Helvetica when the named face is not
  * available) so what is typed is the live preview, and a visible tick/cross bar commits or
  * cancels. Enter is the tick, Escape is the cross. A click elsewhere on the page commits
- * when the replacement is valid (or closes an unchanged box); a refusal keeps the box open
- * so the typed text is not lost (P3.13; the refusal strip itself lands in P3.14.2).
+ * when the replacement is valid (or closes an unchanged box). A refusal keeps the box open
+ * with the typed text and shows the message, the P3.13 alternatives and **Copy replacement**
+ * in a strip under the box so the way forward sits where the edit was attempted.
  */
 export function InlineEditBox({
   metrics,
@@ -221,12 +222,14 @@ export function InlineEditBox({
     clearSubstitution,
   } = useEditor();
   const [replacement, setReplacement] = useState(run.text);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const activeRunRef = useRef(run);
   activeRunRef.current = run;
 
   useEffect(() => {
     setReplacement(run.text);
+    setCopyStatus(null);
   }, [run]);
 
   const box = runBox(run, metrics);
@@ -239,12 +242,42 @@ export function InlineEditBox({
       selectRun(null);
       return;
     }
+    setCopyStatus(null);
     clearSubstitution();
     const path = await editText(page, run, replacement);
     // Only close the box if it is still the one the user committed: a click on another run
     // may already have opened a new edit while this write was in flight.
     if (path && activeRunRef.current === run) selectRun(null);
   }, [editable, changed, clearSubstitution, editText, page, run, replacement, selectRun]);
+
+  // P3.13.1/P3.13.2: re-issue the edit with the chosen fits-width alternative; the backend
+  // still refuses honestly if the scaled replacement overflows.
+  const applyFit = useCallback(
+    async (fit: TextFit) => {
+      if (!editable) return;
+      setCopyStatus(null);
+      clearSubstitution();
+      const path = await editText(page, run, replacement, fit);
+      if (path && activeRunRef.current === run) selectRun(null);
+    },
+    [editable, clearSubstitution, editText, page, run, replacement, selectRun],
+  );
+
+  // P3.13.3: the refusal offers a copy of the typed replacement so it can be pasted into an
+  // annotation note instead of retyping it.
+  const copyReplacement = useCallback(async () => {
+    try {
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        throw new Error("The clipboard is not available in this window.");
+      }
+      await navigator.clipboard.writeText(replacement);
+      setCopyStatus("Copied the replacement.");
+    } catch (cause: unknown) {
+      setCopyStatus(
+        cause instanceof Error ? cause.message : "Could not copy the replacement.",
+      );
+    }
+  }, [replacement]);
 
   const cancel = useCallback(() => {
     clearError();
@@ -325,6 +358,55 @@ export function InlineEditBox({
           ✕
         </button>
       </div>
+      {/* P3.14.2 D7: the refusal lives with the box. A run refused before typing shows its
+          admission note; a refused commit shows the backend's message verbatim with the
+          P3.13 alternatives and Copy replacement right here, and the box keeps the text. */}
+      {!editable ? (
+        <div className="inline-edit-refusal">
+          <p className="textedit-error" role="alert">
+            {run.admissibility.message ?? "This text cannot be edited in place."}
+          </p>
+        </div>
+      ) : error && TEXT_EDIT_ERROR_CODES.includes(error.code) ? (
+        <div className="inline-edit-refusal">
+          <p className="textedit-error" role="alert">
+            {error.message}
+          </p>
+          <div className="textedit-error-row">
+            <button type="button" onClick={() => void copyReplacement()}>
+              Copy replacement
+            </button>
+            {copyStatus ? (
+              <span role="status" aria-label="Copy result">
+                {copyStatus}
+              </span>
+            ) : null}
+          </div>
+          {error.alternatives ? (
+            <div
+              className="textedit-alternatives"
+              role="group"
+              aria-label="Ways to make the replacement fit"
+            >
+              {error.alternatives.shrinkPercent ? (
+                <button type="button" onClick={() => void applyFit("shrink")}>
+                  Shrink the replacement to {Math.round(error.alternatives!.shrinkPercent!)}%
+                </button>
+              ) : null}
+              {error.alternatives.fontSize ? (
+                <button type="button" onClick={() => void applyFit("font-size")}>
+                  Reduce the font size to {error.alternatives!.fontSize!.toFixed(1)}pt
+                </button>
+              ) : null}
+              {error.alternatives.followingLine ? (
+                <button type="button" onClick={() => void applyFit("extend")}>
+                  Extend onto the following line
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -446,10 +528,11 @@ function RunListItem({
 }
 
 /**
- * The form, the run list and the refusal text, in the editing pane.
+ * The run list and the panel-level settings, in the editing pane (P3.14.2 D5).
  *
- * The list duplicates the overlay's targets on purpose: on a densely typeset page the boxes
- * overlap, and a list is how a user picks a run their pointer cannot separate.
+ * The text-entry surface is the inline box on the page; the list stays because on a densely
+ * typeset page the boxes overlap and a list is how a user picks a run their pointer cannot
+ * separate (overlapping / box-suspicious runs). Picking one opens the same inline box on it.
  */
 export function TextEditPanel({
   entry,
@@ -459,8 +542,6 @@ export function TextEditPanel({
   page: number;
 }) {
   const {
-    editText,
-    error,
     clearError,
     textEditMode,
     setTextEditMode,
@@ -477,53 +558,10 @@ export function TextEditPanel({
     allowSubstitution,
     setAllowSubstitution,
   } = useEditor();
-  const [replacement, setReplacement] = useState("");
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
-  // P2.6 T26: a selection is a range of runs. The box edits the head's text, so extending
-  // the selection keeps the typed replacement rather than resetting it; only picking a
-  // *different* head refills the form.
-  const selectionText = selection.map((run) => run.text).join("");
+  // P2.6 T26: a selection is a range of runs. The disclosure below says how many runs the
+  // next write replaces.
   const isRange = selection.length > 1;
-  useEffect(() => {
-    setReplacement(selectedRun?.text ?? "");
-    setCopyStatus(null);
-  }, [selectedRun]);
-
-  const apply = useCallback(async () => {
-    if (!selectedRun) return;
-    setCopyStatus(null);
-    clearSubstitution();
-    await editText(page, selectedRun, replacement);
-  }, [editText, page, selectedRun, selection, replacement, clearSubstitution]);
-
-  // P3.13.1: re-issues the edit with the fits-width alternative the user chose. The backend
-  // still refuses honestly if the scaled replacement overflows (or falls below its floor).
-  const applyFit = useCallback(
-    async (fit: TextFit) => {
-      if (!selectedRun) return;
-      setCopyStatus(null);
-      clearSubstitution();
-      await editText(page, selectedRun, replacement, fit);
-    },
-    [editText, page, selectedRun, selection, replacement, clearSubstitution],
-  );
-
-  // P3.13.3: the refusal offers a copy of the typed replacement so it can be pasted into an
-  // annotation note instead of retyping it.
-  const copyReplacement = useCallback(async () => {
-    try {
-      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-        throw new Error("The clipboard is not available in this window.");
-      }
-      await navigator.clipboard.writeText(replacement);
-      setCopyStatus("Copied the replacement.");
-    } catch (cause: unknown) {
-      setCopyStatus(
-        cause instanceof Error ? cause.message : "Could not copy the replacement.",
-      );
-    }
-  }, [replacement]);
 
   // A protected document refuses every edit (P2.4 T7), so the picker is not offered at
   // all: turning it on would promise an edit the backend will always reject.
@@ -596,47 +634,21 @@ export function TextEditPanel({
             </p>
           ) : null}
 
+          <label className="textedit-substitute-toggle">
+            <input
+              type="checkbox"
+              checked={allowSubstitution}
+              onChange={(event) => setAllowSubstitution(event.target.checked)}
+            />
+            {/* P2.7.5: a CID/Type0 run keeps its own font — the toggle cannot reach it,
+                because a substitute would have to replace the encoding as well as the
+                face. Say so rather than letting the label imply otherwise. */}
+            Substitute a standard font when a simple font cannot set the text
+            (CID/Type0 runs keep their own font)
+          </label>
+
           {selectedRun ? (
             <div className="textedit-form">
-              {!selectedRun.admissibility.editable ? (
-                <p className="textedit-refusal" role="status">
-                  {selectedRun.admissibility.message ??
-                    "This text cannot be edited in place."}
-                </p>
-              ) : null}
-              <label>
-                Replace{' '}
-                <span className="path">{isRange ? selectionText : selectedRun.text}</span>{' '}
-                with
-                <input
-                  type="text"
-                  value={replacement}
-                  disabled={!selectedRun.admissibility.editable}
-                  onChange={(event) => setReplacement(event.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                onClick={apply}
-                disabled={
-                  !selectedRun.admissibility.editable ||
-                  replacement === selectedRun.text
-                }
-              >
-                Apply text edit
-              </button>
-              <label className="textedit-substitute-toggle">
-                <input
-                  type="checkbox"
-                  checked={allowSubstitution}
-                  onChange={(event) => setAllowSubstitution(event.target.checked)}
-                />
-                {/* P2.7.5: a CID/Type0 run keeps its own font — the toggle cannot reach it,
-                    because a substitute would have to replace the encoding as well as the
-                    face. Say so rather than letting the label imply otherwise. */}
-                Substitute a standard font when a simple font cannot set the text
-                (CID/Type0 runs keep their own font)
-              </label>
               {/* T10-style disclosure for the merged case: the edit rewrites several
                   operands at once, so say so before the user applies it. */}
               {selectedRun.fragmentCount > 1 ? (
@@ -655,7 +667,9 @@ export function TextEditPanel({
                   write; shift-click extends the selection. Undo restores all of them.
                 </p>
               ) : null}
-              <p className="muted">Writes a new file. The original is never changed.</p>
+              <p className="muted">
+                Type in the box on the page; writes a new file. The original is never changed.
+              </p>
             </div>
           ) : null}
         </>
@@ -695,52 +709,6 @@ export function TextEditPanel({
           >
             Dismiss
           </button>
-        </div>
-      ) : null}
-
-      {/* The refusal quotes the backend's message verbatim: it names the violated gate and,
-          for the width gate, both measured widths (T3d), so it is never paraphrased here. */}
-      {error ? (
-        <div className="textedit-error-row">
-          <p className="textedit-error" role="alert">
-            {error.message}
-          </p>
-          {/* P3.13.3: copy the typed replacement so it can be pasted into an annotation note. */}
-          <button type="button" onClick={() => void copyReplacement()}>
-            Copy replacement
-          </button>
-          {copyStatus ? (
-            <span role="status" aria-label="Copy result">
-              {copyStatus}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* P3.13.1/P3.13.2: on a fits-width refusal the backend also names and offers the ways to
-          make the replacement fit. Choose one to re-issue the edit scaled or extended; it can
-          still refuse honestly if the chosen fit does not fit. */}
-      {error?.alternatives ? (
-        <div
-          className="textedit-alternatives"
-          role="group"
-          aria-label="Ways to make the replacement fit"
-        >
-          {error.alternatives.shrinkPercent ? (
-            <button type="button" onClick={() => applyFit("shrink")}>
-              Shrink the replacement to {Math.round(error.alternatives!.shrinkPercent!)}%
-            </button>
-          ) : null}
-          {error.alternatives.fontSize ? (
-            <button type="button" onClick={() => applyFit("font-size")}>
-              Reduce the font size to {error.alternatives!.fontSize!.toFixed(1)}pt
-            </button>
-          ) : null}
-          {error.alternatives.followingLine ? (
-            <button type="button" onClick={() => applyFit("extend")}>
-              Extend onto the following line
-            </button>
-          ) : null}
         </div>
       ) : null}
     </fieldset>

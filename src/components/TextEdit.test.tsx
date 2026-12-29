@@ -126,11 +126,11 @@ describe("P2.4 picker: runs are listed and a chosen run edits", () => {
     expect(screen.getAllByRole("button", { name: /^Edit text: hello/ })).toHaveLength(1);
 
     await userEvent.click(listed);
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
 
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await waitFor(() => expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(1));
     const call = mounted.backend.callsTo("edit_page_text")[0]!;
@@ -176,10 +176,10 @@ describe("P2.4 refusal: an overflow is refused with both measured widths", () =>
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "a very much longer string");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alerts = await screen.findAllByRole("alert");
     // Exactly one surface shows it. Two copies of the same refusal would be a UI defect of
@@ -223,8 +223,8 @@ describe("P2.4 refusal: an overflow is refused with both measured widths", () =>
 
     // And the form is not offered: the replacement box and the apply button are disabled,
     // so the edit cannot even be attempted.
-    expect(screen.getByLabelText(/Replace hello with/)).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Apply text edit" })).toBeDisabled();
+    expect(screen.getByLabelText('Edit "hello" on the page')).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Commit text edit" })).toBeDisabled();
     expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(0);
   });
 });
@@ -248,10 +248,10 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     // The disclosure is shown verbatim, so the user learns the typeface changed.
     await screen.findByText(note);
@@ -280,10 +280,10 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     // Silence here would leave the page and its accessible text disagreeing unremarked.
     await screen.findByText(/screen readers will still read the previous wording/);
@@ -312,10 +312,10 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await waitFor(() =>
       expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(1),
@@ -339,7 +339,7 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
 
@@ -349,7 +349,7 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     expect(toggle.checked).toBe(true);
     await userEvent.click(toggle);
 
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await waitFor(() => expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(1));
     expect(mounted.backend.callsTo("edit_page_text")[0]!.allowSubstitution).toBe(false);
@@ -373,10 +373,10 @@ describe("P2.4 Stage 2: font substitution is disclosed and toggleable", () => {
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/use the annotation tools to add a note/);
@@ -414,7 +414,7 @@ describe("P2.4 encrypted documents are read-only", () => {
     // property here is the absence of the picker and of any edit, not of that read.)
     expect(screen.queryByRole("button", { name: "Edit text on this page" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Text runs on this page" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Apply text edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Commit text edit" })).toBeNull();
     expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(0);
     // The explicit way out is named, both in the banner and in the panel's notice.
     expect(screen.getAllByText(/Decrypt a copy/).length).toBeGreaterThan(0);
@@ -566,10 +566,10 @@ describe("P2.4.1 merged runs: one entry, expandable fragments, one atomic write"
       screen.getByText(/combines 5 fragments of Helvetica in one write/),
     ).toBeInTheDocument();
 
-    const field = await screen.findByLabelText(/Replace Hello with/);
+    const field = await screen.findByLabelText('Edit "Hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "Hello!");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await waitFor(() => expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(1));
     const call = mounted.backend.callsTo("edit_page_text")[0]!;
@@ -617,10 +617,10 @@ describe("P2.4.1 merged runs: one entry, expandable fragments, one atomic write"
     await startEditing();
     const list = await screen.findByRole("list", { name: "Text runs on this page" });
     await userEvent.click(within(list).getByRole("button", { name: /hello/ }));
-    const field = await screen.findByLabelText(/Replace hello with/);
+    const field = await screen.findByLabelText('Edit "hello" on the page');
     await userEvent.clear(field);
     await userEvent.type(field, "jello");
-    await userEvent.click(screen.getByRole("button", { name: "Apply text edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit text edit" }));
 
     await waitFor(() => expect(mounted.backend.callsTo("edit_page_text")).toHaveLength(1));
     expect(mounted.backend.callsTo("edit_page_text")[0]!.fragments).toEqual([]);
@@ -725,7 +725,7 @@ describe("P2.7.3 X1: an XObject run is a distinct address", () => {
     // visible consequence: with an identity that ignored the path, the page run would light
     // up too, and the user would see two boxes selected for one click.
     await userEvent.click(within(list).getByRole("button", { name: /FORM/ }));
-    expect(screen.getByLabelText(/Replace FORM with/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Edit "FORM" on the page')).toBeInTheDocument();
     const pageBox = screen.getByRole("button", { name: /^Edit text: PAGE/ });
     expect(pageBox.className).not.toMatch(/\bselected\b/);
     const formBox = screen.getByRole("button", { name: /^Edit text: FORM/ });

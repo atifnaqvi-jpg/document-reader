@@ -59,9 +59,9 @@ hand test (Q9). Do not reopen a P3.12 row.
 **`P3.13` is CLOSED** at v1.11.0 (2026-12-29) — all four rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
-**`P3.14` — on-page text editing — is the phase you work now** (design `docs/P3.14-on-page-text-editing-DESIGN.md`, decisions frozen). **P3.14.2 is the row you work now**: refusals at the box and the panel-list fallback. Then P3.14.3 (close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.14 carries the three rows.
+**`P3.14` — on-page text editing — is the phase you work now** (design `docs/P3.14-on-page-text-editing-DESIGN.md`, decisions frozen). **P3.14.3 is the row you work now**: close-out. `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.14 carries the three rows.
 
-- **P3.14 has two startable rows** (P3.14.2–P3.14.3), both `[ ]` (P3.14.1 is `[x]`). The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+- **P3.14 has one startable row** (P3.14.3), `[ ]` (P3.14.1–P3.14.2 are `[x]`). The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
 
 There is nothing for an iteration to pick up **outside** these rows:
 

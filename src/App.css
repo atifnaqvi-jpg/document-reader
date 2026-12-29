@@ -1058,6 +1058,36 @@ button:disabled {
   line-height: 1.4;
 }
 
+/* P3.14.2 D7: the refusal strip under the inline box. The box keeps the typed text and the
+   message, the P3.13 alternatives and Copy replacement sit together directly below it. */
+.inline-edit-refusal {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 240px;
+  max-width: 420px;
+  padding: 0.4rem 0.5rem;
+  background: #ffffff;
+  border: 1px solid var(--danger, #d1242f);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.inline-edit-refusal .textedit-error {
+  margin: 0;
+}
+
+.inline-edit-refusal .textedit-alternatives {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
 
 /* P3.8.6: the selectable text layer and its selection menu. The layer is transparent text laid
    over the raster at each run's own box, so the browser's text selection selects the page's real
