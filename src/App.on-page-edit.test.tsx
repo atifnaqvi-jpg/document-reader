@@ -50,19 +50,25 @@ const library = () => screen.getByRole("complementary", { name: "Library" });
 const rail = () => screen.getByRole("navigation", { name: "Tool modes" });
 const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
 
-function shellWithDocument(runs: PageTextRun[] = [run]): FakeBackend {
+function shellWithDocument(
+  runs: PageTextRun[] = [run],
+  options: { pages?: number; runsFor?: (page: number) => PageTextRun[] } = {},
+): FakeBackend {
+  const pageCount = options.pages ?? 3;
   const fake = installFakeBackend();
-  fake.on("list_library", () => [pdf]);
+  fake.on("list_library", () => [{ ...pdf, pages: pageCount }]);
   fake.on("get_app_state", () => null);
   fake.on("set_app_state", () => null);
   fake.on("plugin:window|is_fullscreen", () => false);
   fake.on("list_annotations", () => []);
   fake.on("redact_marks", () => []);
   fake.on("list_form_fields", () => []);
-  fake.on("get_page_text_runs", () => runs);
-  fake.on("get_document_page_count", () => 3);
-  fake.on("get_document_page_render", () => ({
-    page: 0,
+  fake.on("get_page_text_runs", (args) =>
+    options.runsFor ? options.runsFor((args as { page: number }).page) : runs,
+  );
+  fake.on("get_document_page_count", () => pageCount);
+  fake.on("get_document_page_render", (args) => ({
+    page: (args as { page: number }).page,
     width: 1224,
     height: 1584,
     pngBase64: "",
@@ -376,5 +382,57 @@ describe("P3.14.3 — close-out reachability", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: /^Edit text: ALPHA/ })).toBeNull();
+  });
+});
+
+describe("P3.14.1 D3 — every visible page is editable (hand test: the right page of a spread)", () => {
+  function openMenu() {
+    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+  }
+
+  it("a click on the right-hand page of a facing spread opens the inline box on that page", async () => {
+    const rightRun: PageTextRun = {
+      ...run,
+      runId: { opIndex: 5, operandPath: [0] },
+      text: "RIGHT",
+      rect: { x0: 72, y0: 700, x1: 120, y1: 724 },
+    };
+    const leftRun: PageTextRun = {
+      ...run,
+      runId: { opIndex: 4, operandPath: [0] },
+      text: "LEFT",
+      rect: { x0: 72, y0: 700, x1: 110, y1: 724 },
+    };
+    // Pages 0-based: a 5-page doc is cover alone, then the first spread is pages 2-3 (1-based)
+    // = page indices 1 (left) and 2 (right).
+    const fake = shellWithDocument([], {
+      pages: 5,
+      runsFor: (page) => (page === 1 ? [leftRun] : page === 2 ? [rightRun] : []),
+    });
+    backend = fake;
+    render(<Root />);
+    await openDocument();
+
+    // Facing layout through the View menu; step to the first 2-up spread (pages 2-3).
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Facing" }));
+    await waitFor(() =>
+      expect(document.querySelector(".viewer")).toHaveAttribute("data-layout", "facing"),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
+
+    fireEvent.click(within(rail()).getByRole("button", { name: "Edit text" }));
+    // Both pages of the spread draw their clickable runs.
+    await screen.findByRole("button", { name: /^Edit text: LEFT/ });
+    const rightBox = await screen.findByRole("button", { name: /^Edit text: RIGHT/ });
+
+    // Clicking the right-hand page opens the inline box on that run (and makes it the
+    // active page if a navigation is needed).
+    fireEvent.click(rightBox);
+    const box = await screen.findByTestId("inline-edit-box");
+    expect(box).toBeInTheDocument();
+    const input = screen.getByLabelText('Edit "RIGHT" on the page') as HTMLInputElement;
+    expect(input.value).toBe("RIGHT");
   });
 });

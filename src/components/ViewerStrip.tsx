@@ -349,7 +349,6 @@ interface StripPageProps {
   page: number;
   zoom: number;
   annotationsVisible: boolean;
-  activePage: number;
   allAnnotations: Annotation[];
   runs: PageTextRun[];
   formFields: FormField[];
@@ -368,7 +367,6 @@ function StripPage({
   page,
   zoom,
   annotationsVisible,
-  activePage,
   allAnnotations,
   runs,
   formFields,
@@ -438,7 +436,7 @@ function StripPage({
           rendered={rendered}
           zoom={zoom}
           annotations={allAnnotations.filter((row) => row.page === page)}
-          runs={page === activePage ? runs : []}
+          runs={runs}
           formFields={formFields}
           formSavedAt={formSavedAt}
           annotationsVisible={annotationsVisible}
@@ -538,7 +536,6 @@ export function ViewerStrip({
                   page={page}
                   zoom={zoom}
                   annotationsVisible={annotationsVisible}
-                  activePage={activePage}
                   allAnnotations={allAnnotations}
                   runs={runsByPage[page] ?? (page === activePage ? runs : [])}
                   formFields={formFields}
