@@ -194,7 +194,8 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   /** Bumped after each successful save so the overlay drops its drafts (P3.3 D7). */
   const [formSavedAt, setFormSavedAt] = useState(0);
   const [savingForm, setSavingForm] = useState(false);
-  const { allAnnotations, textEditMode, setTextEditMode, pageRuns } = useEditor();
+  const { allAnnotations, textEditMode, setTextEditMode, pageRuns, runsByPage, selectedRun } =
+    useEditor();
 
   const facing = layout === "facing" || layout === "continuous-facing";
   const continuousLayout = layout === "continuous" || layout === "continuous-facing";
@@ -935,13 +936,16 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   useEffect(() => {
     if (!textEditMode) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // P3.14.1 D4: with the inline box open, Escape cancels the edit (the box's own
+      // listener); only an Escape with no box open leaves text-edit mode.
+      if (selectedRun) return;
       event.preventDefault();
       setTextEditMode(false);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [textEditMode, setTextEditMode]);
+  }, [textEditMode, setTextEditMode, selectedRun]);
 
   if (!entry) {
     return (
@@ -1107,6 +1111,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               annotationsVisible={annotationsVisible}
               allAnnotations={allAnnotations}
               runs={pageRuns}
+              runsByPage={runsByPage}
               formFields={formFields}
               formSavedAt={formSavedAt}
               signNotice={signNotice}

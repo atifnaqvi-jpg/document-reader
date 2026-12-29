@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { LibraryEntry, PageTextRun, TextFit } from "../api/types";
 import { sameTextRunId, textRunIdKey } from "../api/types";
 import type { PdfRect } from "../state/geometry";
@@ -33,6 +33,8 @@ export interface OverlayMetrics {
   height: number;
   pageHeightPoints: number;
   scale: number;
+  /** The page these metrics belong to (P3.14.1: a click edits that page). */
+  pageNumber?: number;
 }
 
 /** One run's box, in the viewer's pixel space. */
@@ -180,12 +182,149 @@ export function TextRunOverlay({
             // Refused runs stay clickable: the click selects them and the panel explains
             // the gate. A dead box would be indistinguishable from a broken picker.
             // Shift-click extends the selection into a range of runs (P2.6 T26).
-            onClick={(event) => selectRun(run, event.shiftKey)}
+            onClick={(event) =>
+              selectRun(run, event.shiftKey, metrics.pageNumber)
+            }
           >
             <span className="textrun-box-label">{run.text}</span>
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The on-page inline edit box (P3.14.1 D6).
+ *
+ * Sits over the selected run's printed box: an opaque mask hides the old text underneath,
+ * the input is styled in the run's own font and size (Helvetica when the named face is not
+ * available) so what is typed is the live preview, and a visible tick/cross bar commits or
+ * cancels. Enter is the tick, Escape is the cross. A click elsewhere on the page commits
+ * when the replacement is valid (or closes an unchanged box); a refusal keeps the box open
+ * so the typed text is not lost (P3.13; the refusal strip itself lands in P3.14.2).
+ */
+export function InlineEditBox({
+  metrics,
+  run,
+  page,
+}: {
+  metrics: OverlayMetrics;
+  run: PageTextRun;
+  page: number;
+}) {
+  const {
+    editText,
+    selectRun,
+    error,
+    clearError,
+    clearSubstitution,
+  } = useEditor();
+  const [replacement, setReplacement] = useState(run.text);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const activeRunRef = useRef(run);
+  activeRunRef.current = run;
+
+  useEffect(() => {
+    setReplacement(run.text);
+  }, [run]);
+
+  const box = runBox(run, metrics);
+  const editable = run.admissibility.editable;
+  const changed = replacement !== run.text;
+
+  const commit = useCallback(async () => {
+    if (!editable) return;
+    if (!changed) {
+      selectRun(null);
+      return;
+    }
+    clearSubstitution();
+    const path = await editText(page, run, replacement);
+    // Only close the box if it is still the one the user committed: a click on another run
+    // may already have opened a new edit while this write was in flight.
+    if (path && activeRunRef.current === run) selectRun(null);
+  }, [editable, changed, clearSubstitution, editText, page, run, replacement, selectRun]);
+
+  const cancel = useCallback(() => {
+    clearError();
+    selectRun(null);
+  }, [clearError, selectRun]);
+
+  // Click-outside (on the page) commits when valid; a refusal leaves the box open.
+  useEffect(() => {
+    const stage = boxRef.current?.closest(".page-stage");
+    if (!stage) return;
+    const onDown = (event: Event) => {
+      if (boxRef.current?.contains(event.target as Node)) return;
+      if (error) return;
+      if (editable && changed) void commit();
+      else cancel();
+    };
+    stage.addEventListener("mousedown", onDown);
+    return () => stage.removeEventListener("mousedown", onDown);
+  }, [commit, cancel, error, editable, changed]);
+
+  // Escape cancels the open edit wherever focus sits; Enter commits from the input.
+  // Capture phase so the box consumes Escape before the mode-level "leave edit mode" listener
+  // (and fullscreen's Escape handler) can see the same key press.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cancel();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [cancel]);
+
+  if (!box) return null;
+
+  const fontFamily = `"${run.fontName || run.fontKey || "Helvetica"}", Helvetica, Arial, sans-serif`;
+  const fontSize = Math.max(8, (run.fontSize || 12) * metrics.scale);
+
+  return (
+    <div
+      ref={boxRef}
+      className="inline-edit-box"
+      data-testid="inline-edit-box"
+      style={{
+        left: box.x,
+        top: box.y,
+        width: Math.max(box.width, 24),
+        height: Math.max(box.height, fontSize),
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          void commit();
+        }
+      }}
+    >
+      <span className="inline-edit-mask" aria-hidden="true" />
+      <input
+        type="text"
+        className="inline-edit-input"
+        aria-label={`Edit "${run.text}" on the page`}
+        value={replacement}
+        disabled={!editable}
+        onChange={(event) => setReplacement(event.target.value)}
+        style={{ fontFamily, fontSize: `${fontSize}px` }}
+      />
+      <div className="inline-edit-bar">
+        <button
+          type="button"
+          aria-label="Commit text edit"
+          disabled={!editable}
+          onClick={() => void commit()}
+        >
+          ✓
+        </button>
+        <button type="button" aria-label="Cancel text edit" onClick={cancel}>
+          ✕
+        </button>
+      </div>
     </div>
   );
 }
@@ -330,6 +469,7 @@ export function TextEditPanel({
     selectedRun,
     selection,
     selectRun,
+    textEditSavedPath,
     substitution,
     clearSubstitution,
     actualTextNotice,
@@ -338,7 +478,6 @@ export function TextEditPanel({
     setAllowSubstitution,
   } = useEditor();
   const [replacement, setReplacement] = useState("");
-  const [savedPath, setSavedPath] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   // P2.6 T26: a selection is a range of runs. The box edits the head's text, so extending
@@ -348,17 +487,14 @@ export function TextEditPanel({
   const isRange = selection.length > 1;
   useEffect(() => {
     setReplacement(selectedRun?.text ?? "");
-    setSavedPath(null);
     setCopyStatus(null);
   }, [selectedRun]);
 
   const apply = useCallback(async () => {
     if (!selectedRun) return;
-    setSavedPath(null);
     setCopyStatus(null);
     clearSubstitution();
-    const path = await editText(page, selectedRun, replacement);
-    if (path) setSavedPath(path);
+    await editText(page, selectedRun, replacement);
   }, [editText, page, selectedRun, selection, replacement, clearSubstitution]);
 
   // P3.13.1: re-issues the edit with the fits-width alternative the user chose. The backend
@@ -366,11 +502,9 @@ export function TextEditPanel({
   const applyFit = useCallback(
     async (fit: TextFit) => {
       if (!selectedRun) return;
-      setSavedPath(null);
       setCopyStatus(null);
       clearSubstitution();
-      const path = await editText(page, selectedRun, replacement, fit);
-      if (path) setSavedPath(path);
+      await editText(page, selectedRun, replacement, fit);
     },
     [editText, page, selectedRun, selection, replacement, clearSubstitution],
   );
@@ -447,7 +581,7 @@ export function TextEditPanel({
                   run={run}
                   selected={sameRun(selectedRun, run)}
                   onSelect={(picked) => {
-                    selectRun(picked);
+                    selectRun(picked, false, page);
                     clearError();
                   }}
                 />
@@ -527,9 +661,9 @@ export function TextEditPanel({
         </>
       ) : null}
 
-      {savedPath ? (
+      {textEditSavedPath ? (
         <p className="editor-saved" role="status">
-          Saved to <span className="path">{savedPath}</span>
+          Saved to <span className="path">{textEditSavedPath}</span>
         </p>
       ) : null}
 

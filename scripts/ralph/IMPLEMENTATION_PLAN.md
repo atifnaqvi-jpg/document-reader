@@ -2673,11 +2673,11 @@ The phase **CLOSED at v1.11.0** on 2026-12-29: the user hand-tested `DocuPro_1.1
 
 ---
 
-## P3.14 — On-page text editing — **designed, not started; target 1.12.0**
+## P3.14 — On-page text editing — **started (P3.14.1 `[x]`); target 1.12.0**
 
-**Design: `docs/P3.14-on-page-text-editing-DESIGN.md` (governed; decisions frozen). Read it before any row.** The inline edit box on the page, the rail mode, the live preview, and the refusal at the box. **P3.14.1–P3.14.3 are `[ ]`; the loop starts at P3.14.1.**
+**Design: `docs/P3.14-on-page-text-editing-DESIGN.md` (governed; decisions frozen). Read it before any row.** The inline edit box on the page, the rail mode, the live preview, and the refusal at the box. **P3.14.1 is `[x]`; P3.14.2–P3.14.3 are `[ ]`; the loop continues at P3.14.2.**
 
-- **[ ] P3.14.1 — rail mode, inline box, preview, commit.** An **Edit text** rail icon switches the viewer into text-edit mode (the panel toggle stays as an alias). Clicking a run on any visible page opens an inline box over it: a mask over the run's rect, the preview text in the run's font/size (Helvetica fallback), a visible ✓/✕ bar. Enter/✓ commits one write; Escape/✕ cancels; click-outside commits when valid; one box at a time; a list pick on another page navigates there first. Mounted-App test in `src/App.on-page-edit.test.tsx`.
+- **[x] P3.14.1 — rail mode, inline box, preview, commit.** An **Edit text** rail icon switches the viewer into text-edit mode (the panel toggle stays as an alias). Clicking a run on any visible page opens an inline box over it: a mask over the run's rect, the preview text in the run's font/size (Helvetica fallback), a visible ✓/✕ bar. Enter/✓ commits one write; Escape/✕ cancels; click-outside commits when valid; one box at a time; a list pick on another page navigates there first. Mounted-App test in `src/App.on-page-edit.test.tsx` (+4). Counts: plain **1391/131**, included **1522/0**, Windows floor **1500**; vitest **528 passed in 57 files**.
 - **[ ] P3.14.2 — refusals at the box + panel-list fallback.** A refused commit shows the message in a strip under the inline box, keeps the box open with the typed text, and offers the P3.13 alternatives and **Copy replacement** there; a chosen alternative re-issues the edit. The panel keeps the run list as the fallback for overlapping / box-suspicious runs; a list pick opens the same inline box on that run. Mounted-App test in `src/App.on-page-edit.test.tsx`.
 - **[ ] P3.14.3 — close-out.** Reachability table filled with real tests; the P3.14 row in `docs/P3-PLAN.md` §1; `RELEASE-NOTES.md` §1.12.0; the eight carriers to 1.12.0; the close-out guard `src-tauri/tests/p3_14_closeout.rs`. Mounted-App test in `src/App.on-page-edit.test.tsx`.
 

@@ -132,16 +132,25 @@ export function ToolRail({
    */
   onRedact?: () => void;
 } = {}) {
-  const { activeTool, setActiveTool, redactMode, setRedactMode, toolPinned, setToolPinned } =
-    useEditor();
+  const {
+    activeTool,
+    setActiveTool,
+    redactMode,
+    setRedactMode,
+    textEditMode,
+    setTextEditMode,
+    toolPinned,
+    setToolPinned,
+  } = useEditor();
   // Which mode's variant dropdown is open, if any. One at a time: two open menus would offer two
   // different "current" tools on the same page.
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const chooseVariant = (kind: AnnotationKind) => {
-    // A chosen annotation kind owns the page, so redaction must yield -- otherwise the overlay is
-    // unmounted by the viewer and the press would appear to do nothing.
+    // A chosen annotation kind owns the page, so redaction and text-edit mode must yield --
+    // otherwise the overlay is unmounted by the viewer and the press would appear to do nothing.
     setRedactMode(false);
+    setTextEditMode(false);
     setActiveTool(kind);
     setOpenMenu(null);
     onChoose?.();
@@ -160,6 +169,7 @@ export function ToolRail({
         onClick={() => {
           setActiveTool(null);
           setRedactMode(false);
+          setTextEditMode(false);
           setOpenMenu(null);
           onChoose?.();
         }}
@@ -242,7 +252,11 @@ export function ToolRail({
         aria-label="Organize"
         aria-pressed={organizeActive}
         title="Organize pages"
-        onClick={() => onOrganize?.()}
+        onClick={() => {
+          setTextEditMode(false);
+          setOpenMenu(null);
+          onOrganize?.();
+        }}
       >
         ▦
       </button>
@@ -255,6 +269,7 @@ export function ToolRail({
         title="Redact"
         onClick={() => {
           setOpenMenu(null);
+          setTextEditMode(false);
           if (redactMode) {
             setRedactMode(false);
             onChoose?.();
@@ -271,6 +286,24 @@ export function ToolRail({
         }}
       >
         ▨
+      </button>
+
+      {/* P3.14.1 D4: the on-page text-edit mode. The panel's toggle switches the same one
+          state; pressing this icon leaves every other pointer mode so the click on the page
+          cannot be claimed by two layers at once. */}
+      <button
+        type="button"
+        className="tool-rail-icon"
+        aria-label="Edit text"
+        aria-pressed={textEditMode}
+        title="Edit text on the page"
+        onClick={() => {
+          setOpenMenu(null);
+          setTextEditMode(!textEditMode);
+          onChoose?.();
+        }}
+      >
+        ✏
       </button>
 
       {/* P3.6 S2.2 (Q4): one flag for the whole rail, not per-kind -- the design asks for the

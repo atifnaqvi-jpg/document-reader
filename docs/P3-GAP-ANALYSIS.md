@@ -44,7 +44,7 @@ re-verified since.
   merged-run fit) has rows P3.13.1–P3.13.4 all `[x]` at 1.11.0 and is built awaiting the
   installer hand test (Q9).**
 - **Test posture:** **1391** plain / **131** ignored, and **1522** with `--include-ignored` (the
-  Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **56**
+  Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **57**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.
 - **Open ledger (small):** `pages::merge` is dead code — the page **insert** half of B1b closed

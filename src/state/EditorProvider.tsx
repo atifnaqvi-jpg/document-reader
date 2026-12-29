@@ -284,6 +284,14 @@ interface EditorContextValue {
   ) => Promise<void>;
   /** The run the user picked, by reference identity within `pageRuns`. */
   selectedRun: PageTextRun | null;
+  /** The page the selected run lives on (P3.14.1: the inline box is anchored to it). */
+  selectedRunPage: number | null;
+  /** Runs for every page fetched so far while text-edit mode is on (P3.14.1). */
+  runsByPage: Record<number, PageTextRun[]>;
+  /** Fetches a visible page's runs on demand (continuous/facing layouts, P3.14.1). */
+  ensurePageRuns: (page: number) => void;
+  /** The path of the last successful text edit, for the panel's saved-path status. */
+  textEditSavedPath: string | null;
   /**
    * The whole selection, in reading order, head first (P2.6 T26). A selection is a range of
    * runs, not one run: a shift-click extends it, and replacing it replaces all of them.
@@ -295,7 +303,7 @@ interface EditorContextValue {
    * Extending past a gap the backend would refuse is still allowed here — the refusal is
    * explained by the panel rather than silently swallowed by a picker that appears dead.
    */
-  selectRun: (run: PageTextRun | null, extend?: boolean) => void;
+  selectRun: (run: PageTextRun | null, extend?: boolean, page?: number) => void;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
   clearError: () => void;
@@ -377,6 +385,7 @@ export function EditorProvider({
   documentId,
   page,
   selectRequest,
+  onNavigateToPage,
   children,
 }: {
   documentId: string | null;
@@ -388,6 +397,8 @@ export function EditorProvider({
    * not change state the second time.
    */
   selectRequest?: { id: string; nonce: number } | null;
+  /** Asks the shell to move the viewer to a page (P3.14.1 list pick on another page). */
+  onNavigateToPage?: (page: number) => void;
   children: ReactNode;
 }) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -406,8 +417,9 @@ export function EditorProvider({
   // Stage-1 verdicts; it is fetched rather than derived, because the run addresses come
   // from lopdf and the geometry from PDFium.
   const [pageRuns, setPageRuns] = useState<PageTextRun[]>([]);
+  const [runsByPage, setRunsByPage] = useState<Record<number, PageTextRun[]>>({});
   const [runsLoading, setRunsLoading] = useState(false);
-  const [textEditMode, setTextEditMode] = useState(false);
+  const [textEditMode, setTextEditModeState] = useState(false);
   const [redactMode, setRedactModeState] = useState(false);
   const [fillSignMode, setFillSignModeState] = useState(false);
   const [fillSignKind, setFillSignKind] = useState<SignatureMode>("drawn");
@@ -418,11 +430,33 @@ export function EditorProvider({
   const [prepareFormPending, setPrepareFormPending] = useState<NewFormField[]>([]);
   const [redactionMarks, setRedactionMarks] = useState<RedactionMark[]>([]);
   const [selectedRun, setSelectedRun] = useState<PageTextRun | null>(null);
+  const [selectedRunPage, setSelectedRunPage] = useState<number | null>(null);
   const [selection, setSelection] = useState<PageTextRun[]>([]);
+  const [textEditSavedPath, setTextEditSavedPath] = useState<string | null>(null);
+  const pendingRunRef = useRef<{ run: PageTextRun; page: number } | null>(null);
+  const selectedRunRef = useRef<PageTextRun | null>(null);
+  selectedRunRef.current = selectedRun;
+  const runsByPageRef = useRef<Record<number, PageTextRun[]>>({});
+  const runsInFlightRef = useRef<Set<string>>(new Set());
   // Stage 2: the O-ST2-4 toggle (default on) and the T10 disclosure from the last edit.
   const [allowSubstitution, setAllowSubstitution] = useState(true);
   const [substitution, setSubstitution] = useState<SubstitutionNote | null>(null);
   const [actualTextNotice, setActualTextNotice] = useState<string | null>(null);
+
+  /**
+   * Turns text-edit mode on/off (P3.14.1). Entering the mode yields every other full-surface
+   * pointer layer and any annotation tool, the same exclusivity the rail applies between its
+   * modes; the panel's toggle remains an alias for this one state.
+   */
+  const setTextEditMode = useCallback((on: boolean) => {
+    setTextEditModeState(on);
+    if (on) {
+      setActiveTool(null);
+      setRedactModeState(false);
+      setFillSignModeState(false);
+      setPrepareFormDrawState(false);
+    }
+  }, []);
 
   // Per-document stacks (D7). Kept in one map keyed by document rather than one stack
   // reset on switch, so moving between documents does not destroy either one's history.
@@ -450,6 +484,10 @@ export function EditorProvider({
   useEffect(() => {
     setSelectedId(null);
     setStacks(stacksRef.current.get(docKey) ?? { undo: [], redo: [] });
+    setTextEditSavedPath(null);
+    runsByPageRef.current = {};
+    runsInFlightRef.current.clear();
+    setRunsByPage({});
     void refresh();
   }, [docKey, refresh]);
 
@@ -464,9 +502,21 @@ export function EditorProvider({
 
   // Leaving text-edit mode, switching page or document drops the run selection: the run
   // addresses belong to one page of one document, and carrying one across would offer an
-  // edit whose target no longer exists.
+  // edit whose target no longer exists. A list pick naming a run on another page waits here
+  // until the navigated page arrives (P3.14.1), then opens the box on that run.
   useEffect(() => {
+    const pending = pendingRunRef.current;
+    if (pending && pending.page === page && textEditMode) {
+      pendingRunRef.current = null;
+      setSelectedRun(pending.run);
+      setSelectedRunPage(page);
+      setSelection([pending.run]);
+      return;
+    }
+    pendingRunRef.current = null;
     setSelectedRun(null);
+    setSelectedRunPage(null);
+    setSelection([]);
   }, [docKey, page, textEditMode]);
 
   // Text runs for the current page (P2.4 §4). Fetched only while the picker is on: the
@@ -479,6 +529,9 @@ export function EditorProvider({
   useEffect(() => {
     if (!textEditMode || !documentId) {
       setPageRuns([]);
+      setRunsByPage({});
+      runsByPageRef.current = {};
+      runsInFlightRef.current.clear();
       setRunsLoading(false);
       return;
     }
@@ -487,11 +540,17 @@ export function EditorProvider({
     setError(null);
     getPageTextRuns(documentId, page)
       .then((runs) => {
-        if (!cancelled) setPageRuns(runs);
+        if (!cancelled) {
+          setPageRuns(runs);
+          runsByPageRef.current = { ...runsByPageRef.current, [page]: runs };
+          setRunsByPage(runsByPageRef.current);
+        }
       })
       .catch((e: unknown) => {
         if (!cancelled) {
           setPageRuns([]);
+          runsByPageRef.current = { ...runsByPageRef.current, [page]: [] };
+          setRunsByPage(runsByPageRef.current);
           setError(e as AppError);
         }
       })
@@ -502,6 +561,35 @@ export function EditorProvider({
       cancelled = true;
     };
   }, [textEditMode, documentId, page]);
+
+  /**
+   * Fetches one visible page's runs when the strip mounts more than the active page
+   * (P3.14.1 D3). Reuses the same command and cache as the active page; an in-flight or
+   * already-loaded page is not requested again.
+   */
+  const ensurePageRuns = useCallback(
+    (targetPage: number) => {
+      if (!textEditMode || !documentId || targetPage === page) return;
+      if (runsByPageRef.current[targetPage]) return;
+      const key = `${documentId}:${targetPage}`;
+      if (runsInFlightRef.current.has(key)) return;
+      runsInFlightRef.current.add(key);
+      getPageTextRuns(documentId, targetPage)
+        .then((runs) => {
+          runsByPageRef.current = { ...runsByPageRef.current, [targetPage]: runs };
+          setRunsByPage(runsByPageRef.current);
+        })
+        .catch((e: unknown) => {
+          runsByPageRef.current = { ...runsByPageRef.current, [targetPage]: [] };
+          setRunsByPage(runsByPageRef.current);
+          setError(e as AppError);
+        })
+        .finally(() => {
+          runsInFlightRef.current.delete(key);
+        });
+    },
+    [textEditMode, documentId, page],
+  );
 
   /**
    * Turns the redaction tool on and the text picker off.
@@ -916,6 +1004,7 @@ export function EditorProvider({
       fit: TextFit | null = null,
     ): Promise<string | null> => {
       if (!documentId) return null;
+      setTextEditSavedPath(null);
       // A merged run's tail fragments travel with the edit so the backend can clear them in
       // the same pass (P2.4.1 T18). An ordinary run sends none.
       const fragments: TextRunFragmentRef[] = (run.fragments ?? [])
@@ -1004,6 +1093,7 @@ export function EditorProvider({
             ).then((again) => again.path);
           },
         });
+        setTextEditSavedPath(result.path);
         return result.path;
       } catch (e) {
         setError(e as AppError);
@@ -1082,32 +1172,58 @@ export function EditorProvider({
    * referred to a different run, and showing it against the new selection would name the
    * wrong reason.
    */
-  // A page change drops the selection: the runs it names are not on the new page, and a
-  // stale head would let the box edit text the user is no longer looking at.
-  useEffect(() => {
-    setSelectedRun(null);
-    setSelection([]);
-  }, [page]);
+  const selectRun = useCallback(
+    (run: PageTextRun | null, extend = false, targetPage?: number) => {
+      if (run === null) {
+        setSelectedRun(null);
+        setSelectedRunPage(null);
+        setSelection([]);
+        setError(null);
+        return;
+      }
+      // A pick on a page the viewer is not showing navigates there first (P3.14.1 D5/D8);
+      // the page-change effect above opens the box once that page arrives.
+      const where = targetPage ?? page;
+      if (where !== page && onNavigateToPage) {
+        pendingRunRef.current = { run, page: where };
+        setError(null);
+        onNavigateToPage(where);
+        return;
+      }
+      // A shift-click extends the range but keeps the *head*: the replacement is written into
+      // the head's operand, so moving it to the shift-click target would type into the end of
+      // the selection instead of where the user started.
+      if (!extend) setSelectedRun(run);
+      setSelectedRunPage(where);
+      setError(null);
+      // P2.6 T26: a selection is a range of runs. A plain click is a one-run range; a
+      // shift-click takes every run between the current head and `run` in `pageRuns` order,
+      // which is reading order, so the backend's contiguity check speaks for itself.
+      setSelection((current) => {
+        if (!extend || current.length === 0) return [run];
+        const from = pageRuns.findIndex((candidate) => sameAddress(candidate, current[0]));
+        const to = pageRuns.findIndex((candidate) => sameAddress(candidate, run));
+        if (from < 0 || to < 0) return [run];
+        const [start, end] = from <= to ? [from, to] : [to, from];
+        return pageRuns.slice(start, end + 1);
+      });
+    },
+    [pageRuns, page, onNavigateToPage],
+  );
 
-  const selectRun = useCallback((run: PageTextRun | null, extend = false) => {
-    // A shift-click extends the range but keeps the *head*: the replacement is written into
-    // the head's operand, so moving it to the shift-click target would type into the end of
-    // the selection instead of where the user started.
-    if (!extend) setSelectedRun(run);
-    setError(null);
-    // P2.6 T26: a selection is a range of runs. A plain click is a one-run range; a
-    // shift-click takes every run between the current head and `run` in `pageRuns` order,
-    // which is reading order, so the backend's contiguity check speaks for itself.
-    setSelection((current) => {
-      if (!run) return [];
-      if (!extend || current.length === 0) return [run];
-      const from = pageRuns.findIndex((candidate) => sameAddress(candidate, current[0]));
-      const to = pageRuns.findIndex((candidate) => sameAddress(candidate, run));
-      if (from < 0 || to < 0) return [run];
-      const [start, end] = from <= to ? [from, to] : [to, from];
-      return pageRuns.slice(start, end + 1);
-    });
-  }, [pageRuns]);
+  // P3.14.1 D4: Esc with no box open leaves text-edit mode. When the box is open its own
+  // handler consumes Escape to cancel the edit instead.
+  useEffect(() => {
+    if (!textEditMode) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (selectedRunRef.current) return;
+      event.preventDefault();
+      setTextEditMode(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [textEditMode, setTextEditMode]);
 
   const value = useMemo<EditorContextValue>(
     () => ({
@@ -1143,9 +1259,12 @@ export function EditorProvider({
       setAllowSubstitution,
       decryptCopyToFile,
       pageRuns,
+      runsByPage,
+      ensurePageRuns,
       runsLoading,
       textEditMode,
       setTextEditMode,
+      textEditSavedPath,
       redactMode,
       fillSignMode,
       setFillSignMode,
@@ -1166,6 +1285,7 @@ export function EditorProvider({
       refreshRedactionMarks,
       addRedactionMark,
       selectedRun,
+      selectedRunPage,
       selection,
       selectRun,
       undo,
@@ -1198,8 +1318,12 @@ export function EditorProvider({
       allowSubstitution,
       decryptCopyToFile,
       pageRuns,
+      runsByPage,
+      ensurePageRuns,
       runsLoading,
       textEditMode,
+      setTextEditMode,
+      textEditSavedPath,
       redactMode,
       redactionMarks,
       refreshRedactionMarks,
@@ -1222,6 +1346,7 @@ export function EditorProvider({
       prepareFormPending,
       setPrepareFormPending,
       selectedRun,
+      selectedRunPage,
       selection,
       selectRun,
       undo,

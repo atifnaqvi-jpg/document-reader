@@ -411,6 +411,12 @@ function Workspace() {
     [selected],
   );
 
+  // P3.14.1: a list pick naming a run on another page moves the viewer there first. The
+  // nonce lets a second pick on the same page re-trigger the jump.
+  const handleNavigateToPage = useCallback((target: number) => {
+    setJump((previous) => ({ page: target, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, []);
+
   const getCurrentPage = useCallback(() => viewerRef.current?.getCurrentPage() ?? 0, []);
 
   // P3.10.1: layout stays local to the viewer (D15); the menu reads and sets it through the handle.
@@ -590,6 +596,7 @@ function Workspace() {
                 documentId={selected?.id ?? null}
                 page={visiblePage}
                 selectRequest={selectRequest}
+                onNavigateToPage={handleNavigateToPage}
               >
                 <EditorPane
                   entry={selected}

@@ -17,7 +17,7 @@ import { PrepareFormRegionSurface } from "./PrepareFormRegionSurface";
 import { FormOverlay } from "./FormOverlay";
 import { RedactionOverlay } from "./RedactionOverlay";
 import { SelectionMenu } from "./SelectionMenu";
-import { TextRunOverlay } from "./TextEdit";
+import { InlineEditBox, TextRunOverlay } from "./TextEdit";
 import type { ViewerLayout } from "./ViewerPane";
 
 /**
@@ -157,6 +157,9 @@ export function PageStage({
     activeTool,
     redactMode,
     textEditMode,
+    selectedRun,
+    selectedRunPage,
+    ensurePageRuns,
     fillSignMode,
     fillSignKind,
     fillSignText,
@@ -185,6 +188,11 @@ export function PageStage({
     (values: { name: string; value: string }[]) => onPendingChange(page, values),
     [onPendingChange, page],
   );
+
+  // P3.14.1 D3: every visible page carries its own clickable runs, not only the active page.
+  useEffect(() => {
+    if (textEditMode) ensurePageRuns(page);
+  }, [textEditMode, ensurePageRuns, page]);
 
   return (
     <div className="page-stage">
@@ -260,6 +268,10 @@ export function PageStage({
           ) : null}
         </>
       )}
+      {/* P3.14.1 D6: the inline edit box sits over the selected run on its own page. */}
+      {textEditMode && selectedRun && selectedRunPage === page ? (
+        <InlineEditBox metrics={metrics} run={selectedRun} page={page} />
+      ) : null}
       {/* The Prepare Form pending region (hand test 2026-12-27): the box the user drew, kept
           visible on the page after the one-shot draw surface disarms itself. */}
       {pendingRegion ? (
@@ -449,6 +461,7 @@ export interface ViewerStripProps {
   annotationsVisible: boolean;
   allAnnotations: Annotation[];
   runs: PageTextRun[];
+  runsByPage: Record<number, PageTextRun[]>;
   formFields: FormField[];
   formSavedAt: number;
   signNotice: { page: number; reason: string } | null;
@@ -466,6 +479,7 @@ export function ViewerStrip({
   annotationsVisible,
   allAnnotations,
   runs,
+  runsByPage,
   formFields,
   formSavedAt,
   signNotice,
@@ -526,7 +540,7 @@ export function ViewerStrip({
                   annotationsVisible={annotationsVisible}
                   activePage={activePage}
                   allAnnotations={allAnnotations}
-                  runs={runs}
+                  runs={runsByPage[page] ?? (page === activePage ? runs : [])}
                   formFields={formFields}
                   formSavedAt={formSavedAt}
                   signNotice={
