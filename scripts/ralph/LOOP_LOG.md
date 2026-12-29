@@ -5621,7 +5621,7 @@ the library or not -- and then both pins consulted.
 - Files: `src/components/TextEdit.tsx`, `src/App.css`, `src/App.on-page-edit.test.tsx`, `src/App.text-polish.test.tsx`, `src/components/TextEdit.test.tsx`, `scripts/ralph/{IMPLEMENTATION_PLAN,PROMPT,LOOP_LOG}.md`.
 - Mutation: (1) `TextEdit.tsx` inline Shrink button called `applyFit("font-size")` -> refusal-at-box test FAILED (`Expected "shrink", Received "font-size"`); (2) `TextEdit.tsx` inline input aria-label `on the page` -> `on this page` -> list-pick test FAILED. Each mutation confirmed in the guarded file and restored green.
 - Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1391 passed / 131 ignored**; cargo test -- --include-ignored **1522 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **530 passed (57 files)**. Rust counts unchanged; frontend +2 tests, files stay 57.
-- Commit: recorded in the follow-up log commit per the loop habit.
+- Commit: `9ebec21` (code + tests + docs/prompt/plan; this hash recorded in the follow-up log commit).
 - Learned:
   - `InlineEditBox` owns the refusal now: it reads `error` from `EditorProvider` and renders the strip when `error.code` is in `TEXT_EDIT_ERROR_CODES`; a pre-refused run shows `run.admissibility.message` in the same strip (input and ✓ disabled). `applyFit` lives in the box and closes the box on success via `activeRunRef`.
   - `TextEditPanel` keeps only the run list, the substitute-font checkbox (now a panel-level setting shown in mode, not tied to a selected run), the merged/range disclosures and the saved-path/notice toasts. No input or Apply button; list pick still goes through `selectRun`, which now opens the inline box directly.
