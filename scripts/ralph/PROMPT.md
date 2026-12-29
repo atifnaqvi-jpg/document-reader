@@ -59,6 +59,10 @@ hand test (Q9). Do not reopen a P3.12 row.
 **`P3.13` is CLOSED** at v1.11.0 (2026-12-29) — all four rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
+**`P3.14` — on-page text editing — is the phase you work now** (design `docs/P3.14-on-page-text-editing-DESIGN.md`, decisions frozen). **P3.14.1 is the row you work now**: the rail mode, the inline edit box on the page, the live preview and the commit. Then P3.14.2 (refusals at the box + the panel-list fallback) and P3.14.3 (close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.14 carries the three rows.
+
+- **P3.14 has three startable rows** (P3.14.1–P3.14.3), all `[ ]`. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+
 There is nothing for an iteration to pick up **outside** these rows:
 
 - **Do not redo the closed rows.** Every `D` row (P3.7d), every `P3.7` row and every `S` row is
