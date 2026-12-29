@@ -28,9 +28,7 @@ preview in the run's font and size, and a refusal shows its message and the P3.1
 at the box while the side panel keeps the run list as the fallback for overlapping text. Still
 Windows-only, offline, local-first.
 
-**Awaiting the installer hand test (Q9).** The gate is green and the three rows have landed, but
-no installer built from this tree has been confirmed by the user yet. The phase closes only when
-the user hand-tests the installer.
+**Hand-tested and closed (Q9).** The user hand-tested `DocuPro_1.12.0_x64-setup.exe` (run 52625715429 at 0fb44a5) and confirmed it works (2026-12-29), including the facing-spread fix (the right-hand page is editable).
 
 ### What the reader gains
 

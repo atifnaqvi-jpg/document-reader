@@ -59,9 +59,9 @@ hand test (Q9). Do not reopen a P3.12 row.
 **`P3.13` is CLOSED** at v1.11.0 (2026-12-29) — all four rows `[x]`, installer hand-confirmed.
 Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
-**`P3.14` — on-page text editing — is complete in its rows** (P3.14.1–P3.14.3 all `[x]` at 1.12.0; design `docs/P3.14-on-page-text-editing-DESIGN.md`). The phase is `[~]` awaiting the installer hand test (Q9). Do not reopen a P3.14 row.
+**`P3.14` is CLOSED** at v1.12.0 (2026-12-29) — all three rows `[x]`, installer hand-confirmed. Design: `docs/P3.14-on-page-text-editing-DESIGN.md`. Do not reopen a P3.14 row.
 
-- **P3.14 has no startable row** — all three rows are `[x]` and the phase is `[~]` awaiting the user's installer hand test (Q9). When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
+- **P3.14 is CLOSED** (hand-confirmed). Do not reopen P3.14.1–P3.14.3. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
 There is nothing for an iteration to pick up **outside** these rows:
 
