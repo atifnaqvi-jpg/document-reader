@@ -26,8 +26,7 @@ record. Release tags keep their names.
 PDF/A-2b standards check with a self-contained HTML report, comment-summary printing through the
 OS print verb, and Compare files. Still Windows-only, offline, local-first.
 
-**In progress — awaiting the installer hand test (Q9).** P3.16.1–P3.16.3 have landed;
-the installer hand test is pending.
+**All four rows have landed 2026-12-30; awaiting the installer hand test (Q9).**
 
 ### What the reader gains
 

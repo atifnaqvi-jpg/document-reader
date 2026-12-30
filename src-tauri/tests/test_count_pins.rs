@@ -312,7 +312,10 @@ fn read(relative: &str) -> String {
 /// documents, pages added/removed, reordered pages by text hash, changed runs with before/after,
 /// annotations added/removed, and the read-only guarantee). None is `#[ignore]`d,
 /// so `1563 - 131 = 1432` holds.
-pub const PLAIN_PASSED: usize = 1432;
+/// 2026-12-30 (P3.16.4): 1432 -> **1434**, +2 plain tests in `tests/p3_16_closeout.rs` (the
+/// close-out record and its parser self-test). None is `#[ignore]`d, so `1565 - 131 = 1434`
+/// holds.
+pub const PLAIN_PASSED: usize = 1434;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -464,7 +467,8 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-30 (P3.16.1): 1546 -> **1554**, the same +8 cross-platform PDF/A tests.
 /// 2026-12-30 (P3.16.2): 1554 -> **1557**, the same +3 cross-platform comment-summary tests.
 /// 2026-12-30 (P3.16.3): 1557 -> **1563**, the same +6 cross-platform compare tests.
-pub const INCLUDED_PASSED: usize = 1563;
+/// 2026-12-30 (P3.16.4): 1563 -> **1565**, the same +2 close-out tests.
+pub const INCLUDED_PASSED: usize = 1565;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -539,7 +543,8 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-30 (P3.16.1): the Linux floor moves with the plain count, 1415 -> **1423**.
 /// 2026-12-30 (P3.16.2): the Linux floor moves with the plain count, 1423 -> **1426**.
 /// 2026-12-30 (P3.16.3): the Linux floor moves with the plain count, 1426 -> **1432**.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1432;
+/// 2026-12-30 (P3.16.4): the Linux floor moves with the plain count, 1432 -> **1434**.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1434;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -738,7 +743,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1432;
 /// cross-platform comment-summary tests.
 /// 2026-12-30 (P3.16.3): 1535 -> **1541** (`1563 - 3 - 20 + 3 - 1 - 1 = 1541`), the same +6
 /// cross-platform compare tests.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1541;
+/// 2026-12-30 (P3.16.4): 1541 -> **1543** (`1565 - 3 - 20 + 3 - 1 - 1 = 1543`), the same +2
+/// close-out tests.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1543;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
