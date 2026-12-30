@@ -37,6 +37,7 @@ import type {
   DecryptOutcome,
   PageTextRun,
   RedactionMark,
+  ReadingOrderOverlay,
   TextRunFragmentRef,
   TextFit,
   TextRunId,
@@ -298,6 +299,13 @@ interface EditorContextValue {
   setAccessibilityHighlight: (
     highlight: { page: number; runs: PageTextRun[] } | null,
   ) => void;
+  /**
+   * The reading-order numbers for the leaf text-bearing tag nodes on one page (P3.15.2),
+   * placed at the top-left of the run that carries each node's content. `null` when the
+   * document has no tag tree or the panel is closed.
+   */
+  accessibilityReadingOrder: ReadingOrderOverlay | null;
+  setAccessibilityReadingOrder: (overlay: ReadingOrderOverlay | null) => void;
   /** The path of the last successful text edit, for the panel's saved-path status. */
   textEditSavedPath: string | null;
   /**
@@ -431,6 +439,8 @@ export function EditorProvider({
     page: number;
     runs: PageTextRun[];
   } | null>(null);
+  const [accessibilityReadingOrder, setAccessibilityReadingOrder] =
+    useState<ReadingOrderOverlay | null>(null);
   const [textEditMode, setTextEditModeState] = useState(false);
   const [redactMode, setRedactModeState] = useState(false);
   const [fillSignMode, setFillSignModeState] = useState(false);
@@ -1276,6 +1286,8 @@ export function EditorProvider({
       ensurePageRuns,
       accessibilityHighlight,
       setAccessibilityHighlight,
+      accessibilityReadingOrder,
+      setAccessibilityReadingOrder,
       runsLoading,
       textEditMode,
       setTextEditMode,
@@ -1337,6 +1349,8 @@ export function EditorProvider({
       ensurePageRuns,
       accessibilityHighlight,
       setAccessibilityHighlight,
+      accessibilityReadingOrder,
+      setAccessibilityReadingOrder,
       runsLoading,
       textEditMode,
       setTextEditMode,

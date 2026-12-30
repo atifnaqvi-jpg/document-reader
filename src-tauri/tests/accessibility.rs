@@ -5,9 +5,12 @@
 //! (page + MCID) a node owns, and the reading-order position of each leaf text-bearing node.
 //! A document with no structure tree says so rather than inventing one.
 
-use document_reader_lib::editor::accessibility::{read_tree, NodeContent};
+use document_reader_lib::editor::accessibility::{
+    move_node_in_bytes, read_tree, reorder_to, MoveDirection, NodeContent,
+};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
+use std::path::PathBuf;
 
 fn page_body(operations: Vec<Operation>) -> Stream {
     Stream::new(dictionary! {}, Content { operations }.encode().unwrap())
@@ -436,4 +439,147 @@ fn a_figure_without_alt_or_text_shows_the_no_text_placeholder() {
     assert_eq!(figure.role, "Figure");
     assert_eq!(figure.alt, None);
     assert_eq!(figure.preview, "(no text)");
+}
+
+fn scratch_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dr-a11y-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    dir
+}
+
+#[test]
+fn moving_a_paragraph_up_swaps_it_with_the_preceding_sibling_in_the_new_copy() {
+    let source = tagged_bytes();
+    let tree = read_tree(&source).expect("fixture parses");
+    let paragraph_id = tree.root.as_ref().unwrap().children[1].id;
+
+    let moved = move_node_in_bytes(&source, paragraph_id, MoveDirection::Up)
+        .expect("the paragraph can move up");
+    let after = read_tree(&moved).expect("the written bytes parse");
+    let root = after.root.expect("root");
+    let roles: Vec<&str> = root
+        .children
+        .iter()
+        .map(|node| node.role.as_str())
+        .collect();
+    assert_eq!(
+        roles,
+        ["P", "H1", "Figure"],
+        "the paragraph swapped with the heading"
+    );
+    assert_eq!(root.children[0].reading_position, Some(1));
+    assert_eq!(root.children[1].reading_position, Some(2));
+    assert_eq!(
+        root.children[2].reading_position, None,
+        "the figure is still not a text-bearing leaf"
+    );
+    assert_eq!(
+        read_tree(&source).unwrap().root.unwrap().children[0].role,
+        "H1",
+        "the source bytes are untouched"
+    );
+}
+
+#[test]
+fn moving_a_section_moves_its_whole_subtree_as_one_unit() {
+    let mut source = Vec::new();
+    nested_document()
+        .save_to(&mut source)
+        .expect("fixture writes");
+    let tree = read_tree(&source).expect("fixture parses");
+    let root = tree.root.as_ref().unwrap();
+    let section_id = root.children[0].id;
+
+    let moved = move_node_in_bytes(&source, section_id, MoveDirection::Down)
+        .expect("the section can move down");
+    let after = read_tree(&moved).expect("written bytes parse");
+    let root = after.root.expect("root");
+    let roles: Vec<&str> = root
+        .children
+        .iter()
+        .map(|node| node.role.as_str())
+        .collect();
+    assert_eq!(
+        roles,
+        ["P", "Sect"],
+        "the section moved past the second paragraph"
+    );
+    assert_eq!(root.children[0].reading_position, Some(1));
+    let section = &root.children[1];
+    assert_eq!(section.role, "Sect");
+    assert_eq!(
+        section.children.len(),
+        1,
+        "the section's subtree moved with it"
+    );
+    let inner_p = &section.children[0];
+    assert_eq!(inner_p.reading_position, None);
+    assert_eq!(inner_p.children[0].reading_position, Some(2));
+    assert_eq!(inner_p.children[1].reading_position, Some(3));
+}
+
+#[test]
+fn an_untagged_document_refuses_to_reorder() {
+    let error = move_node_in_bytes(&untagged_bytes(), 0, MoveDirection::Up)
+        .expect_err("no tree, no reorder");
+    assert!(
+        error.to_string().contains("no tag tree"),
+        "the refusal names the missing tree: {error}"
+    );
+}
+
+#[test]
+fn the_first_node_cannot_move_up_and_the_last_cannot_move_down() {
+    let source = tagged_bytes();
+    let tree = read_tree(&source).expect("fixture parses");
+    let root = tree.root.as_ref().unwrap();
+    let heading_id = root.children[0].id;
+    let figure_id = root.children[2].id;
+    let up = move_node_in_bytes(&source, heading_id, MoveDirection::Up)
+        .expect_err("the heading is already first");
+    assert!(up.to_string().contains("already first"), "{up}");
+    let down = move_node_in_bytes(&source, figure_id, MoveDirection::Down)
+        .expect_err("the figure is already last");
+    assert!(down.to_string().contains("already last"), "{down}");
+}
+
+#[test]
+fn reordering_writes_a_new_sibling_copy_and_leaves_the_source_untouched() {
+    let dir = scratch_dir("reorder");
+    let source_path = dir.join("tagged.pdf");
+    let source = tagged_bytes();
+    std::fs::write(&source_path, &source).expect("fixture writes");
+    let tree = read_tree(&source).expect("fixture parses");
+    let paragraph_id = tree.root.as_ref().unwrap().children[1].id;
+
+    let target = dir.join("tagged (edited).pdf");
+    let outcome = reorder_to(
+        &source_path,
+        &target,
+        paragraph_id,
+        MoveDirection::Up,
+        |candidate| candidate.exists(),
+    )
+    .expect("the reorder writes a copy");
+
+    assert_eq!(outcome.path, target.to_string_lossy());
+    assert!(target.exists(), "the copy landed beside the source");
+    assert_eq!(
+        std::fs::read(&source_path).expect("source still readable"),
+        source,
+        "the original document is untouched"
+    );
+    let root = outcome.tree.root.expect("root");
+    let roles: Vec<&str> = root
+        .children
+        .iter()
+        .map(|node| node.role.as_str())
+        .collect();
+    assert_eq!(
+        roles,
+        ["P", "H1", "Figure"],
+        "the returned tree reads the written bytes"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

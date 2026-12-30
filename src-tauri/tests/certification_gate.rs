@@ -162,6 +162,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // independent check in the same command -- a document may be signed without being certified,
     // and certified without being signed, so neither gate subsumes the other.
     ("compress_document", "Content"),
+    // P3.15.2: reordering the tag tree rewrites the document's structure tree. It is a content
+    // edit like the other structure rewrites -- no level permits it, `P=3` included.
+    ("move_reading_order_node", "Content"),
 ];
 
 #[test]

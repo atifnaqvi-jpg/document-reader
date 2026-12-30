@@ -123,6 +123,7 @@ pub fn run() {
             commands::create_form_fields,
             commands::detect_form_fields,
             commands::get_accessibility_tree,
+            commands::move_reading_order_node,
             commands::export_fdf,
             commands::save_fdf,
             commands::import_fdf,

@@ -7,11 +7,13 @@
 //! text, a text preview, the page/MCID content each node owns, and the reading-order position
 //! of each leaf text-bearing node (the tree's `/K` order, depth-first).
 //!
-//! Nothing here writes and nothing invents structure: a document without a `/StructTreeRoot`
-//! reports `has_tree: false` rather than a synthetic tree.
+//! The read side invents nothing: a document without a `/StructTreeRoot` reports `has_tree:
+//! false` rather than a synthetic tree. The write side (P3.15.2) moves one structure element in
+//! its parent's `/K` (a subtree moves as one unit), and writes the result to a new sibling copy.
 
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
+use std::path::Path;
 
 use crate::model::AppError;
 
@@ -61,6 +63,23 @@ pub struct NodeContent {
     pub mcid: i64,
 }
 
+/// Which way a reading-order move goes (P3.15.2, design D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MoveDirection {
+    Up,
+    Down,
+}
+
+/// The outcome of a reading-order move: where the copy was written, and the tree as the
+/// written bytes read back.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReorderOutcome {
+    pub path: String,
+    pub tree: AccessibilityTree,
+}
+
 /// Roles that carry words at the leaf level (P3.15 ruling 2026-12-29: `Span`/`P`/`H`, not
 /// the `Document`-level containers).
 fn is_text_leaf_role(role: &str) -> bool {
@@ -79,26 +98,43 @@ pub fn read_tree(bytes: &[u8]) -> Result<AccessibilityTree, AppError> {
 
 /// Reads the tag tree from an already-loaded document.
 pub fn tree_of(document: &Document) -> AccessibilityTree {
+    tree_with_objects(document).0
+}
+
+/// The tree plus the structure-element object id behind each node id (P3.15.2 needs the id to
+/// move a node in its parent's `/K`; the synthetic `StructTreeRoot` root and inline dictionaries
+/// have none).
+fn tree_with_objects(document: &Document) -> (AccessibilityTree, Vec<Option<ObjectId>>) {
     let Some(root_dict) = structure_root(document) else {
-        return AccessibilityTree {
-            has_tree: false,
-            root: None,
-        };
+        return (
+            AccessibilityTree {
+                has_tree: false,
+                root: None,
+            },
+            Vec::new(),
+        );
     };
-    let children = Builder::new(document, &root_dict).build_root(&root_dict);
-    let Some(root) = children else {
-        return AccessibilityTree {
-            has_tree: false,
-            root: None,
-        };
+    let mut builder = Builder::new(document, &root_dict);
+    let built = builder.build_root(&root_dict);
+    let objects = builder.objects;
+    let Some(mut root) = built else {
+        return (
+            AccessibilityTree {
+                has_tree: false,
+                root: None,
+            },
+            objects,
+        );
     };
-    let mut root = root;
     let mut next = 0usize;
     assign_reading_positions(std::slice::from_mut(&mut root), &mut next);
-    AccessibilityTree {
-        has_tree: true,
-        root: Some(root),
-    }
+    (
+        AccessibilityTree {
+            has_tree: true,
+            root: Some(root),
+        },
+        objects,
+    )
 }
 
 fn structure_root(document: &Document) -> Option<Dictionary> {
@@ -141,7 +177,9 @@ struct Builder<'a> {
     role_map: Dictionary,
     content: HashMap<ObjectId, Vec<NodeContent>>,
     texts: HashMap<(u32, i64), String>,
-    next_id: usize,
+    /// Node id → the structure-element object id behind it (None for a synthetic root or an
+    /// inline dictionary kid).
+    objects: Vec<Option<ObjectId>>,
     stack: Vec<ObjectId>,
 }
 
@@ -158,9 +196,15 @@ impl<'a> Builder<'a> {
             role_map,
             content: page_content_map(document, root),
             texts: page_texts(document),
-            next_id: 0,
+            objects: Vec::new(),
             stack: Vec::new(),
         }
+    }
+
+    fn allocate(&mut self, element: Option<ObjectId>) -> usize {
+        let id = self.objects.len();
+        self.objects.push(element);
+        id
     }
 
     fn build_root(&mut self, root: &Dictionary) -> Option<TagNode> {
@@ -171,8 +215,7 @@ impl<'a> Builder<'a> {
         if kids.len() == 1 {
             return Some(self.build_kid(&kids[0]));
         }
-        let id = self.next_id;
-        self.next_id += 1;
+        let id = self.allocate(None);
         let children: Vec<TagNode> = kids.iter().map(|kid| self.build_kid(kid)).collect();
         let mut content = Vec::new();
         for child in &children {
@@ -206,8 +249,7 @@ impl<'a> Builder<'a> {
     }
 
     fn build_node(&mut self, element_id: Option<ObjectId>, dict: &Dictionary) -> TagNode {
-        let id = self.next_id;
-        self.next_id += 1;
+        let id = self.allocate(element_id);
         let role = self.role_for(dict);
         let alt = dict.get(b"Alt").ok().and_then(string_object);
         let actual_text = dict.get(b"ActualText").ok().and_then(string_object);
@@ -425,4 +467,212 @@ fn assign_reading_positions(nodes: &mut [TagNode], next: &mut usize) {
             assign_reading_positions(&mut node.children, next);
         }
     }
+}
+
+/// Where the parent's `/K` array lives, so the swap can mutate it in place.
+enum KStorage {
+    /// Inline in the parent dictionary at this object id.
+    InDictionary(ObjectId),
+    /// An indirect array object at this object id.
+    InObject(ObjectId),
+}
+
+/// A whole-tree description in tree order, so the write can prove the move changed the order.
+fn order_signature(
+    tree: &AccessibilityTree,
+) -> Vec<(String, String, Vec<NodeContent>, Option<usize>)> {
+    fn walk(node: &TagNode, out: &mut Vec<(String, String, Vec<NodeContent>, Option<usize>)>) {
+        out.push((
+            node.role.clone(),
+            node.preview.clone(),
+            node.content.clone(),
+            node.reading_position,
+        ));
+        for child in &node.children {
+            walk(child, out);
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(root) = &tree.root {
+        walk(root, &mut out);
+    }
+    out
+}
+
+/// A `/K` entry that is another structure element (not an MCID integer and not a content
+/// reference), which is what a move swaps with.
+fn is_element_kid(document: &Document, object: &Object) -> bool {
+    match object {
+        Object::Reference(id) => element_dict(document, *id)
+            .is_some_and(|dict| !is_content_reference(dict) && dict.get(b"S").is_ok()),
+        Object::Dictionary(dict) => !is_content_reference(dict) && dict.get(b"S").is_ok(),
+        _ => false,
+    }
+}
+
+/// Moves one structure element up or down among its siblings in its parent's `/K` (P3.15.2).
+///
+/// The unit that moves is the element's reference in the parent's kid array, so a subtree (an
+/// `L` with its `LI`s, a `Sect`) moves as one unit. Only element kids are crossed: direct MCID
+/// integers and content references keep their place in the array.
+fn move_node(
+    document: &mut Document,
+    node_id: usize,
+    direction: MoveDirection,
+) -> Result<(), AppError> {
+    let (tree, objects) = tree_with_objects(document);
+    if !tree.has_tree {
+        return Err(AppError::Other(
+            "this document has no tag tree to reorder".to_string(),
+        ));
+    }
+    let element_id = *objects
+        .get(node_id)
+        .and_then(|object| object.as_ref())
+        .ok_or_else(|| {
+            AppError::Other(format!(
+                "node {node_id} is not a structure element that can be moved"
+            ))
+        })?;
+
+    let parent_id = {
+        let element = element_dict(document, element_id).ok_or_else(|| {
+            AppError::Other("the structure element is missing from the document".to_string())
+        })?;
+        match element.get(b"P").ok() {
+            Some(Object::Reference(id)) => *id,
+            Some(Object::Dictionary(_)) => {
+                return Err(AppError::Other(
+                    "the node's parent is an inline dictionary and cannot be reordered".to_string(),
+                ))
+            }
+            _ => {
+                return Err(AppError::Other(
+                    "the root structure element has no parent to reorder within".to_string(),
+                ))
+            }
+        }
+    };
+
+    let (storage, index, other) = {
+        let parent = element_dict(document, parent_id)
+            .ok_or_else(|| AppError::Other("the node's parent is not a dictionary".to_string()))?;
+        let (storage, items) = match parent.get(b"K").ok() {
+            Some(Object::Array(items)) => (KStorage::InDictionary(parent_id), items.as_slice()),
+            Some(Object::Reference(array_id)) => {
+                let resolved = document
+                    .get_object(*array_id)
+                    .ok()
+                    .and_then(|o| o.as_array().ok());
+                let Some(items) = resolved else {
+                    return Err(AppError::Other(
+                        "the node has no siblings to swap with".to_string(),
+                    ));
+                };
+                (KStorage::InObject(*array_id), items.as_slice())
+            }
+            _ => {
+                return Err(AppError::Other(
+                    "the node has no siblings to swap with".to_string(),
+                ))
+            }
+        };
+        let index = items
+            .iter()
+            .position(|entry| matches!(entry, Object::Reference(id) if *id == element_id))
+            .ok_or_else(|| {
+                AppError::Other("the node is not in its parent's kid array".to_string())
+            })?;
+        let other = match direction {
+            MoveDirection::Up => (0..index)
+                .rev()
+                .find(|&i| is_element_kid(document, &items[i])),
+            MoveDirection::Down => {
+                ((index + 1)..items.len()).find(|&i| is_element_kid(document, &items[i]))
+            }
+        }
+        .ok_or_else(|| {
+            AppError::Other(match direction {
+                MoveDirection::Up => "the node is already first in reading order".to_string(),
+                MoveDirection::Down => "the node is already last in reading order".to_string(),
+            })
+        })?;
+        (storage, index, other)
+    };
+
+    let items = match storage {
+        KStorage::InDictionary(id) => {
+            let dict = document
+                .get_object_mut(id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| AppError::Other("the parent is not a dictionary".to_string()))?;
+            dict.get_mut(b"K")
+                .and_then(Object::as_array_mut)
+                .map_err(|_| AppError::Other("the parent's /K is not an array".to_string()))?
+        }
+        KStorage::InObject(id) => document
+            .get_object_mut(id)
+            .and_then(Object::as_array_mut)
+            .map_err(|_| AppError::Other("the parent's /K is not an array".to_string()))?,
+    };
+    items.swap(index, other);
+    Ok(())
+}
+
+/// Moves one structure element in the decoded PDF bytes and returns the new bytes.
+pub fn move_node_in_bytes(
+    bytes: &[u8],
+    node_id: usize,
+    direction: MoveDirection,
+) -> Result<Vec<u8>, AppError> {
+    let mut document = Document::load_mem(bytes)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let before = order_signature(&tree_of(&document));
+    move_node(&mut document, node_id, direction)?;
+    document.renumber_objects();
+    document.compress();
+    let mut out = Vec::new();
+    document
+        .save_to(&mut out)
+        .map_err(|error| AppError::Other(format!("could not write PDF: {error}")))?;
+    let reloaded = Document::load_mem(&out)
+        .map_err(|error| AppError::Other(format!("could not read the written PDF: {error}")))?;
+    let after = order_signature(&tree_of(&reloaded));
+    if after == before {
+        return Err(AppError::Other(
+            "the move did not change the reading order".to_string(),
+        ));
+    }
+    Ok(out)
+}
+
+/// Moves one structure element and writes the result to a new sibling copy (P3.15.2, design D10).
+///
+/// The tree returned is read from the written bytes, not echoed from the request.
+pub fn reorder_to<F>(
+    source: &Path,
+    target: &Path,
+    node_id: usize,
+    direction: MoveDirection,
+    exists: F,
+) -> Result<ReorderOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    let source_bytes = std::fs::read(source)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let bytes = move_node_in_bytes(&source_bytes, node_id, direction)?;
+    let final_path = if exists(target) {
+        crate::editor::save::next_edited_path(target, exists)?
+    } else {
+        target.to_path_buf()
+    };
+    crate::editor::save::write_atomically(&final_path, &bytes)?;
+    let written = std::fs::read(&final_path).map_err(|error| {
+        AppError::Other(format!("could not read {}: {error}", final_path.display()))
+    })?;
+    Ok(ReorderOutcome {
+        path: final_path.to_string_lossy().to_string(),
+        tree: read_tree(&written)?,
+    })
 }

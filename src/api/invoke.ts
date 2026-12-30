@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
   AccessibilityTree,
+  ReadingOrderDirection,
+  ReorderOutcome,
   Annotation,
   AnnotationChanged,
   AnnotationKind,
@@ -972,3 +974,11 @@ export const removeDefaultPdf = () =>
 /** Reads the document's `/StructTreeRoot` tag tree. Read-only. */
 export const getAccessibilityTree = (documentId: string) =>
   invoke<AccessibilityTree>("get_accessibility_tree", { documentId });
+
+/** Moves one tag-tree node up or down in reading order, writing a new sibling copy (P3.15.2). */
+export const moveReadingOrderNode = (
+  documentId: string,
+  nodeId: number,
+  direction: ReadingOrderDirection,
+) =>
+  invoke<ReorderOutcome>("move_reading_order_node", { documentId, nodeId, direction });

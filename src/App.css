@@ -2441,3 +2441,36 @@ button:disabled {
   background: rgba(26, 115, 232, 0.12);
   box-sizing: border-box;
 }
+
+/* P3.15.2 — the reading-order overlay and the move controls. */
+.a11y-order-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.a11y-order-badge {
+  position: absolute;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #1a73e8;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.a11y-order-controls {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.a11y-reorder-message {
+  color: #166534;
+}

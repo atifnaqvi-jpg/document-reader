@@ -198,5 +198,106 @@ describe("P3.15.1 — the accessibility tags tree", () => {
     const message = await screen.findByTestId("a11y-no-tree");
     expect(message).toHaveTextContent("This document has no tag tree");
     expect(screen.queryByRole("tree", { name: "Tags tree" })).toBeNull();
+    // No tree, no fabricated reading order.
+    await waitFor(() =>
+      expect(screen.queryByTestId("a11y-reading-order")).toBeNull(),
+    );
+  });
+});
+
+const REORDERED_TREE: AccessibilityTree = {
+  hasTree: true,
+  root: {
+    id: 0,
+    role: "Document",
+    preview: "Body text",
+    content: [
+      { page: 0, mcid: 1 },
+      { page: 0, mcid: 0 },
+      { page: 0, mcid: 2 },
+    ],
+    children: [
+      {
+        id: 2,
+        role: "P",
+        preview: "Body text",
+        readingPosition: 1,
+        content: [{ page: 0, mcid: 1 }],
+        children: [],
+      },
+      {
+        id: 1,
+        role: "H1",
+        preview: "Title",
+        readingPosition: 2,
+        content: [{ page: 0, mcid: 0 }],
+        children: [],
+      },
+      {
+        id: 3,
+        role: "Figure",
+        alt: "A chart",
+        preview: "A chart",
+        content: [{ page: 0, mcid: 2 }],
+        children: [],
+      },
+    ],
+  },
+};
+
+describe("P3.15.2 — reading order + reorder", () => {
+  it("the reading-order overlay numbers the nodes and a move writes a new copy", async () => {
+    backend = shell(TAGGED_TREE);
+    backend.on("move_reading_order_node", () => ({
+      path: "/books/maastricht (edited).pdf",
+      tree: REORDERED_TREE,
+    }));
+    render(<Root />);
+    await openAccessibilityPanel();
+
+    // The overlay numbers the leaf text-bearing nodes on the page in the tree's /K order:
+    // H1 is 1 and P is 2; the figure carries no reading position and gets no number.
+    await waitFor(() =>
+      expect(screen.getAllByTestId("a11y-order-badge")).toHaveLength(2),
+    );
+    const badges = screen.getAllByTestId("a11y-order-badge");
+    expect(badges.map((badge) => badge.textContent)).toEqual(["1", "2"]);
+    // Each badge sits at the run that carries the node's content, at the viewer's 2x zoom.
+    expect(badges[0].style.left).toBe("144px");
+    expect(badges[0].style.top).toBe("164px");
+    expect(badges[1].style.left).toBe("144px");
+    expect(badges[1].style.top).toBe("244px");
+
+    // Selecting the paragraph and moving it up writes a new copy through the backend.
+    fireEvent.click(screen.getByRole("button", { name: "P: Body text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move P: Body text up" }));
+    await waitFor(() =>
+      expect(backend!.callsTo("move_reading_order_node")).toEqual([
+        { documentId: "maastricht", nodeId: 2, direction: "up" },
+      ]),
+    );
+    const message = await screen.findByTestId("a11y-reorder-message");
+    expect(message).toHaveTextContent("Written to /books/maastricht (edited).pdf");
+
+    // The tree re-read from the copy now shows the paragraph first, numbered 1.
+    const details = await screen.findByTestId("a11y-details");
+    await waitFor(() => expect(details).toHaveTextContent("Reading position: 1"));
+    await waitFor(() => {
+      const after = screen.getAllByTestId("a11y-order-badge");
+      expect(after.map((badge) => badge.textContent)).toEqual(["1", "2"]);
+      expect(after[0].style.top).toBe("244px");
+      expect(after[1].style.top).toBe("164px");
+    });
+
+    // Alt+Down is the keyboard form of the move button.
+    fireEvent.keyDown(document, { key: "ArrowDown", altKey: true });
+    await waitFor(() =>
+      expect(backend!.callsTo("move_reading_order_node")).toHaveLength(2),
+    );
+    expect(backend!.callsTo("move_reading_order_node")[1]).toEqual({
+      documentId: "maastricht",
+      nodeId: 2,
+      direction: "down",
+    });
   });
 });

@@ -1076,3 +1076,24 @@ export interface AccessibilityTree {
   hasTree: boolean;
   root: AccessibilityTreeNode | null;
 }
+
+/** One numbered reading-order marker on a page (P3.15.2), at the run that carries the node. */
+export interface ReadingOrderMarker {
+  position: number;
+  rect: PdfRect;
+}
+
+/** The reading-order overlay for one page (P3.15.2). */
+export interface ReadingOrderOverlay {
+  page: number;
+  items: ReadingOrderMarker[];
+}
+
+/** Where a reading-order move goes (P3.15.2). */
+export type ReadingOrderDirection = "up" | "down";
+
+/** The result of a reading-order move: the new copy and its tree as the bytes read back. */
+export interface ReorderOutcome {
+  path: string;
+  tree: AccessibilityTree;
+}

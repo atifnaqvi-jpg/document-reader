@@ -1,6 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import { getAccessibilityTree, getPageTextRuns, toAppError } from "../api/invoke";
-import type { AccessibilityTree, AccessibilityTreeNode } from "../api/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getAccessibilityTree,
+  getPageTextRuns,
+  moveReadingOrderNode,
+  toAppError,
+} from "../api/invoke";
+import type {
+  AccessibilityTree,
+  AccessibilityTreeNode,
+  PageTextRun,
+  ReadingOrderDirection,
+  ReadingOrderMarker,
+} from "../api/types";
 import { useEditor } from "../state/EditorProvider";
 
 /**
@@ -20,6 +31,29 @@ function findNode(
   if (node.id === id) return node;
   for (const child of node.children) {
     const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The node in a re-read tree that is the same element the move selected (ids are reassigned). */
+function findSameNode(
+  node: AccessibilityTreeNode | null,
+  wanted: AccessibilityTreeNode,
+): AccessibilityTreeNode | null {
+  if (!node) return null;
+  const sameContent =
+    node.content.length === wanted.content.length &&
+    node.content.every(
+      (item, index) =>
+        item.page === wanted.content[index].page &&
+        item.mcid === wanted.content[index].mcid,
+    );
+  if (node.role === wanted.role && node.preview === wanted.preview && sameContent) {
+    return node;
+  }
+  for (const child of node.children) {
+    const found = findSameNode(child, wanted);
     if (found) return found;
   }
   return null;
@@ -101,12 +135,16 @@ export function AccessibilityPanel({
   documentId: string | null;
   page: number;
 }) {
-  const { setAccessibilityHighlight } = useEditor();
+  const { setAccessibilityHighlight, setAccessibilityReadingOrder } = useEditor();
   const [tree, setTree] = useState<AccessibilityTree | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [pageRuns, setPageRuns] = useState<PageTextRun[]>([]);
+  const [moving, setMoving] = useState(false);
+  const [moveMessage, setMoveMessage] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!documentId) {
@@ -134,41 +172,116 @@ export function AccessibilityPanel({
     };
   }, [documentId]);
 
-  useEffect(() => () => setAccessibilityHighlight(null), [setAccessibilityHighlight]);
+  useEffect(
+    () => () => {
+      setAccessibilityHighlight(null);
+      setAccessibilityReadingOrder(null);
+    },
+    [setAccessibilityHighlight, setAccessibilityReadingOrder],
+  );
 
   const selected = useMemo(
     () => (selectedId === null ? null : findNode(tree?.root ?? null, selectedId)),
     [tree, selectedId],
   );
 
+  // The page's runs carry the boxes the highlight and the reading-order markers sit on.
   useEffect(() => {
-    if (!documentId || !selected) {
+    if (!documentId) {
+      setPageRuns([]);
+      return;
+    }
+    let cancelled = false;
+    getPageTextRuns(documentId, page)
+      .then((runs) => {
+        if (!cancelled) setPageRuns(runs);
+      })
+      .catch(() => {
+        if (!cancelled) setPageRuns([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId, page, tree]);
+
+  useEffect(() => {
+    if (!selected) {
       setAccessibilityHighlight(null);
       return;
     }
     const mcids = new Set(
       selected.content.filter((item) => item.page === page).map((item) => item.mcid),
     );
-    if (mcids.size === 0) {
-      setAccessibilityHighlight(null);
+    const matched = pageRuns.filter((run) =>
+      (run.mcids ?? []).some((mcid) => mcids.has(mcid)),
+    );
+    setAccessibilityHighlight(matched.length > 0 ? { page, runs: matched } : null);
+  }, [selected, page, pageRuns, setAccessibilityHighlight]);
+
+  // P3.15.2: number the leaf text-bearing nodes on this page at the run that carries each.
+  useEffect(() => {
+    const root = tree?.root ?? null;
+    if (!tree?.hasTree || !root) {
+      setAccessibilityReadingOrder(null);
       return;
     }
-    let cancelled = false;
-    getPageTextRuns(documentId, page)
-      .then((runs) => {
-        if (cancelled) return;
-        const matched = runs.filter((run) =>
-          (run.mcids ?? []).some((mcid) => mcids.has(mcid)),
+    const items: ReadingOrderMarker[] = [];
+    const visit = (node: AccessibilityTreeNode) => {
+      if (node.readingPosition !== undefined) {
+        const mcids = new Set(
+          node.content.filter((item) => item.page === page).map((item) => item.mcid),
         );
-        setAccessibilityHighlight({ page, runs: matched });
-      })
-      .catch(() => {
-        if (!cancelled) setAccessibilityHighlight(null);
-      });
-    return () => {
-      cancelled = true;
+        const run = pageRuns.find(
+          (candidate) =>
+            candidate.rect !== null &&
+            (candidate.mcids ?? []).some((mcid) => mcids.has(mcid)),
+        );
+        if (run?.rect) items.push({ position: node.readingPosition, rect: run.rect });
+      }
+      for (const child of node.children) visit(child);
     };
-  }, [documentId, page, selected, setAccessibilityHighlight]);
+    visit(root);
+    items.sort((a, b) => a.position - b.position);
+    setAccessibilityReadingOrder(items.length > 0 ? { page, items } : null);
+  }, [tree, page, pageRuns, setAccessibilityReadingOrder]);
+
+  const moveSelected = useCallback(
+    async (direction: ReadingOrderDirection) => {
+      if (!documentId || !selected) return;
+      setMoving(true);
+      setMoveError(null);
+      setMoveMessage(null);
+      try {
+        const outcome = await moveReadingOrderNode(documentId, selected.id, direction);
+        setTree(outcome.tree);
+        const moved = findSameNode(outcome.tree.root, selected);
+        setSelectedId(moved ? moved.id : null);
+        setMoveMessage(`Written to ${outcome.path}`);
+      } catch (caught) {
+        setMoveError(toAppError(caught).message);
+      } finally {
+        setMoving(false);
+      }
+    },
+    [documentId, selected],
+  );
+
+  // Alt+Up / Alt+Down moves the selected node, the keyboard form of the panel's buttons.
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey) return;
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        void moveSelected("up");
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        void moveSelected("down");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected, moveSelected]);
 
   const toggle = (id: number) =>
     setCollapsed((current) => {
@@ -216,6 +329,35 @@ export function AccessibilityPanel({
               <p>Role: {selected.role}</p>
               <p>Alternate text: {selected.alt ?? "(none)"}</p>
               <p>Reading position: {selected.readingPosition ?? "—"}</p>
+              <div className="a11y-order-controls">
+                <button
+                  type="button"
+                  disabled={moving}
+                  aria-label={`Move ${selected.role}: ${selected.preview} up`}
+                  onClick={() => void moveSelected("up")}
+                >
+                  Move up
+                </button>
+                <button
+                  type="button"
+                  disabled={moving}
+                  aria-label={`Move ${selected.role}: ${selected.preview} down`}
+                  onClick={() => void moveSelected("down")}
+                >
+                  Move down
+                </button>
+              </div>
+              <p className="muted">Alt+↑ / Alt+↓ also moves the selected node.</p>
+              {moveMessage ? (
+                <p className="a11y-reorder-message" data-testid="a11y-reorder-message">
+                  {moveMessage}
+                </p>
+              ) : null}
+              {moveError ? (
+                <p className="accessibility-error" role="alert">
+                  Could not move the node: {moveError}
+                </p>
+              ) : null}
             </div>
           ) : (
             <p className="muted">Select a node to see its details.</p>

@@ -170,6 +170,7 @@ export function PageStage({
     redactionMarks,
     addRedactionMark,
     accessibilityHighlight,
+    accessibilityReadingOrder,
   } = useEditor();
   const metrics = pageMetrics(rendered, page, quantisedScale(zoom));
   const pendingRegion =
@@ -297,6 +298,29 @@ export function PageStage({
                   height: box.height,
                 }}
               />
+            );
+          })}
+        </div>
+      ) : null}
+      {/* P3.15.2: the reading-order numbers for the leaf text-bearing tag nodes on this page,
+          placed at the run that carries each node's content. Pointer-inert like the highlight. */}
+      {accessibilityReadingOrder && accessibilityReadingOrder.page === page ? (
+        <div
+          className="a11y-order-layer"
+          data-testid="a11y-reading-order"
+          aria-hidden="true"
+        >
+          {accessibilityReadingOrder.items.map((item) => {
+            const box = pdfToPage(item.rect, metrics.scale, metrics.pageHeightPoints);
+            return (
+              <div
+                key={`a11y-order:${item.position}`}
+                className="a11y-order-badge"
+                data-testid="a11y-order-badge"
+                style={{ left: box.x, top: box.y }}
+              >
+                {item.position}
+              </div>
             );
           })}
         </div>

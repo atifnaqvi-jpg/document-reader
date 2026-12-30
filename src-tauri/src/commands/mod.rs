@@ -1538,6 +1538,35 @@ pub fn get_accessibility_tree(
     crate::editor::accessibility::read_tree(&bytes)
 }
 
+/// Moves one tag-tree node up or down in reading order, writing a **new** sibling copy (P3.15.2).
+///
+/// The node moves within its parent's `/K` array, so a subtree moves as one unit. The tree in the
+/// result is read back from the written bytes, not echoed from the request. A document with no
+/// structure tree refuses rather than inventing an order.
+#[tauri::command]
+pub fn move_reading_order_node(
+    db: State<'_, Db>,
+    document_id: String,
+    node_id: usize,
+    direction: crate::editor::accessibility::MoveDirection,
+) -> Result<crate::editor::accessibility::ReorderOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::protect::read_only_guard(Path::new(&path))?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let target =
+        crate::editor::save::next_edited_path(Path::new(&path), |candidate| candidate.exists())?;
+    crate::editor::accessibility::reorder_to(
+        Path::new(&path),
+        &target,
+        node_id,
+        direction,
+        |candidate| candidate.exists(),
+    )
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
