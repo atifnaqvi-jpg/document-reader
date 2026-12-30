@@ -171,6 +171,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // P3.15.4: saving the pending accessibility edits rewrites the catalog /Lang, the Info
     // /Title and structure-element /Alt values in a new copy; the same content edit.
     ("save_accessibility_changes", "Content"),
+    // P3.16.1: the PDF/A-2b copy is a content edit writing a new sibling copy; refused at
+    // every level, P=3 included.
+    ("save_pdfa_copy", "Content"),
 ];
 
 #[test]

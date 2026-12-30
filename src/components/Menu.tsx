@@ -73,6 +73,8 @@ interface Props {
   onToggleReadAloud: () => void;
   /** P3.11.6: opens the Settings dialog (the Default PDF row lives there). */
   onOpenSettings: () => void;
+  /** P3.16.1: opens the PDF/A and standards check dialog from the File group. */
+  onOpenPdfa: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -106,6 +108,7 @@ export function Menu({
   getReadAloud,
   onToggleReadAloud,
   onOpenSettings,
+  onOpenPdfa,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -211,6 +214,17 @@ export function Menu({
             }}
           >
             {busy ? "Opening…" : "Open…"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            onClick={() => {
+              setOpen(false);
+              onOpenPdfa();
+            }}
+          >
+            PDF/A and standards check
           </button>
           <button
             type="button"

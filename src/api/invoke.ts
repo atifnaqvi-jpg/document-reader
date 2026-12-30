@@ -43,6 +43,9 @@ import type {
   StoreSignRequest,
   TextEditResult,
   PermissionsChoice,
+  PdfaCheck,
+  PdfaOutcome,
+  PdfaReportOutcome,
   ProtectOutcome,
   TrustImport,
   TrustAnchorView,
@@ -1009,3 +1012,17 @@ export const saveAccessibilityChanges = (
     documentId,
     changes,
   });
+
+// --- P3.16.1: PDF/A-2b save, standards check and report -----------------------
+
+/** Runs DocuPro's own PDF/A-2b standards check on demand. Read-only. */
+export const checkPdfa = (documentId: string) =>
+  invoke<PdfaCheck>("check_pdfa", { documentId });
+
+/** Writes a minimal PDF/A-2b conformance copy to a new sibling file (P3.16.1). */
+export const savePdfaCopy = (documentId: string) =>
+  invoke<PdfaOutcome>("save_pdfa_copy", { documentId });
+
+/** Writes the PDF/A-2b report as a self-contained HTML file beside the document (P3.16.1). */
+export const exportPdfaReport = (documentId: string) =>
+  invoke<PdfaReportOutcome>("export_pdfa_report", { documentId });

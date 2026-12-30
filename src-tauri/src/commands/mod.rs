@@ -1641,6 +1641,49 @@ pub fn save_accessibility_changes(
     )
 }
 
+/// Runs DocuPro's own PDF/A-2b standards check (P3.16.1, design D5). Read-only.
+#[tauri::command]
+pub fn check_pdfa(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::pdfa::PdfaCheck, AppError> {
+    let path = document_path(&db, &document_id)?;
+    let bytes = std::fs::read(&path)
+        .map_err(|error| AppError::Other(format!("could not read {path}: {error}")))?;
+    crate::editor::pdfa::check_in_bytes(&bytes)
+}
+
+/// Saves the minimal PDF/A-2b conformance pass to a new sibling copy (P3.16.1, design D4/D10).
+///
+/// Gated like every other content edit: a protected or certified document is refused before
+/// anything is written, and the source is never a write target.
+#[tauri::command]
+pub fn save_pdfa_copy(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::pdfa::PdfaOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::protect::read_only_guard(Path::new(&path))?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let target =
+        crate::editor::save::next_edited_path(Path::new(&path), |candidate| candidate.exists())?;
+    crate::editor::pdfa::conform_to(Path::new(&path), &target, |candidate| candidate.exists())
+}
+
+/// Writes the PDF/A-2b standards check report as a self-contained HTML file beside the document
+/// (P3.16.1, design D6). The document itself is only read.
+#[tauri::command]
+pub fn export_pdfa_report(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::pdfa::PdfaReportOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::pdfa::export_report_to(Path::new(&path), now(), |candidate| candidate.exists())
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

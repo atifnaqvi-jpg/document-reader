@@ -47,6 +47,8 @@ interface Props {
   onToggleReadAloud: () => void;
   /** P3.11.6: forwarded to the Menu's Settings entry. */
   onOpenSettings: () => void;
+  /** P3.16.1: forwarded to the Menu's PDF/A and standards check entry. */
+  onOpenPdfa: () => void;
 }
 
 export function Toolbar({
@@ -78,6 +80,7 @@ export function Toolbar({
   getReadAloud,
   onToggleReadAloud,
   onOpenSettings,
+  onOpenPdfa,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -114,6 +117,7 @@ export function Toolbar({
           getReadAloud={getReadAloud}
           onToggleReadAloud={onToggleReadAloud}
           onOpenSettings={onOpenSettings}
+          onOpenPdfa={onOpenPdfa}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

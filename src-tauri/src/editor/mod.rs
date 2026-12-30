@@ -21,6 +21,7 @@ pub mod object_gc;
 pub mod ocralayer;
 pub mod ocrgeom;
 pub mod pages;
+pub mod pdfa;
 pub mod protect;
 pub mod redact;
 pub mod reflow;

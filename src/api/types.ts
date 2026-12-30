@@ -1164,3 +1164,38 @@ export interface AccessibilitySaveOutcome {
 export interface AccessibilityReportOutcome {
   path: string;
 }
+
+// --- P3.16.1: PDF/A-2b save, standards check and report ----------------------
+
+/** One finding of DocuPro's own PDF/A-2b rule list. */
+export interface PdfaFinding {
+  code: string;
+  object: string;
+  message: string;
+}
+
+/** A rule DocuPro does not evaluate: reported as "not checked", never as a pass. */
+export interface PdfaNotChecked {
+  code: string;
+  message: string;
+}
+
+/** The result of DocuPro's own PDF/A-2b standards check (P3.16.1, design D5). */
+export interface PdfaCheck {
+  standard: string;
+  findings: PdfaFinding[];
+  notChecked: PdfaNotChecked[];
+}
+
+/** What a PDF/A-2b save wrote and what the conformance pass dropped (P3.16.1, design D4). */
+export interface PdfaOutcome {
+  path: string;
+  standard: string;
+  dropped: string[];
+  check: PdfaCheck;
+}
+
+/** Where the exported PDF/A-2b HTML report was written (P3.16.1, design D6). */
+export interface PdfaReportOutcome {
+  path: string;
+}

@@ -20,6 +20,7 @@ import { PasswordPrompt } from "./components/PasswordPrompt";
 import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { PdfaDialog } from "./components/PdfaDialog";
 import { AllToolsPanel } from "./components/AllToolsPanel";
 import type { CatalogueEntry } from "./components/toolCatalogue";
 import { HomeSurface } from "./components/HomeSurface";
@@ -77,6 +78,8 @@ function Workspace() {
   const [thumbnailsOpen, setThumbnailsOpen] = useState(false);
   // P3.11.6: the Settings dialog, opened from the Menu (the Default PDF row lives there).
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // P3.16.1: the PDF/A and standards check dialog, opened from the File group.
+  const [pdfaOpen, setPdfaOpen] = useState(false);
   // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
   // the user refused the alternative that removed it — and its own close control hides it. The
   // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
@@ -475,6 +478,9 @@ function Workspace() {
   return (
     <div className="app">
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
+      {pdfaOpen && selected ? (
+        <PdfaDialog documentId={selected.id} onClose={() => setPdfaOpen(false)} />
+      ) : null}
       <Toolbar
         busy={busy}
         onOpen={handleOpen}
@@ -504,6 +510,7 @@ function Workspace() {
         getReadAloud={getReadAloud}
         onToggleReadAloud={toggleReadAloud}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenPdfa={() => setPdfaOpen(true)}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

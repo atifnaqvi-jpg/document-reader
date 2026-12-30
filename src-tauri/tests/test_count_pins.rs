@@ -299,7 +299,12 @@ fn read(relative: &str) -> String {
 /// single-copy /Lang /Title /Alt save, and the empty/unknown/blank refusals) and +2 in
 /// `tests/p3_15_closeout.rs` (the close-out record and its parser self-test). None is
 /// `#[ignore]`d, so `1546 - 131 = 1415` holds.
-pub const PLAIN_PASSED: usize = 1415;
+/// 2026-12-30 (P3.16.1): 1415 -> **1423**, +8 plain tests in `tests/p316_pdfa.rs` (the plain
+/// document's missing XMP/output-intent findings, the JS/embedded-files/NeedAppearances
+/// findings, the encrypted fixture, the conformance pass, the clean-document copy, the
+/// sibling copy leaving the source untouched, the self-contained report, and the report
+/// export without overwriting). None is `#[ignore]`d, so `1554 - 131 = 1423` holds.
+pub const PLAIN_PASSED: usize = 1423;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -448,7 +453,8 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-30 (P3.15.3): 1533 -> **1537**, the same +4 cross-platform accessibility tests.
 /// 2026-12-30 (P3.15.4): 1537 -> **1546**, the same +9 cross-platform accessibility and
 /// close-out tests.
-pub const INCLUDED_PASSED: usize = 1546;
+/// 2026-12-30 (P3.16.1): 1546 -> **1554**, the same +8 cross-platform PDF/A tests.
+pub const INCLUDED_PASSED: usize = 1554;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -520,7 +526,8 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-30 (P3.15.2): the Linux floor moves with the plain count, 1397 -> **1402**.
 /// 2026-12-30 (P3.15.3): the Linux floor moves with the plain count, 1402 -> **1406**.
 /// 2026-12-30 (P3.15.4): the Linux floor moves with the plain count, 1406 -> **1415**.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1415;
+/// 2026-12-30 (P3.16.1): the Linux floor moves with the plain count, 1415 -> **1423**.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1423;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -713,7 +720,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1415;
 /// cross-platform accessibility tests.
 /// 2026-12-30 (P3.15.4): 1515 -> **1524** (`1546 - 3 - 20 + 3 - 1 - 1 = 1524`), the same +9
 /// cross-platform accessibility and close-out tests.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1524;
+/// 2026-12-30 (P3.16.1): 1524 -> **1532** (`1554 - 3 - 20 + 3 - 1 - 1 = 1532`), the same +8
+/// cross-platform PDF/A tests.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1532;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
