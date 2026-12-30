@@ -2694,6 +2694,17 @@ The phase **CLOSED at v1.11.0** on 2026-12-29: the user hand-tested `DocuPro_1.1
 
 ---
 
+## P3.16 — Document production: PDF/A-2b save and standards check, comment summaries, compare files (scheduled 2026-12-30; target 1.14.0)
+
+**Design: `docs/P3.16-document-production-DESIGN.md` (governed; decisions frozen). Read it before any row.** The PDF/A-2b save and DocuPro's own standards check with an HTML report, the comment summary with the OS print verb, and Compare files. Rows P3.16.1–P3.16.4 are `[ ]`.
+
+- **[ ] P3.16.1 — PDF/A-2b save, the standards check, and the report.** **File → PDF/A and standards check** opens the dialog. **Save as PDF/A-2b copy** writes a new sibling copy through the minimal conformance pass (XMP `/Metadata` declaring PDF/A-2b, `/OutputIntent` sRGB when missing, `/ID`, the forbidden entries — JavaScript, embedded files, encryption, `/NeedAppearances` — dropped and named); **Check current document** runs DocuPro's own PDF/A-2b rule list (`PDFA_XMP`, `PDFA_OUTPUT_INTENT`, `PDFA_NO_ENCRYPTION`, `PDFA_NO_JS`, `PDFA_NO_EMBEDDED_FILES`, `PDFA_NEED_APPEARANCES`) and lists **"not checked"** for font embedding; **Export report** writes a self-contained HTML report beside the document. The dialog says in words: *"These are DocuPro's own checks, not veraPDF and not a certification."* `src-tauri/tests/p316_pdfa.rs`; mounted test in `src/App.p316.test.tsx`. Counts: measure and move the eight carriers.
+- **[ ] P3.16.2 — comment summaries + the OS print verb.** **Print comments** writes a new sibling copy whose pages are followed by comment-summary pages (author, date, page, type, text) and hands the copy to the OS print verb (Windows `ShellExecute` "print"; Linux `xdg-open`); no raster print pipeline; the copy is named in the outcome. `src-tauri/tests/p316_print.rs`; mounted test in `src/App.p316.test.tsx`.
+- **[ ] P3.16.3 — Compare files.** The Compare panel picks the second document from the library list or **Browse…**, lists the page-level differences (pages added/removed/reordered, changed text runs with before/after, annotations added/removed) and a click jumps to the page and highlights the changed runs; Compare writes nothing. `src-tauri/tests/p316_compare.rs`; mounted test in `src/App.p316.test.tsx`.
+- **[ ] P3.16.4 — the close-out.** Reachability filled; docs; `RELEASE-NOTES.md` §1.14.0; the eight carriers to 1.14.0; the close-out guard `src-tauri/tests/p3_16_closeout.rs`.
+
+---
+
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[x] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**

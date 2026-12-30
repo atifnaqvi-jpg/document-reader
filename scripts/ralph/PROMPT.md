@@ -63,6 +63,10 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.15` is CLOSED** at v1.13.0 (2026-12-30) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.15-accessibility-suite-DESIGN.md`. Do not reopen a P3.15 row.
 
+**`P3.16` — document production — is the phase you work now** (design `docs/P3.16-document-production-DESIGN.md`, decisions frozen). **P3.16.1 is the row you work now**: the PDF/A-2b save, the standards check and the report. Then P3.16.2 (comment summaries + the OS print verb), P3.16.3 (Compare files), P3.16.4 (the close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.16 carries the four rows.
+
+- **P3.16 has four startable rows** (P3.16.1–P3.16.4), all `[ ]`. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+
 - **P3.15 is CLOSED** (hand-confirmed). Do not reopen P3.15.1–P3.15.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
 
