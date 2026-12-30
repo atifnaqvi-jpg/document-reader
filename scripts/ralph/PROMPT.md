@@ -61,9 +61,9 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.14` is CLOSED** at v1.12.0 (2026-12-29) — all three rows `[x]`, installer hand-confirmed. Design: `docs/P3.14-on-page-text-editing-DESIGN.md`. Do not reopen a P3.14 row.
 
-**`P3.15` — accessibility suite — is the phase you work now** (design `docs/P3.15-accessibility-suite-DESIGN.md`, decisions frozen). **P3.15.2 is the row you work now**: reading order + reorder. Then P3.15.3 (autotag), P3.15.4 (the checker, the report, the `/Lang` / `/Title` edits, close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.15 carries the four rows; P3.15.1 (the tags tree) is `[x]`.
+**`P3.15` — accessibility suite — is the phase you work now** (design `docs/P3.15-accessibility-suite-DESIGN.md`, decisions frozen). **P3.15.3 is the row you work now**: autotag. Then P3.15.4 (the checker, the report, the `/Lang` / `/Title` edits, close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.15 carries the four rows; P3.15.1 (the tags tree) and P3.15.2 (reading order + reorder) are `[x]`.
 
-- **P3.15 has three startable rows** (P3.15.2–P3.15.4), all `[ ]`; P3.15.1 is `[x]`. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+- **P3.15 has two startable rows** (P3.15.3–P3.15.4), both `[ ]`; P3.15.1–P3.15.2 are `[x]`. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
 
 
 - **P3.14 is CLOSED** (hand-confirmed). Do not reopen P3.14.1–P3.14.3. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
