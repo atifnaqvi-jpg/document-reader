@@ -75,6 +75,8 @@ interface Props {
   onOpenSettings: () => void;
   /** P3.16.1: opens the PDF/A and standards check dialog from the File group. */
   onOpenPdfa: () => void;
+  /** P3.16.2: writes the comment-summary copy and opens the OS print verb. */
+  onPrintComments: () => void;
 }
 
 export type NavigationTarget = "first" | "previous" | "next" | "last";
@@ -109,6 +111,7 @@ export function Menu({
   onToggleReadAloud,
   onOpenSettings,
   onOpenPdfa,
+  onPrintComments,
 }: Props) {
   const [open, setOpen] = useState(false);
   // P2.7.6 §4: the notice must be reachable without a document, so it lives in the menu
@@ -225,6 +228,17 @@ export function Menu({
             }}
           >
             PDF/A and standards check
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!entry}
+            onClick={() => {
+              setOpen(false);
+              onPrintComments();
+            }}
+          >
+            Print comment summaries
           </button>
           <button
             type="button"

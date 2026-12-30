@@ -46,6 +46,7 @@ import type {
   PdfaCheck,
   PdfaOutcome,
   PdfaReportOutcome,
+  PrintCommentsOutcome,
   ProtectOutcome,
   TrustImport,
   TrustAnchorView,
@@ -1026,3 +1027,9 @@ export const savePdfaCopy = (documentId: string) =>
 /** Writes the PDF/A-2b report as a self-contained HTML file beside the document (P3.16.1). */
 export const exportPdfaReport = (documentId: string) =>
   invoke<PdfaReportOutcome>("export_pdfa_report", { documentId });
+
+// --- P3.16.2: comment summaries and the OS print verb -------------------------
+
+/** Writes a comment-summary sibling copy and hands it to the OS print verb (P3.16.2). */
+export const printComments = (documentId: string) =>
+  invoke<PrintCommentsOutcome>("print_comments", { documentId });

@@ -1199,3 +1199,12 @@ export interface PdfaOutcome {
 export interface PdfaReportOutcome {
   path: string;
 }
+
+// --- P3.16.2: comment summaries and the OS print verb -------------------------
+
+/** The comment-summary copy that was written and handed to the OS print verb (P3.16.2). */
+export interface PrintCommentsOutcome {
+  path: string;
+  comments: number;
+  summaryPages: number;
+}

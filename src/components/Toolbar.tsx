@@ -49,6 +49,8 @@ interface Props {
   onOpenSettings: () => void;
   /** P3.16.1: forwarded to the Menu's PDF/A and standards check entry. */
   onOpenPdfa: () => void;
+  /** P3.16.2: forwarded to the Menu's Print comment summaries entry. */
+  onPrintComments: () => void;
 }
 
 export function Toolbar({
@@ -81,6 +83,7 @@ export function Toolbar({
   onToggleReadAloud,
   onOpenSettings,
   onOpenPdfa,
+  onPrintComments,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
@@ -118,6 +121,7 @@ export function Toolbar({
           onToggleReadAloud={onToggleReadAloud}
           onOpenSettings={onOpenSettings}
           onOpenPdfa={onOpenPdfa}
+          onPrintComments={onPrintComments}
         />
         <button type="button" onClick={onOpen} disabled={busy}>
           {busy ? "Opening…" : "Open…"}

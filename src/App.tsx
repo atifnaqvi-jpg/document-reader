@@ -8,10 +8,11 @@ import {
   getAppState,
   listLibrary,
   openDocument,
+  printComments as printCommentsCommand,
   setAppState,
   toAppError,
 } from "./api/invoke";
-import type { AppError, LibraryEntry } from "./api/types";
+import type { AppError, LibraryEntry, PrintCommentsOutcome } from "./api/types";
 import { CommentPane } from "./components/CommentPane";
 import { EditorPane } from "./components/EditorPane";
 import type { PanelToolId } from "./components/EditorPane";
@@ -21,6 +22,7 @@ import type { PasswordAsk } from "./components/PasswordPrompt";
 import { IndexingIndicator, SearchPane } from "./components/SearchPane";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { PdfaDialog } from "./components/PdfaDialog";
+import { PrintCommentsDialog } from "./components/PrintCommentsDialog";
 import { AllToolsPanel } from "./components/AllToolsPanel";
 import type { CatalogueEntry } from "./components/toolCatalogue";
 import { HomeSurface } from "./components/HomeSurface";
@@ -80,6 +82,8 @@ function Workspace() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // P3.16.1: the PDF/A and standards check dialog, opened from the File group.
   const [pdfaOpen, setPdfaOpen] = useState(false);
+  // P3.16.2: the comment-summary print outcome, shown after the menu action runs.
+  const [printOutcome, setPrintOutcome] = useState<PrintCommentsOutcome | null>(null);
   // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
   // the user refused the alternative that removed it — and its own close control hides it. The
   // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
@@ -475,11 +479,27 @@ function Workspace() {
     setThumbnailsOpen((open) => !open);
   }, [thumbnailsOpen, chromeHidden, toggleChrome]);
 
+  const runPrintComments = useCallback(async () => {
+    if (!selected) return;
+    setError(null);
+    try {
+      setPrintOutcome(await printCommentsCommand(selected.id));
+    } catch (cause: unknown) {
+      setError(toAppError(cause));
+    }
+  }, [selected]);
+
   return (
     <div className="app">
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
       {pdfaOpen && selected ? (
         <PdfaDialog documentId={selected.id} onClose={() => setPdfaOpen(false)} />
+      ) : null}
+      {printOutcome ? (
+        <PrintCommentsDialog
+          outcome={printOutcome}
+          onClose={() => setPrintOutcome(null)}
+        />
       ) : null}
       <Toolbar
         busy={busy}
@@ -511,6 +531,7 @@ function Workspace() {
         onToggleReadAloud={toggleReadAloud}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenPdfa={() => setPdfaOpen(true)}
+        onPrintComments={() => void runPrintComments()}
       />
       <ErrorBanner error={error ?? fullscreenError} />
       {passwordAsk ? (

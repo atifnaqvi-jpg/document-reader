@@ -49,7 +49,7 @@ re-verified since.
   **P3.15 (accessibility suite: tags tree, reading order + reorder, autotag, accessibility checker
   with HTML report, and `/Lang`/`/Title`/`/Alt` edits) has rows P3.15.1–P3.15.4 all `[x]` at
   1.13.0 and is built awaiting the installer hand test (Q9).**
-- **Test posture:** **1423** plain / **131** ignored, and **1554** with `--include-ignored` (the
+- **Test posture:** **1426** plain / **131** ignored, and **1557** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **59**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.

@@ -11,7 +11,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
-import type { LibraryEntry, PdfaCheck, PdfaOutcome } from "./api/types";
+import type {
+  LibraryEntry,
+  PdfaCheck,
+  PdfaOutcome,
+  PrintCommentsOutcome,
+} from "./api/types";
 
 let backend: FakeBackend | null = null;
 
@@ -57,6 +62,12 @@ const OUTCOME: PdfaOutcome = {
   check: { standard: "PDF/A-2b", findings: [], notChecked: CHECK.notChecked },
 };
 
+const PRINT_OUTCOME: PrintCommentsOutcome = {
+  path: "/books/maastricht (edited 1).pdf",
+  comments: 2,
+  summaryPages: 1,
+};
+
 function shell(): FakeBackend {
   const fake = installFakeBackend();
   fake.on("list_library", () => [pdf]);
@@ -87,6 +98,7 @@ function shell(): FakeBackend {
   fake.on("export_pdfa_report", () => ({
     path: "/books/maastricht PDFA report.html",
   }));
+  fake.on("print_comments", () => PRINT_OUTCOME);
   return fake;
 }
 
@@ -166,5 +178,40 @@ describe("P3.16.1 — the PDF/A and standards check", () => {
     expect(
       screen.queryByRole("dialog", { name: "PDF/A and standards check" }),
     ).toBeNull();
+  });
+});
+
+describe("P3.16.2 — comment summaries and the OS print verb", () => {
+  it("printing writes a comment-summary copy and opens the print verb", async () => {
+    backend = shell();
+    render(<Root />);
+
+    fireEvent.click(
+      await within(screen.getByRole("complementary", { name: "Library" })).findByText(
+        "Maastricht",
+      ),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Print comment summaries" }),
+    );
+    await waitFor(() =>
+      expect(backend!.callsTo("print_comments")).toEqual([
+        { documentId: "maastricht" },
+      ]),
+    );
+
+    const outcome = await screen.findByTestId("print-outcome");
+    expect(outcome).toHaveTextContent(
+      "Written to /books/maastricht (edited 1).pdf",
+    );
+    expect(outcome).toHaveTextContent("2 comments on 1 summary page");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close print comment summaries" }),
+    );
+    expect(screen.queryByTestId("print-outcome")).toBeNull();
   });
 });

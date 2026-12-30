@@ -26,8 +26,8 @@ record. Release tags keep their names.
 PDF/A-2b standards check with a self-contained HTML report, comment-summary printing through the
 OS print verb, and Compare files. Still Windows-only, offline, local-first.
 
-**In progress — awaiting the installer hand test (Q9).** P3.16.1 has landed; the remaining rows
-and the installer hand test are pending.
+**In progress — awaiting the installer hand test (Q9).** P3.16.1 and P3.16.2 have landed;
+Compare files and the installer hand test are pending.
 
 ### What the reader gains
 
@@ -40,6 +40,11 @@ and the installer hand test are pending.
   `PDFA_NEED_APPEARANCES`) and lists font embedding as **"not checked"**. **Export report**
   writes a self-contained HTML report beside the document. The dialog says in words: *"These are
   DocuPro's own checks, not veraPDF and not a certification."*
+- **Comment summaries and the OS print verb** (P3.16.2): **File → Print comment summaries**
+  writes a new sibling copy whose pages are followed by comment-summary pages (author, date,
+  page, type and text, one section per page the comment sits on) and hands that copy to the OS
+  print verb. The copy is named in the outcome and left in place; no raster print pipeline is
+  added.
 
 ### What this release does not claim
 

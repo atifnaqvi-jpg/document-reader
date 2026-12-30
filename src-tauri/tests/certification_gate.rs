@@ -174,6 +174,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // P3.16.1: the PDF/A-2b copy is a content edit writing a new sibling copy; refused at
     // every level, P=3 included.
     ("save_pdfa_copy", "Content"),
+    // P3.16.2: the comment-summary copy is also a content edit writing a new sibling copy, so
+    // the same refusal applies at every level, P=3 included.
+    ("print_comments", "Content"),
 ];
 
 #[test]

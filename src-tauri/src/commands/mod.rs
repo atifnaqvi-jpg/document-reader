@@ -1684,6 +1684,36 @@ pub fn export_pdfa_report(
     crate::editor::pdfa::export_report_to(Path::new(&path), now(), |candidate| candidate.exists())
 }
 
+/// Writes a new sibling copy with the document's comments appended as summary pages and hands
+/// that copy to the OS print verb (P3.16.2, design D7/D10).
+///
+/// Gated like every other content edit: a protected or certified document is refused before
+/// anything is written, and the source is never a write target.
+#[tauri::command]
+pub fn print_comments(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::comment_summary::PrintCommentsOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    let annotations =
+        db.with(|connection| annotations::list_for_document(connection, &document_id))?;
+    crate::editor::protect::read_only_guard(Path::new(&path))?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let target =
+        crate::editor::save::next_edited_path(Path::new(&path), |candidate| candidate.exists())?;
+    crate::editor::comment_summary::print_comments_to(
+        Path::new(&path),
+        &target,
+        &annotations,
+        now(),
+        |candidate| candidate.exists(),
+        crate::editor::comment_summary::open_print_verb,
+    )
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

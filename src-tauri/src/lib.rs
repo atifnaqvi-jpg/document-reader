@@ -131,6 +131,7 @@ pub fn run() {
             commands::check_pdfa,
             commands::save_pdfa_copy,
             commands::export_pdfa_report,
+            commands::print_comments,
             commands::export_fdf,
             commands::save_fdf,
             commands::import_fdf,
