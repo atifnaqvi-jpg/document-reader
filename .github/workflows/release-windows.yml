@@ -479,15 +479,15 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
-            **DocuPro 1.13.0** — Accessibility suite.
+            **DocuPro 1.14.0** — Document production.
 
-            The accessibility layer from P3.15 (docs/P3.15-accessibility-suite-DESIGN.md): the
-            tags tree, a reading-order overlay with reorder, autotag to a new copy, and the
-            on-demand accessibility checker with its HTML report and the /Lang, /Title and
-            alternate-text edits. All four rows have landed. Still offline and local-first.
+            The document-production phase from P3.16 (docs/P3.16-document-production-DESIGN.md):
+            a minimal PDF/A-2b save copy, DocuPro's own PDF/A-2b standards check with a
+            self-contained HTML report, comment-summary printing through the OS print verb, and
+            Compare files. Still offline and local-first.
 
-            **Awaiting the installer hand test (Q9).** The gate is green and the rows have landed;
-            the phase closes only when the user confirms the installer.
+            **In progress.** P3.16.1 has landed; the remaining rows and the installer hand test
+            (Q9) are pending.
 
             **DocuPro 1.12.0** — On-page text editing: the inline edit box, rail mode, and refusal at the box.
 

@@ -19,6 +19,40 @@ record. Release tags keep their names.
 
 ---
 
+## 1.14.0 — Document production
+
+**DocuPro 1.14.0 — document production.** The P3.16 phase
+(`docs/P3.16-document-production-DESIGN.md`) adds the minimal PDF/A-2b save copy, DocuPro's own
+PDF/A-2b standards check with a self-contained HTML report, comment-summary printing through the
+OS print verb, and Compare files. Still Windows-only, offline, local-first.
+
+**In progress — awaiting the installer hand test (Q9).** P3.16.1 has landed; the remaining rows
+and the installer hand test are pending.
+
+### What the reader gains
+
+- **PDF/A-2b save, standards check and report** (P3.16.1): **File → PDF/A and standards check**
+  opens the dialog. **Save as PDF/A-2b copy** writes a new sibling copy through the minimal
+  conformance pass (XMP `/Metadata` identifying PDF/A-2b, an sRGB `/OutputIntent` when missing, a
+  trailer `/ID`, and the forbidden JavaScript, embedded-file, encryption and `/NeedAppearances`
+  entries dropped and named). **Check current document** runs DocuPro's own PDF/A-2b rule list
+  (`PDFA_XMP`, `PDFA_OUTPUT_INTENT`, `PDFA_NO_ENCRYPTION`, `PDFA_NO_JS`, `PDFA_NO_EMBEDDED_FILES`,
+  `PDFA_NEED_APPEARANCES`) and lists font embedding as **"not checked"**. **Export report**
+  writes a self-contained HTML report beside the document. The dialog says in words: *"These are
+  DocuPro's own checks, not veraPDF and not a certification."*
+
+### What this release does not claim
+
+- It does not certify a document as PDF/A and does not use veraPDF: the standards check is
+  DocuPro's own rule list and says so, and names the rules it does not evaluate.
+- No raster print pipeline, no pixel comparison, no PDF/UA claim.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.13.0 — Accessibility suite
 
 **DocuPro 1.13.0 — the accessibility suite.** The P3.15 phase
