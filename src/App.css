@@ -2442,6 +2442,19 @@ button:disabled {
   box-sizing: border-box;
 }
 
+/* P3.16.3 — the Compare row's changed-run highlight. */
+.compare-highlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.compare-content-box {
+  border: 2px solid #d97706;
+  background: rgba(217, 119, 6, 0.15);
+  box-sizing: border-box;
+}
+
 /* P3.15.2 — the reading-order overlay and the move controls. */
 .a11y-order-layer {
   position: absolute;

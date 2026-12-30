@@ -13,9 +13,11 @@ import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
 import type {
   LibraryEntry,
+  PageTextRun,
   PdfaCheck,
   PdfaOutcome,
   PrintCommentsOutcome,
+  CompareResult,
 } from "./api/types";
 
 let backend: FakeBackend | null = null;
@@ -67,6 +69,67 @@ const PRINT_OUTCOME: PrintCommentsOutcome = {
   comments: 2,
   summaryPages: 1,
 };
+
+const secondPdf: LibraryEntry = {
+  id: "second",
+  title: "Second copy",
+  author: null,
+  pages: 2,
+  format: "pdf",
+  path: "/books/second.pdf",
+  missing: false,
+  addedAt: 1,
+  lastOpenedAt: 2,
+  encrypted: false,
+};
+
+const COMPARE: CompareResult = {
+  leftPages: 2,
+  rightPages: 3,
+  differences: [
+    {
+      page: 1,
+      otherPage: 1,
+      kind: "changed",
+      textChanges: [{ before: "Hello", after: "Goodbye" }],
+      annotationsAdded: [{ id: "r1", kind: "note", text: "New note" }],
+      annotationsRemoved: [{ id: "l1", kind: "note", text: "Old note" }],
+    },
+    {
+      page: 2,
+      otherPage: 2,
+      kind: "changed",
+      textChanges: [{ before: "world", after: "there" }],
+      annotationsAdded: [],
+      annotationsRemoved: [],
+    },
+    {
+      page: 2,
+      otherPage: 3,
+      kind: "added",
+      textChanges: [],
+      annotationsAdded: [],
+      annotationsRemoved: [],
+    },
+  ],
+};
+
+function run(text: string, y: number): PageTextRun {
+  return {
+    runId: { opIndex: 1, operandPath: [0] },
+    text,
+    operator: "Tj",
+    fontKey: "F1",
+    fontName: "Helvetica",
+    fontSize: 12,
+    rect: { x0: 72, y0: y, x1: 200, y1: y + 14 },
+    width: 128,
+    admissibility: { editable: true, gate: null, message: null },
+    pairConfidence: "strong",
+    fragmentCount: 1,
+    actualTextPreserved: true,
+  };
+}
 
 function shell(): FakeBackend {
   const fake = installFakeBackend();
@@ -213,5 +276,64 @@ describe("P3.16.2 — comment summaries and the OS print verb", () => {
       screen.getByRole("button", { name: "Close print comment summaries" }),
     );
     expect(screen.queryByTestId("print-outcome")).toBeNull();
+  });
+});
+
+describe("P3.16.3 — Compare files", () => {
+  it("the compare panel lists the differences between two documents", async () => {
+    backend = shell();
+    backend.on("list_library", () => [pdf, secondPdf]);
+    backend.on("get_document_page_count", () => 2);
+    backend.on("compare_documents", () => COMPARE);
+    backend.on("get_page_text_runs", (args) =>
+      args.page === 1 ? [run("world", 700), run("unchanged", 680)] : [],
+    );
+    render(<Root />);
+
+    fireEvent.click(
+      await within(screen.getByRole("complementary", { name: "Library" })).findByText(
+        "Maastricht",
+      ),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Tool catalogue" })).getByRole("button", {
+        name: "Compare files",
+      }),
+    );
+
+    const panel = await screen.findByRole("region", { name: "Compare files" });
+    fireEvent.change(within(panel).getByLabelText("Compare with"), {
+      target: { value: "second" },
+    });
+    await waitFor(() =>
+      expect(backend!.callsTo("compare_documents")).toEqual([
+        { documentId: "maastricht", otherDocumentId: "second", otherPath: null },
+      ]),
+    );
+
+    const list = await within(panel).findByTestId("compare-differences");
+    expect(list).toHaveTextContent("Page 1 — Changed, 1 text run changed, 1 annotation added, 1 annotation removed");
+    expect(list).toHaveTextContent("Hello → Goodbye");
+    expect(list).toHaveTextContent("Added note: New note");
+    expect(list).toHaveTextContent("Removed note: Old note");
+    expect(list).toHaveTextContent("Page 2 — Changed, 1 text run changed");
+    expect(list).toHaveTextContent("Page 2 — Page added");
+
+    fireEvent.click(
+      within(list).getByRole("button", { name: /Page 2 — Changed/ }),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Page")).toHaveValue(2));
+    await waitFor(() =>
+      expect(backend!.callsTo("get_page_text_runs")).toContainEqual({
+        documentId: "maastricht",
+        page: 1,
+      }),
+    );
+
+    const highlight = await screen.findByTestId("compare-highlight");
+    expect(within(highlight).getAllByTestId("compare-content-box")).toHaveLength(1);
   });
 });

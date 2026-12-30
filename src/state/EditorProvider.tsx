@@ -299,6 +299,11 @@ interface EditorContextValue {
   setAccessibilityHighlight: (
     highlight: { page: number; runs: PageTextRun[] } | null,
   ) => void;
+  /** The changed runs a Compare row highlights on the open document's page (P3.16.3). */
+  compareHighlight: { page: number; runs: PageTextRun[] } | null;
+  setCompareHighlight: (
+    highlight: { page: number; runs: PageTextRun[] } | null,
+  ) => void;
   /**
    * The reading-order numbers for the leaf text-bearing tag nodes on one page (P3.15.2),
    * placed at the top-left of the run that carries each node's content. `null` when the
@@ -439,6 +444,10 @@ export function EditorProvider({
     page: number;
     runs: PageTextRun[];
   } | null>(null);
+  const [compareHighlight, setCompareHighlight] = useState<{
+    page: number;
+    runs: PageTextRun[];
+  } | null>(null);
   const [accessibilityReadingOrder, setAccessibilityReadingOrder] =
     useState<ReadingOrderOverlay | null>(null);
   const [textEditMode, setTextEditModeState] = useState(false);
@@ -511,6 +520,7 @@ export function EditorProvider({
     runsInFlightRef.current.clear();
     setRunsByPage({});
     setAccessibilityHighlight(null);
+    setCompareHighlight(null);
     void refresh();
   }, [docKey, refresh]);
 
@@ -1286,6 +1296,8 @@ export function EditorProvider({
       ensurePageRuns,
       accessibilityHighlight,
       setAccessibilityHighlight,
+      compareHighlight,
+      setCompareHighlight,
       accessibilityReadingOrder,
       setAccessibilityReadingOrder,
       runsLoading,
@@ -1349,6 +1361,8 @@ export function EditorProvider({
       ensurePageRuns,
       accessibilityHighlight,
       setAccessibilityHighlight,
+      compareHighlight,
+      setCompareHighlight,
       accessibilityReadingOrder,
       setAccessibilityReadingOrder,
       runsLoading,

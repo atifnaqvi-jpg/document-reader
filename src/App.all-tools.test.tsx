@@ -122,6 +122,7 @@ describe("P3.6 S4.1: the All tools catalogue", () => {
       "compress",
       "ocr",
       "accessibility",
+      "compare",
       "export",
       "search",
       "zoom",

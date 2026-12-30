@@ -166,6 +166,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     needsDocument: false,
   },
   {
+    id: "compare",
+    label: "Compare files",
+    hint: "Diff two documents page by page: text and annotations",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
     id: "zoom",
     label: "Zoom and navigate",
     hint: "Move through the pages and change the zoom level",
@@ -215,4 +222,5 @@ export type PanelToolId =
   | "certificate"
   | "prepare-form"
   | "fdf"
-  | "accessibility";
+  | "accessibility"
+  | "compare";

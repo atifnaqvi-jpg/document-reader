@@ -17,6 +17,7 @@ import { OcrPanel } from "./OcrPanel";
 import { PrepareFormPanel } from "./PrepareFormPanel";
 import { FdfPanel } from "./FdfPanel";
 import { AccessibilityPanel } from "./AccessibilityPanel";
+import { ComparePanel } from "./ComparePanel";
 import { ProtectAction } from "./ProtectDialog";
 import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
 import { selectionForTool } from "./ToolRail";
@@ -133,6 +134,8 @@ export function EditorPane({
   panelTool = null,
   signedTick = 0,
   onSigned,
+  libraryEntries = [],
+  onNavigateToPage,
 }: {
   entry: LibraryEntry | null;
   /** Zero-based page the viewer is showing, so the page tools start on it. */
@@ -143,6 +146,10 @@ export function EditorPane({
   signedTick?: number;
   /** Called after a signature is written, so the shell can refresh the badge it owns. */
   onSigned?: () => void;
+  /** The library list the Compare panel offers as its second document (P3.16.3). */
+  libraryEntries?: LibraryEntry[];
+  /** Jump the viewer to a zero-based page (P3.16.3 compare row). */
+  onNavigateToPage?: (page: number) => void;
 }) {
   const {
     activeTool,
@@ -305,6 +312,8 @@ export function EditorPane({
             "Use a certificate"
           ) : panelTool === "accessibility" ? (
             "Accessibility check and tags"
+          ) : panelTool === "compare" ? (
+            "Compare files"
           ) : (
             "Select"
           )}
@@ -351,6 +360,12 @@ export function EditorPane({
           />
         ) : panelTool === "accessibility" ? (
           <AccessibilityPanel documentId={entry.id} page={currentPage} />
+        ) : panelTool === "compare" ? (
+          <ComparePanel
+            documentId={entry.id}
+            entries={libraryEntries}
+            onNavigateToPage={onNavigateToPage}
+          />
         ) : selection ? (
           <>
             <label>

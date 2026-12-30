@@ -26,8 +26,8 @@ record. Release tags keep their names.
 PDF/A-2b standards check with a self-contained HTML report, comment-summary printing through the
 OS print verb, and Compare files. Still Windows-only, offline, local-first.
 
-**In progress — awaiting the installer hand test (Q9).** P3.16.1 and P3.16.2 have landed;
-Compare files and the installer hand test are pending.
+**In progress — awaiting the installer hand test (Q9).** P3.16.1–P3.16.3 have landed;
+the installer hand test is pending.
 
 ### What the reader gains
 
@@ -45,6 +45,11 @@ Compare files and the installer hand test are pending.
   page, type and text, one section per page the comment sits on) and hands that copy to the OS
   print verb. The copy is named in the outcome and left in place; no raster print pipeline is
   added.
+- **Compare files** (P3.16.3): **All tools → Compare files** opens a left-column Compare panel.
+  Pick the second document from the library list or **Browse…**; the open document is the before
+  side. The panel lists page-level differences — pages added, removed or reordered (by page text
+  hash), changed text runs with before/after, and annotations added or removed — and clicking a
+  row jumps the viewer to that page and highlights the changed runs. Compare writes nothing.
 
 ### What this release does not claim
 

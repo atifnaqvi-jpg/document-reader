@@ -171,6 +171,7 @@ export function PageStage({
     addRedactionMark,
     accessibilityHighlight,
     accessibilityReadingOrder,
+    compareHighlight,
   } = useEditor();
   const metrics = pageMetrics(rendered, page, quantisedScale(zoom));
   const pendingRegion =
@@ -290,6 +291,35 @@ export function PageStage({
                 key={`a11y:${index}`}
                 className="a11y-content-box"
                 data-testid="a11y-content-box"
+                style={{
+                  position: "absolute",
+                  left: box.x,
+                  top: box.y,
+                  width: box.width,
+                  height: box.height,
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+      {/* P3.16.3: a Compare row's changed runs, drawn in the same run boxes the text picker and
+          the accessibility highlight use. Pointer-inert: it marks the difference without taking
+          a click from the page's tools. */}
+      {compareHighlight && compareHighlight.page === page ? (
+        <div
+          className="compare-highlight-layer"
+          data-testid="compare-highlight"
+          aria-hidden="true"
+        >
+          {compareHighlight.runs.map((run, index) => {
+            if (!run.rect) return null;
+            const box = pdfToPage(run.rect, metrics.scale, metrics.pageHeightPoints);
+            return (
+              <div
+                key={`compare:${index}`}
+                className="compare-content-box"
+                data-testid="compare-content-box"
                 style={{
                   position: "absolute",
                   left: box.x,

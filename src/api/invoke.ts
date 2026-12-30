@@ -47,6 +47,7 @@ import type {
   PdfaOutcome,
   PdfaReportOutcome,
   PrintCommentsOutcome,
+  CompareResult,
   ProtectOutcome,
   TrustImport,
   TrustAnchorView,
@@ -1033,3 +1034,16 @@ export const exportPdfaReport = (documentId: string) =>
 /** Writes a comment-summary sibling copy and hands it to the OS print verb (P3.16.2). */
 export const printComments = (documentId: string) =>
   invoke<PrintCommentsOutcome>("print_comments", { documentId });
+
+// --- P3.16.3: compare files ---------------------------------------------------
+
+/** Compares the open document with a second library document or a path. Read-only (P3.16.3). */
+export const compareDocuments = (
+  documentId: string,
+  second: { otherDocumentId?: string; otherPath?: string },
+) =>
+  invoke<CompareResult>("compare_documents", {
+    documentId,
+    otherDocumentId: second.otherDocumentId ?? null,
+    otherPath: second.otherPath ?? null,
+  });

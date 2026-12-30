@@ -1714,6 +1714,54 @@ pub fn print_comments(
     )
 }
 
+/// Compares the open document with a second document chosen from the library or by path
+/// (P3.16.3, design D8/D9). Read-only: neither document nor the library is modified.
+#[tauri::command]
+pub fn compare_documents(
+    db: State<'_, Db>,
+    document_id: String,
+    other_document_id: Option<String>,
+    other_path: Option<String>,
+) -> Result<crate::editor::compare::CompareResult, AppError> {
+    let left_path = document_path(&db, &document_id)?;
+    let left_annotations =
+        db.with(|connection| annotations::list_for_document(connection, &document_id))?;
+    let (right_path, right_annotations) = match (other_document_id, other_path) {
+        (Some(other_id), None) => {
+            let entry = db
+                .with(|connection| documents::get(connection, &other_id))?
+                .ok_or_else(|| AppError::Other(format!("document not found: {other_id}")))?;
+            let annotations =
+                db.with(|connection| annotations::list_for_document(connection, &other_id))?;
+            (entry.path, annotations)
+        }
+        (None, Some(path)) => {
+            let annotations = match db
+                .with(documents::list)?
+                .into_iter()
+                .find(|entry| entry.path == path)
+            {
+                Some(entry) => db.with(|connection| {
+                    annotations::list_for_document(connection, &entry.meta.id)
+                })?,
+                None => Vec::new(),
+            };
+            (path, annotations)
+        }
+        _ => {
+            return Err(AppError::Other(
+                "compare needs exactly one second document".to_string(),
+            ))
+        }
+    };
+    crate::editor::compare::compare_files(
+        Path::new(&left_path),
+        &left_annotations,
+        Path::new(&right_path),
+        &right_annotations,
+    )
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

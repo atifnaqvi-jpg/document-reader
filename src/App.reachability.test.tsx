@@ -226,6 +226,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "panel",
     find: () => screen.getByRole("region", { name: "Accessibility check and tags" }),
   },
+  compare: {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Compare files" }),
+  },
   search: {
     // P3.7d D-3 (ruled option (b)): the card is an honest launcher for the search column, not a
     // false `viewer` surface. The column is mounted by default beside the page, so the probe

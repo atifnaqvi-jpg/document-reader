@@ -7,6 +7,7 @@ pub mod annotate;
 pub mod barcode;
 pub mod cid;
 pub mod comment_summary;
+pub mod compare;
 pub mod compress;
 pub mod detect;
 pub mod embed;

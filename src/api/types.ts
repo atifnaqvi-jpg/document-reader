@@ -1208,3 +1208,39 @@ export interface PrintCommentsOutcome {
   comments: number;
   summaryPages: number;
 }
+
+// --- P3.16.3: compare files ---------------------------------------------------
+
+/** One run whose text differs between the two documents; left is before, right is after. */
+export interface CompareTextChange {
+  before: string;
+  after: string;
+}
+
+/** One annotation present on only one side of the comparison. */
+export interface CompareAnnotationDiff {
+  id: string;
+  kind: string;
+  text: string;
+}
+
+export type ComparePageDiffKind = "added" | "removed" | "reordered" | "changed";
+
+/** One row in the Compare panel's difference list. */
+export interface ComparePageDiff {
+  /** 1-based page in the open document to jump to. */
+  page: number;
+  /** 1-based page in the second document this row compares, when one exists. */
+  otherPage: number | null;
+  kind: ComparePageDiffKind;
+  textChanges: CompareTextChange[];
+  annotationsAdded: CompareAnnotationDiff[];
+  annotationsRemoved: CompareAnnotationDiff[];
+}
+
+/** The page-by-page diff of two documents (P3.16.3, design D8/D9). */
+export interface CompareResult {
+  leftPages: number;
+  rightPages: number;
+  differences: ComparePageDiff[];
+}

@@ -272,6 +272,8 @@ function Workspace() {
       else if (entry.id === "certificate") setPanelTool("certificate");
       // P3.15.1: the accessibility suite's tags tree owns a panel beside the page.
       else if (entry.id === "accessibility") setPanelTool("accessibility");
+      // P3.16.3: Compare files owns a left-column panel beside the page.
+      else if (entry.id === "compare") setPanelTool("compare");
       // P3.7d D-3: `Find text` owns no panel -- it launches the search column beside the page.
       // Opening the column here is what makes the card a launcher rather than a label; the
       // column's declaration in the catalogue is `column` for the same reason. The card needs no
@@ -632,6 +634,8 @@ function Workspace() {
                   entry={selected}
                   currentPage={visiblePage}
                   panelTool={panelTool}
+                  libraryEntries={entries}
+                  onNavigateToPage={handleNavigateToPage}
                   signedTick={signedTick}
                   // Re-read the badge after signing: the file is now signed, so leaving the old
                   // verdict on screen would show `unsigned` for a document the user just signed.
