@@ -1567,6 +1567,29 @@ pub fn move_reading_order_node(
     )
 }
 
+/// Runs the autotag heuristics and writes a `/StructTreeRoot` to a **new** sibling copy
+/// (P3.15.3, design D6/D10).
+///
+/// The panel gets back where the copy landed, the tree re-read from it, and an honest summary
+/// of what was tagged and left untagged. The original is never a write target.
+#[tauri::command]
+pub fn autotag_document(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::accessibility::AutotagOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::protect::read_only_guard(Path::new(&path))?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let target =
+        crate::editor::save::next_edited_path(Path::new(&path), |candidate| candidate.exists())?;
+    crate::editor::accessibility::autotag_to(Path::new(&path), &target, |candidate| {
+        candidate.exists()
+    })
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

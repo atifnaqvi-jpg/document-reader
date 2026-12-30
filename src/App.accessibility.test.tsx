@@ -301,3 +301,50 @@ describe("P3.15.2 — reading order + reorder", () => {
     });
   });
 });
+
+describe("P3.15.3 — autotag", () => {
+  it("autotag writes a structure tree to a new copy and reports what was left", async () => {
+    backend = shell({ hasTree: false, root: null });
+    backend.on("autotag_document", () => ({
+      path: "/books/maastricht (edited).pdf",
+      tree: TAGGED_TREE,
+      summary: {
+        headings: 1,
+        paragraphs: 1,
+        listItems: 0,
+        figures: 1,
+        leftUntagged: [
+          "1 figure(s) have no alternate text (/Alt) — add it in the panel",
+        ],
+      },
+    }));
+    render(<Root />);
+    await openAccessibilityPanel();
+
+    expect(await screen.findByTestId("a11y-no-tree")).toHaveTextContent(
+      "This document has no tag tree",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Autotag" }));
+    await waitFor(() =>
+      expect(backend!.callsTo("autotag_document")).toEqual([
+        { documentId: "maastricht" },
+      ]),
+    );
+
+    const summary = await screen.findByTestId("a11y-autotag-summary");
+    expect(summary).toHaveTextContent("Tagged 1 heading(s), 1 paragraph(s), 0 list item(s), 1 figure(s).");
+    expect(summary).toHaveTextContent("Written to /books/maastricht (edited).pdf");
+    const left = await screen.findByTestId("a11y-autotag-left");
+    expect(left).toHaveTextContent("1 figure(s) have no alternate text (/Alt)");
+    expect(summary).toHaveTextContent(
+      "Autotag proposes structure; it does not certify this document as accessible.",
+    );
+
+    // The returned tree is shown in place of the no-tree state.
+    const tree = await screen.findByRole("tree", { name: "Tags tree" });
+    expect(within(tree).getByRole("button", { name: "H1: Title" })).toBeInTheDocument();
+    expect(within(tree).getByRole("button", { name: "Figure: A chart" })).toBeInTheDocument();
+    expect(screen.queryByTestId("a11y-no-tree")).toBeNull();
+  });
+});

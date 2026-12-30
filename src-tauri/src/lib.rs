@@ -124,6 +124,7 @@ pub fn run() {
             commands::detect_form_fields,
             commands::get_accessibility_tree,
             commands::move_reading_order_node,
+            commands::autotag_document,
             commands::export_fdf,
             commands::save_fdf,
             commands::import_fdf,

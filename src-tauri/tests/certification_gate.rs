@@ -165,6 +165,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // P3.15.2: reordering the tag tree rewrites the document's structure tree. It is a content
     // edit like the other structure rewrites -- no level permits it, `P=3` included.
     ("move_reading_order_node", "Content"),
+    // P3.15.3: autotag writes a `/StructTreeRoot` and wraps page content in marked-content
+    // sequences, so it is the same content edit and refused at every level.
+    ("autotag_document", "Content"),
 ];
 
 #[test]

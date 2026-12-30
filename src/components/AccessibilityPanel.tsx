@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  autotagDocument,
   getAccessibilityTree,
   getPageTextRuns,
   moveReadingOrderNode,
@@ -8,6 +9,7 @@ import {
 import type {
   AccessibilityTree,
   AccessibilityTreeNode,
+  AutotagOutcome,
   PageTextRun,
   ReadingOrderDirection,
   ReadingOrderMarker,
@@ -145,6 +147,9 @@ export function AccessibilityPanel({
   const [moving, setMoving] = useState(false);
   const [moveMessage, setMoveMessage] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [autotagRunning, setAutotagRunning] = useState(false);
+  const [autotagOutcome, setAutotagOutcome] = useState<AutotagOutcome | null>(null);
+  const [autotagError, setAutotagError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!documentId) {
@@ -266,6 +271,23 @@ export function AccessibilityPanel({
     [documentId, selected],
   );
 
+  const runAutotag = useCallback(async () => {
+    if (!documentId) return;
+    setAutotagRunning(true);
+    setAutotagError(null);
+    try {
+      const outcome = await autotagDocument(documentId);
+      setAutotagOutcome(outcome);
+      setTree(outcome.tree);
+      setSelectedId(null);
+      setCollapsed(new Set());
+    } catch (caught) {
+      setAutotagError(toAppError(caught).message);
+    } finally {
+      setAutotagRunning(false);
+    }
+  }, [documentId]);
+
   // Alt+Up / Alt+Down moves the selected node, the keyboard form of the panel's buttons.
   useEffect(() => {
     if (!selected) return;
@@ -301,6 +323,43 @@ export function AccessibilityPanel({
         The document&apos;s tag tree, read from its structure tree. Select a node to see its
         details and highlight its content on the page.
       </p>
+      <div className="a11y-autotag">
+        <button
+          type="button"
+          disabled={!documentId || autotagRunning}
+          onClick={() => void runAutotag()}
+        >
+          Autotag
+        </button>
+        {autotagError ? (
+          <p className="accessibility-error" role="alert">
+            Could not autotag: {autotagError}
+          </p>
+        ) : null}
+        {autotagOutcome ? (
+          <div className="a11y-autotag-summary" data-testid="a11y-autotag-summary">
+            <p>
+              Tagged {autotagOutcome.summary.headings} heading(s),{" "}
+              {autotagOutcome.summary.paragraphs} paragraph(s),{" "}
+              {autotagOutcome.summary.listItems} list item(s),{" "}
+              {autotagOutcome.summary.figures} figure(s).
+            </p>
+            <p>Written to {autotagOutcome.path}</p>
+            {autotagOutcome.summary.leftUntagged.length > 0 ? (
+              <ul data-testid="a11y-autotag-left">
+                {autotagOutcome.summary.leftUntagged.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Nothing was left untagged.</p>
+            )}
+            <p className="muted">
+              Autotag proposes structure; it does not certify this document as accessible.
+            </p>
+          </div>
+        ) : null}
+      </div>
       {error ? (
         <p className="accessibility-error muted" role="alert">
           Could not read the tag tree: {error}

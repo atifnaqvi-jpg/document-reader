@@ -6,7 +6,8 @@
 //! A document with no structure tree says so rather than inventing one.
 
 use document_reader_lib::editor::accessibility::{
-    move_node_in_bytes, read_tree, reorder_to, MoveDirection, NodeContent,
+    autotag_in_bytes, autotag_to, move_node_in_bytes, read_tree, reorder_to, MoveDirection,
+    NodeContent,
 };
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
@@ -441,6 +442,173 @@ fn a_figure_without_alt_or_text_shows_the_no_text_placeholder() {
     assert_eq!(figure.preview, "(no text)");
 }
 
+/// An untagged page with a heading, two body lines, a second paragraph, two list items, an
+/// image and a Form XObject that carries text autotag does not own.
+fn autotag_document() -> Document {
+    let mut document = Document::with_version("1.7");
+    let pages_id = document.new_object_id();
+    let font_id = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let image_id = document.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => 8,
+            "Height" => 8,
+            "ColorSpace" => "DeviceGray",
+            "BitsPerComponent" => 8,
+        },
+        vec![0u8; 64],
+    ));
+    let form_id = document.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        },
+        page_body(vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new("Td", vec![72.into(), 300.into()]),
+            Operation::new("Tj", vec![Object::string_literal("Inside form")]),
+            Operation::new("ET", vec![]),
+        ])
+        .content,
+    ));
+    let resources_id = document.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => font_id },
+        "XObject" => dictionary! { "Im1" => image_id, "Fm1" => form_id },
+    });
+    let content_id = document.add_object(page_body(vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 24.into()]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                700.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("Heading")]),
+        Operation::new("Tf", vec!["F1".into(), 12.into()]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                660.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("First line")]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                646.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("second line")]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                610.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("Another paragraph")]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                570.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("- One")]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                72.into(),
+                552.into(),
+            ],
+        ),
+        Operation::new("Tj", vec![Object::string_literal("- Two")]),
+        Operation::new("ET", vec![]),
+        Operation::new("q", vec![]),
+        Operation::new(
+            "cm",
+            vec![
+                200.into(),
+                0.into(),
+                0.into(),
+                100.into(),
+                72.into(),
+                400.into(),
+            ],
+        ),
+        Operation::new("Do", vec!["Im1".into()]),
+        Operation::new("Q", vec![]),
+        Operation::new("q", vec![]),
+        Operation::new("Do", vec!["Fm1".into()]),
+        Operation::new("Q", vec![]),
+    ]));
+    let page_id = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Contents" => content_id,
+        "Resources" => resources_id,
+    });
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page_id)],
+            "Count" => 1,
+        }),
+    );
+    let catalog_id = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    document.trailer.set("Root", catalog_id);
+    document
+}
+
+fn autotag_bytes() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    autotag_document()
+        .save_to(&mut bytes)
+        .expect("fixture writes");
+    bytes
+}
+
 fn scratch_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dr-a11y-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -582,4 +750,147 @@ fn reordering_writes_a_new_sibling_copy_and_leaves_the_source_untouched() {
         "the returned tree reads the written bytes"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn autotag_tags_headings_paragraphs_lists_and_figures_with_an_honest_left_summary() {
+    let bytes = autotag_bytes();
+    let (written, summary) = autotag_in_bytes(&bytes).expect("autotag writes a tree");
+    let tree = read_tree(&written).expect("the written bytes parse");
+    assert!(tree.has_tree, "autotag writes a StructTreeRoot");
+    let root = tree.root.expect("root");
+    assert_eq!(root.role, "Document");
+    let roles: Vec<&str> = root
+        .children
+        .iter()
+        .map(|node| node.role.as_str())
+        .collect();
+    assert_eq!(roles, ["H1", "P", "P", "L", "Figure"]);
+
+    let heading = &root.children[0];
+    assert_eq!(heading.preview, "Heading");
+    assert_eq!(heading.reading_position, Some(1));
+
+    let first_p = &root.children[1];
+    assert_eq!(first_p.preview, "First line");
+    assert_eq!(first_p.reading_position, Some(2));
+    assert_eq!(
+        first_p.content.len(),
+        2,
+        "two lines merged into one paragraph"
+    );
+
+    let second_p = &root.children[2];
+    assert_eq!(second_p.preview, "Another paragraph");
+    assert_eq!(second_p.reading_position, Some(3));
+
+    let list = &root.children[3];
+    assert_eq!(list.children.len(), 2, "two list items");
+    assert_eq!(list.children[0].role, "LI");
+    let lbody = &list.children[0].children[0];
+    assert_eq!(lbody.role, "LBody");
+    let item_p = &lbody.children[0];
+    assert_eq!(item_p.role, "P");
+    assert_eq!(item_p.reading_position, Some(4));
+    assert_eq!(
+        list.children[1].children[0].children[0].reading_position,
+        Some(5)
+    );
+
+    let figure = &root.children[4];
+    assert_eq!(figure.role, "Figure");
+    assert_eq!(figure.reading_position, None);
+    assert_eq!(figure.alt, None);
+
+    assert_eq!(summary.headings, 1);
+    assert_eq!(summary.paragraphs, 2);
+    assert_eq!(summary.list_items, 2);
+    assert_eq!(summary.figures, 1);
+    assert!(
+        summary
+            .left_untagged
+            .iter()
+            .any(|line| line.contains("no alternate text")),
+        "the summary reports the figure needs /Alt: {:?}",
+        summary.left_untagged
+    );
+    assert!(
+        summary
+            .left_untagged
+            .iter()
+            .any(|line| line.contains("Form XObjects")),
+        "the summary reports the form text it left untagged: {:?}",
+        summary.left_untagged
+    );
+}
+
+#[test]
+fn autotag_writes_a_new_sibling_copy_and_leaves_the_source_untouched() {
+    let dir = scratch_dir("autotag");
+    let source_path = dir.join("untagged.pdf");
+    let source = autotag_bytes();
+    std::fs::write(&source_path, &source).expect("fixture writes");
+    let target = dir.join("untagged (edited).pdf");
+
+    let outcome =
+        autotag_to(&source_path, &target, |candidate| candidate.exists()).expect("autotag copy");
+
+    assert_eq!(outcome.path, target.to_string_lossy());
+    assert!(target.exists(), "the copy landed beside the source");
+    assert_eq!(
+        std::fs::read(&source_path).expect("source still readable"),
+        source,
+        "the original document is untouched"
+    );
+    assert!(outcome.tree.has_tree);
+    assert_eq!(outcome.summary.headings, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_already_tagged_document_refuses_autotag() {
+    let error = autotag_in_bytes(&tagged_bytes()).expect_err("an existing tree is not overwritten");
+    assert!(
+        error.to_string().contains("already has a tag tree"),
+        "the refusal names the existing tree: {error}"
+    );
+}
+
+#[test]
+fn a_page_with_nothing_to_tag_refuses_autotag() {
+    let mut document = Document::with_version("1.7");
+    let pages_id = document.new_object_id();
+    let resources_id = document.add_object(dictionary! {});
+    let content_id = document.add_object(page_body(vec![
+        Operation::new("q", vec![]),
+        Operation::new("Q", vec![]),
+    ]));
+    let page_id = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Contents" => content_id,
+        "Resources" => resources_id,
+    });
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page_id)],
+            "Count" => 1,
+        }),
+    );
+    let catalog_id = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    document.trailer.set("Root", catalog_id);
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).expect("fixture writes");
+
+    let error = autotag_in_bytes(&bytes).expect_err("nothing to tag");
+    assert!(
+        error.to_string().contains("no text or images"),
+        "the refusal says why it wrote nothing: {error}"
+    );
 }

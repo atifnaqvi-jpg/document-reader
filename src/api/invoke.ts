@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
   AccessibilityTree,
+  AutotagOutcome,
   ReadingOrderDirection,
   ReorderOutcome,
   Annotation,
@@ -982,3 +983,7 @@ export const moveReadingOrderNode = (
   direction: ReadingOrderDirection,
 ) =>
   invoke<ReorderOutcome>("move_reading_order_node", { documentId, nodeId, direction });
+
+/** Runs autotag and writes a `/StructTreeRoot` to a new sibling copy (P3.15.3). */
+export const autotagDocument = (documentId: string) =>
+  invoke<AutotagOutcome>("autotag_document", { documentId });

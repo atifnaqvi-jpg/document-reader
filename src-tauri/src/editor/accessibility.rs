@@ -11,6 +11,7 @@
 //! false` rather than a synthetic tree. The write side (P3.15.2) moves one structure element in
 //! its parent's `/K` (a subtree moves as one unit), and writes the result to a new sibling copy.
 
+use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::path::Path;
@@ -78,6 +79,27 @@ pub enum MoveDirection {
 pub struct ReorderOutcome {
     pub path: String,
     pub tree: AccessibilityTree,
+}
+
+/// What autotag tagged, and what it honestly left untagged (P3.15.3, design D6).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutotagSummary {
+    pub headings: usize,
+    pub paragraphs: usize,
+    pub list_items: usize,
+    pub figures: usize,
+    pub left_untagged: Vec<String>,
+}
+
+/// The outcome of autotag: where the new copy was written, the tree re-read from it, and the
+/// summary of what was tagged and left untagged.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutotagOutcome {
+    pub path: String,
+    pub tree: AccessibilityTree,
+    pub summary: AutotagSummary,
 }
 
 /// Roles that carry words at the leaf level (P3.15 ruling 2026-12-29: `Span`/`P`/`H`, not
@@ -674,5 +696,592 @@ where
     Ok(ReorderOutcome {
         path: final_path.to_string_lossy().to_string(),
         tree: read_tree(&written)?,
+    })
+}
+
+#[derive(Default)]
+struct AutotagCounts {
+    headings: usize,
+    paragraphs: usize,
+    list_items: usize,
+    figures: usize,
+}
+
+struct PlannedNode {
+    role: String,
+    /// Page-level content operations this node wraps (text-showing ops or image `Do` ops).
+    ops: Vec<usize>,
+    children: Vec<PlannedNode>,
+    id: Option<ObjectId>,
+    mcids: Vec<i64>,
+}
+
+impl PlannedNode {
+    fn leaf(role: &str, ops: Vec<usize>) -> Self {
+        Self {
+            role: role.to_string(),
+            ops,
+            children: Vec::new(),
+            id: None,
+            mcids: Vec::new(),
+        }
+    }
+
+    fn container(role: &str, children: Vec<PlannedNode>) -> Self {
+        Self {
+            role: role.to_string(),
+            ops: Vec::new(),
+            children,
+            id: None,
+            mcids: Vec::new(),
+        }
+    }
+
+    fn assign_ids(&mut self, document: &mut Document) {
+        self.id = Some(document.new_object_id());
+        for child in &mut self.children {
+            child.assign_ids(document);
+        }
+    }
+
+    fn assign_mcids(
+        &mut self,
+        next: &mut i64,
+        parent_entries: &mut Vec<ObjectId>,
+        page_ops: &mut HashMap<usize, (i64, String)>,
+    ) {
+        if self.children.is_empty() {
+            let id = self.id.expect("node ids are assigned before mcids");
+            for &op in &self.ops {
+                if page_ops.contains_key(&op) {
+                    continue;
+                }
+                let mcid = *next;
+                *next += 1;
+                self.mcids.push(mcid);
+                parent_entries.push(id);
+                page_ops.insert(op, (mcid, self.role.clone()));
+            }
+        } else {
+            for child in &mut self.children {
+                child.assign_mcids(next, parent_entries, page_ops);
+            }
+        }
+    }
+}
+
+struct Line {
+    y: f32,
+    x: f32,
+    size: f32,
+    text: String,
+    ops: Vec<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LineKind {
+    None,
+    Heading,
+    Paragraph,
+    List,
+}
+
+fn is_list_line(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    let mut chars = trimmed.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if matches!(first, '•' | '·' | '▪' | '◦' | '‣' | '-' | '–' | '—' | '*') {
+        return chars.next().is_some_and(|c| c.is_whitespace());
+    }
+    if first.is_ascii_digit() {
+        let rest = trimmed.trim_start_matches(|c: char| c.is_ascii_digit());
+        if let Some(after) = rest.strip_prefix('.').or_else(|| rest.strip_prefix(')')) {
+            return after.chars().next().is_some_and(|c| c.is_whitespace());
+        }
+    }
+    false
+}
+
+fn heading_role(size: f32, body: f32) -> Option<&'static str> {
+    if body <= 0.0 || size <= 0.0 {
+        return None;
+    }
+    let ratio = size / body;
+    if ratio >= 1.6 {
+        Some("H1")
+    } else if ratio >= 1.3 {
+        Some("H2")
+    } else if ratio >= 1.15 {
+        Some("H3")
+    } else {
+        None
+    }
+}
+
+fn body_size(lines: &[Line]) -> Option<f32> {
+    let mut counts: HashMap<i32, usize> = HashMap::new();
+    for line in lines {
+        let key = (line.size * 10.0).round() as i32;
+        *counts.entry(key).or_default() += line.text.chars().count().max(1);
+    }
+    let mut best: Option<(i32, usize)> = None;
+    for (key, count) in counts {
+        match best {
+            Some((best_key, best_count))
+                if best_count > count || (best_count == count && best_key <= key) => {}
+            _ => best = Some((key, count)),
+        }
+    }
+    best.map(|(key, _)| key as f32 / 10.0)
+}
+
+fn lines_from_runs(runs: Vec<crate::editor::textlocate::RawRun>) -> Vec<Line> {
+    let mut sorted = runs;
+    sorted.sort_by(|a, b| {
+        b.page_origin
+            .1
+            .partial_cmp(&a.page_origin.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(
+                a.page_origin
+                    .0
+                    .partial_cmp(&b.page_origin.0)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    let mut lines: Vec<Line> = Vec::new();
+    for run in sorted {
+        let y = run.page_origin.1;
+        let x = run.page_origin.0;
+        let size = run.font_size.abs();
+        if let Some(line) = lines.last_mut() {
+            let tolerance = (0.35 * line.size.max(size)).max(1.0);
+            if (line.y - y).abs() <= tolerance {
+                if x < line.x {
+                    line.x = x;
+                }
+                line.text.push_str(&run.text);
+                line.size = line.size.max(size);
+                if !line.ops.contains(&run.id.op_index) {
+                    line.ops.push(run.id.op_index);
+                }
+                continue;
+            }
+        }
+        lines.push(Line {
+            y,
+            x,
+            size,
+            text: run.text,
+            ops: vec![run.id.op_index],
+        });
+    }
+    lines
+}
+
+fn plan_page_nodes(
+    lines: &[Line],
+    body: Option<f32>,
+    figure_ops: Vec<usize>,
+    counts: &mut AutotagCounts,
+) -> Vec<PlannedNode> {
+    let mut nodes: Vec<PlannedNode> = Vec::new();
+    let mut prev_y: Option<f32> = None;
+    let mut prev_size = 0.0f32;
+    let mut prev_kind = LineKind::None;
+
+    for line in lines {
+        let heading = body.and_then(|body| heading_role(line.size, body));
+        if let Some(role) = heading {
+            let merge = prev_kind == LineKind::Heading
+                && prev_y.is_some_and(|py| py - line.y <= 1.5 * line.size)
+                && nodes.last().is_some_and(|node| node.role == role);
+            if merge {
+                if let Some(last) = nodes.last_mut() {
+                    last.ops.extend(line.ops.iter().copied());
+                }
+            } else {
+                nodes.push(PlannedNode::leaf(role, line.ops.clone()));
+                counts.headings += 1;
+            }
+            prev_kind = LineKind::Heading;
+        } else if is_list_line(&line.text) {
+            let paragraph = PlannedNode::leaf("P", line.ops.clone());
+            let lbody = PlannedNode::container("LBody", vec![paragraph]);
+            let item = PlannedNode::container("LI", vec![lbody]);
+            let continues = prev_kind == LineKind::List
+                && prev_y.is_some_and(|py| py - line.y <= 1.7 * line.size);
+            if continues && nodes.last().is_some_and(|node| node.role == "L") {
+                if let Some(last) = nodes.last_mut() {
+                    last.children.push(item);
+                }
+            } else {
+                nodes.push(PlannedNode::container("L", vec![item]));
+            }
+            counts.list_items += 1;
+            prev_kind = LineKind::List;
+        } else {
+            let continues = prev_kind == LineKind::Paragraph
+                && prev_y.is_some_and(|py| py - line.y <= 1.5 * line.size.max(prev_size))
+                && (line.size - prev_size).abs() <= 0.75;
+            if continues && nodes.last().is_some_and(|node| node.role == "P") {
+                if let Some(last) = nodes.last_mut() {
+                    last.ops.extend(line.ops.iter().copied());
+                }
+            } else {
+                nodes.push(PlannedNode::leaf("P", line.ops.clone()));
+                counts.paragraphs += 1;
+            }
+            prev_kind = LineKind::Paragraph;
+        }
+        prev_y = Some(line.y);
+        prev_size = line.size;
+    }
+
+    for op in figure_ops {
+        nodes.push(PlannedNode::leaf("Figure", vec![op]));
+        counts.figures += 1;
+    }
+    nodes
+}
+
+fn image_ops(document: &Document, page_id: ObjectId, operations: &[Operation]) -> Vec<usize> {
+    let Some(resources) = crate::editor::textlocate::effective_resources(document, page_id) else {
+        return Vec::new();
+    };
+    let Some(xobjects_entry) = resources.get(b"XObject").ok() else {
+        return Vec::new();
+    };
+    let Ok((_, resolved)) = document.dereference(xobjects_entry) else {
+        return Vec::new();
+    };
+    let Ok(xobjects) = resolved.as_dict() else {
+        return Vec::new();
+    };
+    let mut ops = Vec::new();
+    for (index, operation) in operations.iter().enumerate() {
+        if operation.operator != "Do" {
+            continue;
+        }
+        let Some(name) = operation.operands.first().and_then(|o| o.as_name().ok()) else {
+            continue;
+        };
+        let Ok(entry) = xobjects.get(name) else {
+            continue;
+        };
+        let Ok((_, value)) = document.dereference(entry) else {
+            continue;
+        };
+        if let Ok(stream) = value.as_stream() {
+            if stream
+                .dict
+                .get(b"Subtype")
+                .ok()
+                .and_then(|o| o.as_name().ok())
+                == Some(b"Image")
+            {
+                ops.push(index);
+            }
+        }
+    }
+    ops
+}
+
+fn build_element_objects(
+    document: &mut Document,
+    node: &PlannedNode,
+    parent: Option<ObjectId>,
+    page_id: ObjectId,
+) {
+    let id = node
+        .id
+        .expect("node ids are assigned before objects are built");
+    let mut dict = Dictionary::new();
+    dict.set("Type", Object::Name(b"StructElem".to_vec()));
+    dict.set("S", Object::Name(node.role.as_bytes().to_vec()));
+    if let Some(parent) = parent {
+        dict.set("P", Object::Reference(parent));
+    }
+    dict.set("Pg", Object::Reference(page_id));
+    if node.children.is_empty() {
+        let mut kids: Vec<Object> = node
+            .mcids
+            .iter()
+            .map(|mcid| Object::Integer(*mcid))
+            .collect();
+        let k = if kids.len() == 1 {
+            kids.remove(0)
+        } else {
+            Object::Array(kids)
+        };
+        dict.set("K", k);
+    } else {
+        let mut kids = Vec::with_capacity(node.children.len());
+        for child in &node.children {
+            build_element_objects(document, child, Some(id), page_id);
+            kids.push(Object::Reference(child.id.expect("child ids are assigned")));
+        }
+        let k = if kids.len() == 1 {
+            kids.remove(0)
+        } else {
+            Object::Array(kids)
+        };
+        dict.set("K", k);
+    }
+    document.objects.insert(id, Object::Dictionary(dict));
+}
+
+/// Runs the deterministic autotag heuristics over every page and returns the new PDF bytes
+/// plus the summary (P3.15.3, design D6).
+///
+/// Only what the heuristics justify is tagged: headings by font size relative to the page's
+/// body size, baseline-grouped body lines as paragraphs, bullet/number-led lines as list
+/// items, and image XObjects as figures. Text inside Form XObjects, figures without an
+/// alternate text, and unreadable pages are reported in `left_untagged`; the document is
+/// never declared accessible. A document that already has a `/StructTreeRoot` is refused
+/// rather than overwritten, and a page with nothing to tag writes nothing.
+pub fn autotag_in_bytes(bytes: &[u8]) -> Result<(Vec<u8>, AutotagSummary), AppError> {
+    let mut document = Document::load_mem(bytes)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    if structure_root(&document).is_some() {
+        return Err(AppError::Other(
+            "this document already has a tag tree".to_string(),
+        ));
+    }
+
+    let pages: Vec<ObjectId> = document.get_pages().values().copied().collect();
+    let root_id = document.new_object_id();
+    let mut root_children: Vec<ObjectId> = Vec::new();
+    let mut nums: Vec<(i64, Vec<ObjectId>)> = Vec::new();
+    let mut counts = AutotagCounts::default();
+    let mut total_form_runs = 0usize;
+    let mut total_refused_forms = 0usize;
+    let mut skipped_pages = 0usize;
+
+    for (page_index, &page_id) in pages.iter().enumerate() {
+        let content = match crate::editor::textlocate::decoded_content(&document, page_id) {
+            Ok(content) => content,
+            Err(_) => {
+                skipped_pages += 1;
+                continue;
+            }
+        };
+        let runs = match crate::editor::textlocate::locate_runs(&document, page_id) {
+            Ok(runs) => runs,
+            Err(_) => {
+                skipped_pages += 1;
+                continue;
+            }
+        };
+        let mut text_runs = Vec::new();
+        for run in runs {
+            if run.xobject_refusal.is_some() {
+                total_refused_forms += 1;
+                continue;
+            }
+            if !run.id.xobject_path.is_empty() {
+                if !run.text.trim().is_empty() {
+                    total_form_runs += 1;
+                }
+                continue;
+            }
+            if run.text.trim().is_empty() || run.font_size == 0.0 {
+                continue;
+            }
+            text_runs.push(run);
+        }
+        let lines = lines_from_runs(text_runs);
+        let body = body_size(&lines);
+        let figure_ops = image_ops(&document, page_id, &content.operations);
+        let mut nodes = plan_page_nodes(&lines, body, figure_ops, &mut counts);
+        if nodes.is_empty() {
+            continue;
+        }
+
+        for node in &mut nodes {
+            node.assign_ids(&mut document);
+        }
+        let mut next_mcid = 0i64;
+        let mut parent_entries: Vec<ObjectId> = Vec::new();
+        let mut page_ops: HashMap<usize, (i64, String)> = HashMap::new();
+        for node in &mut nodes {
+            node.assign_mcids(&mut next_mcid, &mut parent_entries, &mut page_ops);
+        }
+
+        let mut wrapped: Vec<Operation> = Vec::with_capacity(content.operations.len());
+        for (index, operation) in content.operations.into_iter().enumerate() {
+            if let Some((mcid, role)) = page_ops.get(&index) {
+                let mut tag = Dictionary::new();
+                tag.set("MCID", Object::Integer(*mcid));
+                wrapped.push(Operation::new(
+                    "BDC",
+                    vec![
+                        Object::Name(role.as_bytes().to_vec()),
+                        Object::Dictionary(tag),
+                    ],
+                ));
+                wrapped.push(operation);
+                wrapped.push(Operation::new("EMC", vec![]));
+                continue;
+            }
+            wrapped.push(operation);
+        }
+        let encoded = Content {
+            operations: wrapped,
+        }
+        .encode()
+        .map_err(|error| AppError::Other(format!("could not re-encode page content: {error}")))?;
+        document
+            .change_page_content(page_id, encoded)
+            .map_err(|error| AppError::Other(format!("could not replace page content: {error}")))?;
+
+        let struct_parents = page_index as i64;
+        if let Ok(page_dict) = document
+            .get_object_mut(page_id)
+            .and_then(Object::as_dict_mut)
+        {
+            page_dict.set("StructParents", Object::Integer(struct_parents));
+        }
+
+        for node in &nodes {
+            build_element_objects(&mut document, node, Some(root_id), page_id);
+            root_children.push(node.id.expect("node ids are assigned"));
+        }
+        nums.push((struct_parents, parent_entries));
+    }
+
+    if root_children.is_empty() {
+        return Err(AppError::Other(
+            "autotag found no text or images it could tag".to_string(),
+        ));
+    }
+
+    let mut root = Dictionary::new();
+    root.set("Type", Object::Name(b"StructElem".to_vec()));
+    root.set("S", Object::Name(b"Document".to_vec()));
+    let root_k = if root_children.len() == 1 {
+        Object::Reference(root_children[0])
+    } else {
+        Object::Array(root_children.into_iter().map(Object::Reference).collect())
+    };
+    root.set("K", root_k);
+    document.objects.insert(root_id, Object::Dictionary(root));
+
+    let mut nums_objects = Vec::new();
+    for (key, entries) in nums {
+        nums_objects.push(Object::Integer(key));
+        nums_objects.push(Object::Array(
+            entries.into_iter().map(Object::Reference).collect(),
+        ));
+    }
+    let parent_tree_id = document.new_object_id();
+    let mut parent_tree = Dictionary::new();
+    parent_tree.set("Nums", Object::Array(nums_objects));
+    document
+        .objects
+        .insert(parent_tree_id, Object::Dictionary(parent_tree));
+
+    let struct_root_id = document.new_object_id();
+    let mut struct_root = Dictionary::new();
+    struct_root.set("Type", Object::Name(b"StructTreeRoot".to_vec()));
+    struct_root.set("K", Object::Reference(root_id));
+    struct_root.set("ParentTree", Object::Reference(parent_tree_id));
+    document
+        .objects
+        .insert(struct_root_id, Object::Dictionary(struct_root));
+
+    let catalog_id = document
+        .trailer
+        .get(b"Root")
+        .ok()
+        .and_then(|object| object.as_reference().ok())
+        .ok_or_else(|| AppError::Other("the PDF has no catalog".to_string()))?;
+    match document
+        .get_object_mut(catalog_id)
+        .and_then(Object::as_dict_mut)
+    {
+        Ok(catalog) => {
+            catalog.set("StructTreeRoot", Object::Reference(struct_root_id));
+        }
+        Err(_) => {
+            return Err(AppError::Other(
+                "the PDF catalog is not a dictionary".to_string(),
+            ))
+        }
+    }
+
+    document.renumber_objects();
+    document.compress();
+    let mut out = Vec::new();
+    document
+        .save_to(&mut out)
+        .map_err(|error| AppError::Other(format!("could not write PDF: {error}")))?;
+    let tree = read_tree(&out)?;
+    if !tree.has_tree {
+        return Err(AppError::Other(
+            "autotag wrote a tree that could not be read back".to_string(),
+        ));
+    }
+
+    let mut left_untagged = Vec::new();
+    if total_form_runs > 0 {
+        left_untagged.push(format!(
+            "{total_form_runs} text run(s) inside Form XObjects were left untagged"
+        ));
+    }
+    if total_refused_forms > 0 {
+        left_untagged.push(format!(
+            "{total_refused_forms} form(s) could not be read and were left untagged"
+        ));
+    }
+    if counts.figures > 0 {
+        left_untagged.push(format!(
+            "{} figure(s) have no alternate text (/Alt) — add it in the panel",
+            counts.figures
+        ));
+    }
+    if skipped_pages > 0 {
+        left_untagged.push(format!(
+            "{skipped_pages} page(s) could not be read and were left untagged"
+        ));
+    }
+
+    Ok((
+        out,
+        AutotagSummary {
+            headings: counts.headings,
+            paragraphs: counts.paragraphs,
+            list_items: counts.list_items,
+            figures: counts.figures,
+            left_untagged,
+        },
+    ))
+}
+
+/// Runs autotag and writes the result to a new sibling copy (P3.15.3, design D10).
+///
+/// The original is only read; the returned tree is read from the written bytes.
+pub fn autotag_to<F>(source: &Path, target: &Path, exists: F) -> Result<AutotagOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    let source_bytes = std::fs::read(source)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let (bytes, summary) = autotag_in_bytes(&source_bytes)?;
+    let final_path = if exists(target) {
+        crate::editor::save::next_edited_path(target, exists)?
+    } else {
+        target.to_path_buf()
+    };
+    crate::editor::save::write_atomically(&final_path, &bytes)?;
+    let written = std::fs::read(&final_path).map_err(|error| {
+        AppError::Other(format!("could not read {}: {error}", final_path.display()))
+    })?;
+    Ok(AutotagOutcome {
+        path: final_path.to_string_lossy().to_string(),
+        tree: read_tree(&written)?,
+        summary,
     })
 }

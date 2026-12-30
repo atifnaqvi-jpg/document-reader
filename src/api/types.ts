@@ -1097,3 +1097,19 @@ export interface ReorderOutcome {
   path: string;
   tree: AccessibilityTree;
 }
+
+/** What autotag tagged, and what it honestly left untagged (P3.15.3). */
+export interface AutotagSummary {
+  headings: number;
+  paragraphs: number;
+  listItems: number;
+  figures: number;
+  leftUntagged: string[];
+}
+
+/** The result of autotag: the new copy, its tree, and the tagged/left summary (P3.15.3). */
+export interface AutotagOutcome {
+  path: string;
+  tree: AccessibilityTree;
+  summary: AutotagSummary;
+}

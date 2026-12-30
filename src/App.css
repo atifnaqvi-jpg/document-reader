@@ -2474,3 +2474,22 @@ button:disabled {
 .a11y-reorder-message {
   color: #166534;
 }
+
+/* P3.15.3 — autotag and its summary. */
+.a11y-autotag {
+  margin: 8px 0;
+}
+
+.a11y-autotag-summary {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.a11y-autotag-summary p {
+  margin: 2px 0;
+}
+
+.a11y-autotag-summary ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
