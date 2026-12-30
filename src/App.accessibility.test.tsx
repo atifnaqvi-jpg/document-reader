@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
 import type {
+  AccessibilityCheck,
   AccessibilityTree,
   LibraryEntry,
   PageTextRun,
@@ -346,5 +347,135 @@ describe("P3.15.3 — autotag", () => {
     expect(within(tree).getByRole("button", { name: "H1: Title" })).toBeInTheDocument();
     expect(within(tree).getByRole("button", { name: "Figure: A chart" })).toBeInTheDocument();
     expect(screen.queryByTestId("a11y-no-tree")).toBeNull();
+  });
+});
+
+const CHECK_WITH_FINDINGS: AccessibilityCheck = {
+  lang: null,
+  title: null,
+  findings: [
+    {
+      code: "NO_LANG",
+      severity: "error",
+      page: null,
+      object: "Catalog",
+      message:
+        "The document declares no language (/Lang); a screen reader does not know how to pronounce its text.",
+    },
+    {
+      code: "NO_ALT",
+      severity: "error",
+      page: 0,
+      object: "Figure: A chart",
+      message:
+        "A figure has no alternate text (/Alt); a screen reader cannot describe its content.",
+    },
+  ],
+  notChecked: [
+    {
+      code: "CONTRAST",
+      message: "Contrast is not checked: DocuPro does not assess colour contrast.",
+    },
+  ],
+};
+
+describe("P3.15.4 — the checker, the report, and the pending edits", () => {
+  it("the checker lists its findings and the report is written", async () => {
+    backend = shell(TAGGED_TREE);
+    backend.on("check_accessibility", () => CHECK_WITH_FINDINGS);
+    backend.on("export_accessibility_report", () => ({
+      path: "/books/maastricht accessibility report.html",
+    }));
+    render(<Root />);
+    await openAccessibilityPanel();
+
+    // The checker runs on demand: nothing is checked merely because the panel opened.
+    expect(backend.callsTo("check_accessibility")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(backend!.callsTo("check_accessibility")).toEqual([
+        { documentId: "maastricht" },
+      ]),
+    );
+    const findings = await screen.findByTestId("a11y-findings");
+    expect(findings).toHaveTextContent("NO_LANG");
+    expect(findings).toHaveTextContent("Catalog");
+    expect(findings).toHaveTextContent("NO_ALT");
+    expect(findings).toHaveTextContent("page 1");
+    expect(findings).toHaveTextContent("Figure: A chart");
+
+    // "Not checked" is listed as a finding about the checker, not a pass.
+    const notChecked = await screen.findByTestId("a11y-not-checked");
+    expect(notChecked).toHaveTextContent("Not checked");
+    expect(notChecked).toHaveTextContent("CONTRAST");
+    expect(notChecked).toHaveTextContent("Contrast is not checked");
+
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
+    await waitFor(() =>
+      expect(backend!.callsTo("export_accessibility_report")).toEqual([
+        { documentId: "maastricht" },
+      ]),
+    );
+    expect(await screen.findByTestId("a11y-report-path")).toHaveTextContent(
+      "Report written to /books/maastricht accessibility report.html",
+    );
+  });
+
+  it("saves the pending language, title and alt edits in one new copy", async () => {
+    backend = shell(TAGGED_TREE);
+    backend.on("check_accessibility", () => CHECK_WITH_FINDINGS);
+    backend.on("save_accessibility_changes", () => ({
+      path: "/books/maastricht (edited).pdf",
+      tree: TAGGED_TREE,
+      check: {
+        lang: "en-US",
+        title: "Maastricht guide",
+        findings: [],
+        notChecked: CHECK_WITH_FINDINGS.notChecked,
+      },
+    }));
+    render(<Root />);
+    await openAccessibilityPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await screen.findByTestId("a11y-findings");
+    fireEvent.change(screen.getByLabelText("Document language"), {
+      target: { value: "en-US" },
+    });
+    fireEvent.change(screen.getByLabelText("Document title"), {
+      target: { value: "Maastricht guide" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("tree", { name: "Tags tree" })).getByRole("button", {
+        name: "Figure: A chart",
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Alternate text for Figure"), {
+      target: { value: "A chart of the city" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save accessibility changes" }),
+    );
+    await waitFor(() =>
+      expect(backend!.callsTo("save_accessibility_changes")).toEqual([
+        {
+          documentId: "maastricht",
+          changes: {
+            lang: "en-US",
+            title: "Maastricht guide",
+            alt: [{ nodeId: 3, alt: "A chart of the city" }],
+          },
+        },
+      ]),
+    );
+    expect(await screen.findByTestId("a11y-save-message")).toHaveTextContent(
+      "Written to /books/maastricht (edited).pdf",
+    );
+    // After the save the returned check clears the findings.
+    expect(await screen.findByTestId("a11y-findings")).toHaveTextContent(
+      "No findings from DocuPro's checks.",
+    );
   });
 });

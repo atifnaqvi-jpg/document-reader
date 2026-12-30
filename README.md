@@ -80,6 +80,9 @@ only if it is missing.
   affordance, merged-run fit.
 - ✅ **v1.12.0** — on-page text editing: rail mode, inline box, live preview, refusal at the
   box, panel-list fallback.
+- ✅ **v1.13.0** — accessibility suite: tags tree, reading-order overlay with reorder, autotag
+  to a new copy, and an on-demand accessibility checker with an HTML report (awaiting the
+  installer hand test).
 
 ## Stack
 
@@ -89,7 +92,7 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.12.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.13.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
 an audit trail, organised, compressed, and filled. 1.7.0 delivered the UX shell (Home, tabs,
 icon rail, All-tools catalogue) and 1.8.0 the view modes and thumbnails; the optional-later
@@ -222,7 +225,7 @@ cd src-tauri && PDFIUM_LIBRARY_PATH="$PWD/resources/libpdfium.so" \
   cargo test -- --include-ignored
 ```
 
-With the variable set, the full suite is **1537 passed, 0 ignored** (the pinned
+With the variable set, the full suite is **1546 passed, 0 ignored** (the pinned
 count the gate asserts). Without it the PDFium-backed tests fail with
 `PdfiumUnavailable` rather than skipping, because this shape asks libtest to run
 them. The Windows job in `ci.yml` fetches `pdfium.dll` and runs with the variable

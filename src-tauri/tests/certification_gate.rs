@@ -168,6 +168,9 @@ const GOVERNED: &[(&str, &str)] = &[
     // P3.15.3: autotag writes a `/StructTreeRoot` and wraps page content in marked-content
     // sequences, so it is the same content edit and refused at every level.
     ("autotag_document", "Content"),
+    // P3.15.4: saving the pending accessibility edits rewrites the catalog /Lang, the Info
+    // /Title and structure-element /Alt values in a new copy; the same content edit.
+    ("save_accessibility_changes", "Content"),
 ];
 
 #[test]

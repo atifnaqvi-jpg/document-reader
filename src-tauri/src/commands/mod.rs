@@ -1590,6 +1590,57 @@ pub fn autotag_document(
     })
 }
 
+/// Runs the accessibility checker on demand (P3.15.4, design D7).
+///
+/// Read-only: it reports the named checks and what could not be assessed; it never writes.
+#[tauri::command]
+pub fn check_accessibility(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::accessibility::AccessibilityCheck, AppError> {
+    let path = document_path(&db, &document_id)?;
+    let bytes = std::fs::read(&path)
+        .map_err(|error| AppError::Other(format!("could not read {path}: {error}")))?;
+    crate::editor::accessibility::check_in_bytes(&bytes)
+}
+
+/// Writes the accessibility report as a self-contained HTML file beside the document
+/// (P3.15.4, design D8). The document itself is only read.
+#[tauri::command]
+pub fn export_accessibility_report(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::accessibility::AccessibilityReportOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::accessibility::export_report_to(Path::new(&path), now(), |candidate| {
+        candidate.exists()
+    })
+}
+
+/// Saves the pending `/Lang`, `/Title` and `/Alt` edits in one new sibling copy
+/// (P3.15.4, design D9/D10).
+#[tauri::command]
+pub fn save_accessibility_changes(
+    db: State<'_, Db>,
+    document_id: String,
+    changes: crate::editor::accessibility::AccessibilityChanges,
+) -> Result<crate::editor::accessibility::AccessibilitySaveOutcome, AppError> {
+    let path = document_path(&db, &document_id)?;
+    crate::editor::protect::read_only_guard(Path::new(&path))?;
+    refuse_if_certification_forbids(
+        &path,
+        crate::editor::signature::editpolicy::EditKind::Content,
+    )?;
+    let target =
+        crate::editor::save::next_edited_path(Path::new(&path), |candidate| candidate.exists())?;
+    crate::editor::accessibility::save_changes_to(
+        Path::new(&path),
+        &target,
+        &changes,
+        |candidate| candidate.exists(),
+    )
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

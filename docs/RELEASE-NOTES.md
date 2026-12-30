@@ -22,11 +22,46 @@ record. Release tags keep their names.
 ## 1.13.0 — Accessibility suite
 
 **DocuPro 1.13.0 — the accessibility suite.** The P3.15 phase
-(`docs/P3.15-accessibility-suite-DESIGN.md`) adds the accessibility layer: the tags tree of a
+(`docs/P3.15-accessibility-suite-DESIGN.md`) adds the accessibility layer: the tag tree of a
 PDF's structure, the reading-order overlay with reorder, autotag of an untagged document to a new
-copy, and the on-demand accessibility checker with its HTML report. P3.15.1 adds the tags tree
-(role + preview, a details strip, and click-to-highlight of a node's content); the remaining rows
-land in this version before the section is finalised at close-out.
+copy, and the on-demand accessibility checker with its HTML report and document-language, title
+and alternate-text edits. Still Windows-only, offline, local-first.
+
+**Awaiting the installer hand test (Q9).** The gate is green and all four rows have landed, but
+no installer built from this tree has been confirmed by the user yet. The phase closes only when
+the user hand-tests the installer.
+
+### What the reader gains
+
+- **The tags tree** (P3.15.1): **All tools → Accessibility check and tags** opens the
+  Accessibility panel, which reads the document's `/StructTreeRoot` and shows the tree (role +
+  preview), a details strip (role, `/Alt`, reading position) and a click-to-highlight of the
+  node's content on the page. A document with no tag tree says so.
+- **Reading order and reorder** (P3.15.2): the reading-order overlay numbers the leaf
+  text-bearing tag nodes on the page in the tree's `/K` order (a subtree moves as one unit);
+  **Move up** / **Move down** (or Alt+↑/↓) writes the new order to a new sibling copy.
+- **Autotag** (P3.15.3): a deterministic heuristics pass tags headings, paragraphs, lists and
+  image figures, wraps page content in MCIDs and writes a `/StructTreeRoot` to a new copy, with
+  an honest summary of what was tagged and what was left untagged (Form XObject text, figures
+  without `/Alt`).
+- **The accessibility checker and report** (P3.15.4): **Check** runs on demand and names each
+  finding with a code — `NO_TAGS`, `NO_LANG`, `NO_TITLE`, `NO_ALT`, `NO_TABLE_HEADER`,
+  `NO_FORM_LABEL`, `READING_ORDER` — with the page, the object and why it matters. Checks it
+  cannot assess (colour contrast, screen-reader simulation) are listed as **"not checked"**, not
+  as passes. **Export report** writes a self-contained HTML file beside the document (no
+  scripts, no network).
+- **Language, title and alternate-text edits** (P3.15.4): the panel's **Document language**
+  (`/Lang`), **Document title** (`/Title`) and a node's **Alternate text** (`/Alt`) are
+  collected as pending edits, and **Save accessibility changes** writes them in one new copy.
+
+### What this release does not claim
+
+- No PDF/UA or WCAG certification, no veraPDF, no screen-reader simulation: the checker is
+  DocuPro's own list of checks and the report says so.
+- Autotag proposes structure; it never certifies a document as accessible, and a no-tree
+  document is never given a fabricated reading order.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
 
 The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
 

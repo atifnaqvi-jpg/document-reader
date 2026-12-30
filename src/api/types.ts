@@ -1113,3 +1113,54 @@ export interface AutotagOutcome {
   tree: AccessibilityTree;
   summary: AutotagSummary;
 }
+
+// --- P3.15.4: accessibility checker, report and pending edits ----------------
+
+/** One accessibility checker finding: a named check code, its page/object and why it matters. */
+export interface CheckFinding {
+  code: string;
+  severity: "error" | "warning" | "info";
+  /** 0-based page index, or null when the finding is about the whole document. */
+  page: number | null;
+  object: string;
+  message: string;
+}
+
+/** A check that could not be assessed: reported as "not checked", never as a pass. */
+export interface CheckNotAssessed {
+  code: string;
+  message: string;
+}
+
+/** The result of the on-demand accessibility checker (P3.15.4). */
+export interface AccessibilityCheck {
+  lang: string | null;
+  title: string | null;
+  findings: CheckFinding[];
+  notChecked: CheckNotAssessed[];
+}
+
+/** An /Alt edit for one tag-tree node. */
+export interface AltEdit {
+  nodeId: number;
+  alt: string;
+}
+
+/** The pending accessibility edits, written together in one new copy (P3.15.4). */
+export interface AccessibilityChanges {
+  lang?: string;
+  title?: string;
+  alt?: AltEdit[];
+}
+
+/** The result of saving the pending edits: the new copy, its tree and its check (P3.15.4). */
+export interface AccessibilitySaveOutcome {
+  path: string;
+  tree: AccessibilityTree;
+  check: AccessibilityCheck;
+}
+
+/** Where the exported HTML accessibility report was written (P3.15.4). */
+export interface AccessibilityReportOutcome {
+  path: string;
+}

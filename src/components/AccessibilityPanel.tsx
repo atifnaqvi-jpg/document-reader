@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   autotagDocument,
+  checkAccessibility,
+  exportAccessibilityReport,
   getAccessibilityTree,
   getPageTextRuns,
   moveReadingOrderNode,
+  saveAccessibilityChanges,
   toAppError,
 } from "../api/invoke";
 import type {
+  AccessibilityChanges,
+  AccessibilityCheck,
   AccessibilityTree,
   AccessibilityTreeNode,
   AutotagOutcome,
@@ -150,6 +155,18 @@ export function AccessibilityPanel({
   const [autotagRunning, setAutotagRunning] = useState(false);
   const [autotagOutcome, setAutotagOutcome] = useState<AutotagOutcome | null>(null);
   const [autotagError, setAutotagError] = useState<string | null>(null);
+  const [check, setCheck] = useState<AccessibilityCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [reportMessage, setReportMessage] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [pendingLang, setPendingLang] = useState<string | null>(null);
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null);
+  const [pendingAlt, setPendingAlt] = useState<Record<number, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!documentId) {
@@ -162,6 +179,14 @@ export function AccessibilityPanel({
     setTree(null);
     setSelectedId(null);
     setCollapsed(new Set());
+    setCheck(null);
+    setPendingLang(null);
+    setPendingTitle(null);
+    setPendingAlt({});
+    setSaveMessage(null);
+    setSaveError(null);
+    setReportMessage(null);
+    setExportError(null);
     getAccessibilityTree(documentId)
       .then((next) => {
         if (!cancelled) setTree(next);
@@ -288,6 +313,81 @@ export function AccessibilityPanel({
     }
   }, [documentId]);
 
+  const runCheck = useCallback(async () => {
+    if (!documentId) return;
+    setChecking(true);
+    setCheckError(null);
+    try {
+      const result = await checkAccessibility(documentId);
+      setCheck(result);
+      setPendingLang(null);
+      setPendingTitle(null);
+      setPendingAlt({});
+    } catch (caught) {
+      setCheckError(toAppError(caught).message);
+    } finally {
+      setChecking(false);
+    }
+  }, [documentId]);
+
+  const runExport = useCallback(async () => {
+    if (!documentId) return;
+    setExporting(true);
+    setExportError(null);
+    setReportMessage(null);
+    try {
+      const outcome = await exportAccessibilityReport(documentId);
+      setReportMessage(`Report written to ${outcome.path}`);
+    } catch (caught) {
+      setExportError(toAppError(caught).message);
+    } finally {
+      setExporting(false);
+    }
+  }, [documentId]);
+
+  const buildChanges = useCallback((): AccessibilityChanges | null => {
+    const changes: AccessibilityChanges = {};
+    let any = false;
+    if (pendingLang !== null && pendingLang.trim() !== "") {
+      changes.lang = pendingLang.trim();
+      any = true;
+    }
+    if (pendingTitle !== null && pendingTitle.trim() !== "") {
+      changes.title = pendingTitle.trim();
+      any = true;
+    }
+    const alt = Object.entries(pendingAlt)
+      .filter(([, value]) => value.trim() !== "")
+      .map(([id, value]) => ({ nodeId: Number(id), alt: value.trim() }));
+    if (alt.length > 0) {
+      changes.alt = alt;
+      any = true;
+    }
+    return any ? changes : null;
+  }, [pendingLang, pendingTitle, pendingAlt]);
+
+  const runSave = useCallback(async () => {
+    if (!documentId) return;
+    const changes = buildChanges();
+    if (!changes) return;
+    setSaving(true);
+    setSaveError(null);
+    setSaveMessage(null);
+    try {
+      const outcome = await saveAccessibilityChanges(documentId, changes);
+      setTree(outcome.tree);
+      setCheck(outcome.check);
+      setPendingLang(null);
+      setPendingTitle(null);
+      setPendingAlt({});
+      setSaveMessage(`Written to ${outcome.path}`);
+    } catch (caught) {
+      setSaveError(toAppError(caught).message);
+    } finally {
+      setSaving(false);
+    }
+  }, [documentId, buildChanges]);
+
   // Alt+Up / Alt+Down moves the selected node, the keyboard form of the panel's buttons.
   useEffect(() => {
     if (!selected) return;
@@ -360,6 +460,108 @@ export function AccessibilityPanel({
           </div>
         ) : null}
       </div>
+      <div className="a11y-checker">
+        <button
+          type="button"
+          disabled={!documentId || checking}
+          onClick={() => void runCheck()}
+        >
+          Check
+        </button>
+        <button
+          type="button"
+          disabled={!documentId || exporting}
+          onClick={() => void runExport()}
+        >
+          Export report
+        </button>
+        {checkError ? (
+          <p className="accessibility-error" role="alert">
+            Could not check accessibility: {checkError}
+          </p>
+        ) : null}
+        {reportMessage ? (
+          <p className="a11y-report-message" data-testid="a11y-report-path">
+            {reportMessage}
+          </p>
+        ) : null}
+        {exportError ? (
+          <p className="accessibility-error" role="alert">
+            Could not export the report: {exportError}
+          </p>
+        ) : null}
+        {check ? (
+          <div className="a11y-findings" data-testid="a11y-findings">
+            {check.findings.length === 0 ? (
+              <p>No findings from DocuPro&apos;s checks.</p>
+            ) : (
+              <ul>
+                {check.findings.map((finding, index) => (
+                  <li key={index} data-testid="a11y-finding">
+                    <span className="a11y-code">{finding.code}</span>{" "}
+                    <span className="a11y-severity">{finding.severity}</span>{" "}
+                    {finding.page !== null ? (
+                      <span className="a11y-page">page {finding.page + 1}</span>
+                    ) : null}{" "}
+                    <strong>{finding.object}</strong> — {finding.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+        {check ? (
+          <div className="a11y-not-checked" data-testid="a11y-not-checked">
+            <p>Not checked:</p>
+            <ul>
+              {check.notChecked.map((item, index) => (
+                <li key={index}>
+                  <span className="a11y-code">{item.code}</span> {item.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {check ? (
+          <div className="a11y-document-edits">
+            <label>
+              Document language
+              <input
+                aria-label="Document language"
+                value={pendingLang ?? check.lang ?? ""}
+                onChange={(event) => setPendingLang(event.target.value)}
+              />
+            </label>
+            <label>
+              Document title
+              <input
+                aria-label="Document title"
+                value={pendingTitle ?? check.title ?? ""}
+                onChange={(event) => setPendingTitle(event.target.value)}
+              />
+            </label>
+          </div>
+        ) : null}
+        <div className="a11y-save">
+          <button
+            type="button"
+            disabled={!documentId || saving || buildChanges() === null}
+            onClick={() => void runSave()}
+          >
+            Save accessibility changes
+          </button>
+          {saveMessage ? (
+            <p className="a11y-save-message" data-testid="a11y-save-message">
+              {saveMessage}
+            </p>
+          ) : null}
+          {saveError ? (
+            <p className="accessibility-error" role="alert">
+              Could not save accessibility changes: {saveError}
+            </p>
+          ) : null}
+        </div>
+      </div>
       {error ? (
         <p className="accessibility-error muted" role="alert">
           Could not read the tag tree: {error}
@@ -388,6 +590,19 @@ export function AccessibilityPanel({
               <p>Role: {selected.role}</p>
               <p>Alternate text: {selected.alt ?? "(none)"}</p>
               <p>Reading position: {selected.readingPosition ?? "—"}</p>
+              <label>
+                Alternate text
+                <input
+                  aria-label={`Alternate text for ${selected.role}`}
+                  value={pendingAlt[selected.id] ?? selected.alt ?? ""}
+                  onChange={(event) =>
+                    setPendingAlt((current) => ({
+                      ...current,
+                      [selected.id]: event.target.value,
+                    }))
+                  }
+                />
+              </label>
               <div className="a11y-order-controls">
                 <button
                   type="button"

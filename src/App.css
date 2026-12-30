@@ -2493,3 +2493,42 @@ button:disabled {
   margin: 4px 0;
   padding-left: 18px;
 }
+
+.a11y-checker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.a11y-findings ul,
+.a11y-not-checked ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.a11y-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+}
+
+.a11y-severity,
+.a11y-page {
+  color: var(--muted, #57606a);
+  font-size: 0.9em;
+}
+
+.a11y-document-edits,
+.a11y-save {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.a11y-document-edits label,
+.a11y-details label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.9em;
+}

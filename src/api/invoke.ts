@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
+  AccessibilityChanges,
+  AccessibilityCheck,
+  AccessibilityReportOutcome,
+  AccessibilitySaveOutcome,
   AccessibilityTree,
   AutotagOutcome,
   ReadingOrderDirection,
@@ -987,3 +991,21 @@ export const moveReadingOrderNode = (
 /** Runs autotag and writes a `/StructTreeRoot` to a new sibling copy (P3.15.3). */
 export const autotagDocument = (documentId: string) =>
   invoke<AutotagOutcome>("autotag_document", { documentId });
+
+/** Runs the accessibility checker on demand (P3.15.4). */
+export const checkAccessibility = (documentId: string) =>
+  invoke<AccessibilityCheck>("check_accessibility", { documentId });
+
+/** Exports the accessibility report as a self-contained HTML file beside the document (P3.15.4). */
+export const exportAccessibilityReport = (documentId: string) =>
+  invoke<AccessibilityReportOutcome>("export_accessibility_report", { documentId });
+
+/** Saves the pending /Lang, /Title and /Alt edits in one new copy (P3.15.4). */
+export const saveAccessibilityChanges = (
+  documentId: string,
+  changes: AccessibilityChanges,
+) =>
+  invoke<AccessibilitySaveOutcome>("save_accessibility_changes", {
+    documentId,
+    changes,
+  });

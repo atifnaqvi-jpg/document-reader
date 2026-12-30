@@ -6,8 +6,9 @@
 //! A document with no structure tree says so rather than inventing one.
 
 use document_reader_lib::editor::accessibility::{
-    autotag_in_bytes, autotag_to, move_node_in_bytes, read_tree, reorder_to, MoveDirection,
-    NodeContent,
+    apply_changes_in_bytes, autotag_in_bytes, autotag_to, check_in_bytes, export_report_to,
+    move_node_in_bytes, read_tree, reorder_to, save_changes_to, AccessibilityChanges, AltEdit,
+    MoveDirection, NodeContent,
 };
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
@@ -893,4 +894,499 @@ fn a_page_with_nothing_to_tag_refuses_autotag() {
         error.to_string().contains("no text or images"),
         "the refusal says why it wrote nothing: {error}"
     );
+}
+
+fn tagged_with_lang_and_title() -> Vec<u8> {
+    let mut document = tagged_document();
+    let catalog_id = document
+        .trailer
+        .get(b"Root")
+        .expect("root")
+        .as_reference()
+        .expect("root reference");
+    let catalog = document
+        .get_object_mut(catalog_id)
+        .and_then(Object::as_dict_mut)
+        .expect("catalog dictionary");
+    catalog.set("Lang", Object::string_literal("en-US"));
+    let info_id = document.add_object(dictionary! {
+        "Title" => Object::string_literal("Accessible sample"),
+    });
+    document.trailer.set("Info", Object::Reference(info_id));
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).expect("fixture writes");
+    bytes
+}
+
+/// A document with every checkable defect the named checks cover: a figure without /Alt, a
+/// table without a header cell (and a second table that has one), and one unlabelled form
+/// field (and a second field that is labelled).
+fn defects_document() -> Document {
+    let mut document = Document::with_version("1.7");
+    let pages_id = document.new_object_id();
+    let font_id = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let resources_id = document.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => font_id },
+    });
+    let content_id = document.add_object(page_body(vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 12.into()]),
+        Operation::new(
+            "BDC",
+            vec!["P".into(), Object::Dictionary(dictionary! { "MCID" => 0 })],
+        ),
+        Operation::new("Td", vec![72.into(), 700.into()]),
+        Operation::new("Tj", vec![Object::string_literal("Title")]),
+        Operation::new("EMC", vec![]),
+        Operation::new(
+            "BDC",
+            vec!["P".into(), Object::Dictionary(dictionary! { "MCID" => 1 })],
+        ),
+        Operation::new("Td", vec![0.into(), (-30).into()]),
+        Operation::new("Tj", vec![Object::string_literal("Body text")]),
+        Operation::new("EMC", vec![]),
+        Operation::new(
+            "BDC",
+            vec!["P".into(), Object::Dictionary(dictionary! { "MCID" => 2 })],
+        ),
+        Operation::new("Td", vec![0.into(), (-30).into()]),
+        Operation::new("Tj", vec![Object::string_literal("Graphic")]),
+        Operation::new("EMC", vec![]),
+        Operation::new("ET", vec![]),
+    ]));
+    let page_id = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Contents" => content_id,
+        "Resources" => resources_id,
+        "StructParents" => 0,
+    });
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page_id)],
+            "Count" => 1,
+        }),
+    );
+
+    let root_id = document.new_object_id();
+    let heading = document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => "H1",
+        "P" => root_id,
+        "K" => 0,
+    });
+    let paragraph = document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => "P",
+        "P" => root_id,
+        "K" => 1,
+    });
+    let figure = document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => "Figure",
+        "P" => root_id,
+        "K" => 2,
+    });
+
+    let bad_table_id = document.new_object_id();
+    let bad_row_id = document.new_object_id();
+    let bad_cell = document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => "TD",
+        "P" => bad_row_id,
+    });
+    document.objects.insert(
+        bad_row_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "P" => bad_table_id,
+            "K" => vec![Object::Reference(bad_cell)],
+        }),
+    );
+    document.objects.insert(
+        bad_table_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Table",
+            "P" => root_id,
+            "K" => vec![Object::Reference(bad_row_id)],
+        }),
+    );
+
+    let good_table_id = document.new_object_id();
+    let good_row_id = document.new_object_id();
+    let header_cell = document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => "TH",
+        "P" => good_row_id,
+    });
+    document.objects.insert(
+        good_row_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "P" => good_table_id,
+            "K" => vec![Object::Reference(header_cell)],
+        }),
+    );
+    document.objects.insert(
+        good_table_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Table",
+            "P" => root_id,
+            "K" => vec![Object::Reference(good_row_id)],
+        }),
+    );
+
+    document.objects.insert(
+        root_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => vec![
+                Object::Reference(heading),
+                Object::Reference(paragraph),
+                Object::Reference(figure),
+                Object::Reference(bad_table_id),
+                Object::Reference(good_table_id),
+            ],
+        }),
+    );
+    let per_page = document.add_object(Object::Array(vec![
+        Object::Reference(heading),
+        Object::Reference(paragraph),
+        Object::Reference(figure),
+    ]));
+    let parent_tree = document.add_object(dictionary! {
+        "Nums" => vec![0.into(), Object::Reference(per_page)],
+    });
+    let structure_root = document.add_object(dictionary! {
+        "Type" => "StructTreeRoot",
+        "K" => Object::Reference(root_id),
+        "ParentTree" => parent_tree,
+    });
+
+    let labelled = document.add_object(dictionary! {
+        "Type" => "Annot",
+        "FT" => "Tx",
+        "T" => Object::string_literal("Name"),
+        "TU" => Object::string_literal("Your name"),
+        "P" => Object::Reference(page_id),
+    });
+    let unlabelled = document.add_object(dictionary! {
+        "Type" => "Annot",
+        "FT" => "Tx",
+        "T" => Object::string_literal("Untitled"),
+        "P" => Object::Reference(page_id),
+    });
+    let acroform = dictionary! {
+        "Fields" => vec![
+            Object::Reference(labelled),
+            Object::Reference(unlabelled),
+        ],
+    };
+
+    let info_id = document.add_object(dictionary! {
+        "Title" => Object::string_literal("Sample"),
+    });
+    document.trailer.set("Info", Object::Reference(info_id));
+    let catalog_id = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+        "StructTreeRoot" => structure_root,
+        "AcroForm" => Object::Dictionary(acroform),
+        "Lang" => Object::string_literal("en-US"),
+    });
+    document.trailer.set("Root", catalog_id);
+    document
+}
+
+#[test]
+fn the_checker_reports_no_tags_no_lang_no_title_and_marks_what_is_not_checked() {
+    let check = check_in_bytes(&untagged_bytes()).expect("untagged document checks");
+    let codes: Vec<&str> = check.findings.iter().map(|f| f.code.as_str()).collect();
+    for expected in ["NO_TAGS", "NO_LANG", "NO_TITLE"] {
+        assert!(
+            codes.contains(&expected),
+            "the checker reports {expected}: {codes:?}"
+        );
+    }
+    assert_eq!(check.lang, None);
+    assert_eq!(check.title, None);
+    let no_tags = check
+        .findings
+        .iter()
+        .find(|finding| finding.code == "NO_TAGS")
+        .expect("the no-tags finding");
+    assert_eq!(no_tags.object, "Document");
+    assert!(
+        no_tags.message.contains("screen reader"),
+        "{}",
+        no_tags.message
+    );
+    let contrast = check
+        .not_checked
+        .iter()
+        .find(|item| item.code == "CONTRAST")
+        .expect("contrast is listed as not checked");
+    assert!(
+        contrast.message.to_lowercase().contains("not checked"),
+        "an unassessable check says not checked, not pass: {}",
+        contrast.message
+    );
+    assert!(
+        !check
+            .findings
+            .iter()
+            .any(|finding| finding.code == "READING_ORDER"),
+        "a document with no tag tree gets no fabricated reading-order finding"
+    );
+}
+
+#[test]
+fn the_checker_finds_figures_without_alt_tables_without_a_header_and_unlabelled_fields() {
+    let mut bytes = Vec::new();
+    defects_document()
+        .save_to(&mut bytes)
+        .expect("fixture writes");
+    let check = check_in_bytes(&bytes).expect("fixture checks");
+    let count = |code: &str| {
+        check
+            .findings
+            .iter()
+            .filter(|finding| finding.code == code)
+            .count()
+    };
+    assert_eq!(
+        count("NO_ALT"),
+        1,
+        "one figure without /Alt: {:?}",
+        check.findings
+    );
+    assert_eq!(
+        count("NO_TABLE_HEADER"),
+        1,
+        "only the table without a /TH is reported: {:?}",
+        check.findings
+    );
+    assert_eq!(
+        count("NO_FORM_LABEL"),
+        1,
+        "only the unlabelled field is reported: {:?}",
+        check.findings
+    );
+    for absent in ["NO_TAGS", "NO_LANG", "NO_TITLE"] {
+        assert_eq!(count(absent), 0, "the fixture does not have {absent}");
+    }
+    let no_alt = check
+        .findings
+        .iter()
+        .find(|finding| finding.code == "NO_ALT")
+        .expect("the no-alt finding");
+    assert_eq!(no_alt.page, Some(0), "the finding names its page");
+    assert!(no_alt.object.starts_with("Figure:"), "{}", no_alt.object);
+    let no_label = check
+        .findings
+        .iter()
+        .find(|finding| finding.code == "NO_FORM_LABEL")
+        .expect("the no-label finding");
+    assert_eq!(no_label.object, "Form field: Untitled");
+    assert_eq!(no_label.page, Some(0));
+}
+
+#[test]
+fn the_checker_accepts_a_compliant_document_with_no_findings() {
+    let check = check_in_bytes(&tagged_with_lang_and_title()).expect("compliant document checks");
+    assert!(
+        check.findings.is_empty(),
+        "a tagged document with /Lang, /Title, /Alt and layout reading order has no findings: {:?}",
+        check.findings
+    );
+    assert_eq!(check.lang.as_deref(), Some("en-US"));
+    assert_eq!(check.title.as_deref(), Some("Accessible sample"));
+    assert!(check.not_checked.iter().any(|item| item.code == "CONTRAST"));
+}
+
+#[test]
+fn the_checker_flags_a_reading_order_that_disagrees_with_the_page_layout() {
+    let source = tagged_bytes();
+    let clean = check_in_bytes(&source).expect("source checks");
+    assert!(
+        !clean
+            .findings
+            .iter()
+            .any(|finding| finding.code == "READING_ORDER"),
+        "the source's reading order follows its layout: {:?}",
+        clean.findings
+    );
+    let tree = read_tree(&source).expect("fixture parses");
+    let paragraph_id = tree.root.as_ref().unwrap().children[1].id;
+    let reordered = move_node_in_bytes(&source, paragraph_id, MoveDirection::Up)
+        .expect("the paragraph moves ahead of the heading");
+    let check = check_in_bytes(&reordered).expect("reordered checks");
+    let finding = check
+        .findings
+        .iter()
+        .find(|finding| finding.code == "READING_ORDER")
+        .unwrap_or_else(|| panic!("the out-of-order page is reported: {:?}", check.findings));
+    assert_eq!(finding.page, Some(0));
+    assert!(finding.message.contains("reading order"));
+}
+
+#[test]
+fn the_report_is_a_self_contained_html_file_beside_the_document_and_leaves_the_source_alone() {
+    let dir = scratch_dir("report");
+    let source_path = dir.join("sample.pdf");
+    let source = untagged_bytes();
+    std::fs::write(&source_path, &source).expect("fixture writes");
+
+    let outcome = export_report_to(&source_path, 1_700_000_000, |candidate| candidate.exists())
+        .expect("report writes");
+    let report_path = PathBuf::from(&outcome.path);
+    assert_eq!(report_path.parent(), Some(dir.as_path()));
+    assert_eq!(
+        report_path.file_name().and_then(|name| name.to_str()),
+        Some("sample accessibility report.html")
+    );
+    let html = std::fs::read_to_string(&report_path).expect("report readable");
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("sample.pdf"), "the report names the document");
+    assert!(
+        html.contains("2023-11-14T22:13:20Z"),
+        "the report carries its generation date"
+    );
+    for code in ["NO_TAGS", "NO_LANG", "NO_TITLE"] {
+        assert!(html.contains(code), "the report lists {code}");
+    }
+    assert!(html.contains("Not checked"));
+    assert!(html.contains("CONTRAST"));
+    let lower = html.to_lowercase();
+    for forbidden in ["<script", "<link", "http://", "https://", "src=", "<iframe"] {
+        assert!(
+            !lower.contains(forbidden),
+            "a self-contained report must not contain {forbidden}"
+        );
+    }
+    assert!(
+        lower.contains("does not certify"),
+        "the report states it does not certify accessibility"
+    );
+    assert_eq!(
+        std::fs::read(&source_path).expect("source readable"),
+        source,
+        "the source document is untouched"
+    );
+
+    let second = export_report_to(&source_path, 1_700_000_000, |candidate| candidate.exists())
+        .expect("a second report writes");
+    assert_ne!(
+        second.path, outcome.path,
+        "the first report is not overwritten"
+    );
+    assert!(second
+        .path
+        .ends_with("sample accessibility report (2).html"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn saving_lang_title_and_alt_writes_one_new_copy_and_leaves_the_source_untouched() {
+    let dir = scratch_dir("save");
+    let source_path = dir.join("sample.pdf");
+    let target_path = dir.join("sample (edited).pdf");
+    let source = tagged_bytes();
+    std::fs::write(&source_path, &source).expect("fixture writes");
+    let tree = read_tree(&source).expect("fixture parses");
+    let figure_id = tree.root.as_ref().unwrap().children[2].id;
+    let changes = AccessibilityChanges {
+        lang: Some("en-US".to_string()),
+        title: Some("Accessible sample".to_string()),
+        alt: vec![AltEdit {
+            node_id: figure_id,
+            alt: "A chart of the city".to_string(),
+        }],
+    };
+
+    let outcome = save_changes_to(&source_path, &target_path, &changes, |candidate| {
+        candidate.exists()
+    })
+    .expect("the edits save to one copy");
+    assert_eq!(outcome.path, target_path.to_string_lossy());
+    assert_eq!(
+        std::fs::read(&source_path).expect("source readable"),
+        source,
+        "the original document is untouched"
+    );
+    assert_eq!(
+        std::fs::read_dir(&dir).expect("dir readable").count(),
+        2,
+        "one source and one new copy, nothing else"
+    );
+    assert_eq!(outcome.check.lang.as_deref(), Some("en-US"));
+    assert_eq!(outcome.check.title.as_deref(), Some("Accessible sample"));
+    assert_eq!(
+        outcome.tree.root.as_ref().unwrap().children[2]
+            .alt
+            .as_deref(),
+        Some("A chart of the city")
+    );
+    assert!(!outcome
+        .check
+        .findings
+        .iter()
+        .any(|finding| finding.code == "NO_LANG" || finding.code == "NO_TITLE"));
+
+    let written = std::fs::read(&target_path).expect("copy readable");
+    let reread = check_in_bytes(&written).expect("the written bytes check");
+    assert_eq!(reread.lang.as_deref(), Some("en-US"));
+    assert_eq!(reread.title.as_deref(), Some("Accessible sample"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn saving_accessibility_changes_refuses_an_empty_change_set_and_an_unknown_node() {
+    let source = tagged_bytes();
+    let empty = apply_changes_in_bytes(&source, &AccessibilityChanges::default())
+        .expect_err("an empty change set writes nothing");
+    assert!(
+        empty.to_string().contains("no accessibility changes"),
+        "{empty}"
+    );
+    let unknown = apply_changes_in_bytes(
+        &source,
+        &AccessibilityChanges {
+            alt: vec![AltEdit {
+                node_id: 9999,
+                alt: "x".to_string(),
+            }],
+            ..AccessibilityChanges::default()
+        },
+    )
+    .expect_err("an unknown node refuses");
+    assert!(
+        unknown.to_string().contains("not a structure element"),
+        "{unknown}"
+    );
+    let blank = apply_changes_in_bytes(
+        &source,
+        &AccessibilityChanges {
+            alt: vec![AltEdit {
+                node_id: 0,
+                alt: "   ".to_string(),
+            }],
+            ..AccessibilityChanges::default()
+        },
+    )
+    .expect_err("blank alternate text refuses");
+    assert!(blank.to_string().contains("blank"), "{blank}");
 }

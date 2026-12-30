@@ -1285,3 +1285,671 @@ where
         summary,
     })
 }
+
+// ---------------------------------------------------------------------------------------------
+// P3.15.4 — the accessibility checker, its HTML report, and the pending /Lang /Title /Alt edits
+// ---------------------------------------------------------------------------------------------
+
+/// One accessibility checker finding (P3.15.4, design D7). `code` is the stable check code.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckFinding {
+    pub code: String,
+    /// `error`, `warning` or `info`.
+    pub severity: String,
+    /// 0-based page index when the finding is about one page.
+    pub page: Option<u32>,
+    /// The object the finding names (Catalog, Figure, Table, form field, page).
+    pub object: String,
+    /// Why the finding matters to a screen-reader user.
+    pub message: String,
+}
+
+/// A check that could not be assessed. Reported as "not checked", never as a pass (D7/D11).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckNotAssessed {
+    pub code: String,
+    pub message: String,
+}
+
+/// The result of the on-demand accessibility checker (P3.15.4, design D7).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessibilityCheck {
+    /// The document's current `/Lang`, when set.
+    pub lang: Option<String>,
+    /// The document's current `/Info /Title`, when set.
+    pub title: Option<String>,
+    pub findings: Vec<CheckFinding>,
+    pub not_checked: Vec<CheckNotAssessed>,
+}
+
+/// An `/Alt` edit for one tag-tree node.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AltEdit {
+    pub node_id: usize,
+    pub alt: String,
+}
+
+/// The pending accessibility edits written together in one new copy (P3.15.4, design D9).
+#[derive(Debug, Clone, PartialEq, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessibilityChanges {
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub alt: Vec<AltEdit>,
+}
+
+/// The outcome of saving the pending accessibility edits: the new copy, its tree and its check.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessibilitySaveOutcome {
+    pub path: String,
+    pub tree: AccessibilityTree,
+    pub check: AccessibilityCheck,
+}
+
+/// Where the HTML accessibility report was written.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessibilityReportOutcome {
+    pub path: String,
+}
+
+fn catalog_string(document: &Document, key: &[u8]) -> Option<String> {
+    let catalog = document.catalog().ok()?;
+    let value = catalog.get(key).ok()?;
+    let (_, resolved) = document.dereference(value).ok()?;
+    string_object(resolved)
+}
+
+fn info_string(document: &Document, key: &[u8]) -> Option<String> {
+    let info = document.trailer.get(b"Info").ok()?;
+    let (_, resolved) = document.dereference(info).ok()?;
+    let dict = resolved.as_dict().ok()?;
+    let value = dict.get(key).ok()?;
+    let (_, value) = document.dereference(value).ok()?;
+    string_object(value)
+}
+
+fn non_blank(value: Option<String>) -> Option<String> {
+    value.filter(|text| !text.trim().is_empty())
+}
+
+fn check_tree_findings(node: &TagNode, findings: &mut Vec<CheckFinding>) {
+    match node.role.as_str() {
+        "Figure" if node.alt.as_deref().map(str::trim).unwrap_or("").is_empty() => {
+            findings.push(CheckFinding {
+                code: "NO_ALT".to_string(),
+                severity: "error".to_string(),
+                page: node.content.first().map(|item| item.page),
+                object: format!("Figure: {}", node.preview),
+                message: "A figure has no alternate text (/Alt); a screen reader cannot describe \
+                          its content."
+                    .to_string(),
+            });
+        }
+        "Table" if !has_header_descendant(node) => {
+            findings.push(CheckFinding {
+                code: "NO_TABLE_HEADER".to_string(),
+                severity: "warning".to_string(),
+                page: node.content.first().map(|item| item.page),
+                object: "Table".to_string(),
+                message: "A table has no header cell (/TH); a screen reader cannot announce its \
+                          columns."
+                    .to_string(),
+            });
+        }
+        _ => {}
+    }
+    for child in &node.children {
+        check_tree_findings(child, findings);
+    }
+}
+
+fn has_header_descendant(node: &TagNode) -> bool {
+    node.children
+        .iter()
+        .any(|child| matches!(child.role.as_str(), "TH" | "THead") || has_header_descendant(child))
+}
+
+fn page_of_widget(document: &Document, dict: &Dictionary) -> Option<u32> {
+    let page_id = dict
+        .get(b"P")
+        .ok()
+        .and_then(|object| object.as_reference().ok())
+        .or_else(|| {
+            dict.get(b"Kids")
+                .ok()
+                .and_then(|kids| document.dereference(kids).ok())
+                .and_then(|(_, kids)| kids.as_array().ok())
+                .and_then(|kids| kids.first())
+                .and_then(|kid| kid.as_reference().ok())
+                .and_then(|kid_id| {
+                    element_dict(document, kid_id)
+                        .and_then(|kid| kid.get(b"P").ok())
+                        .and_then(|object| object.as_reference().ok())
+                })
+        })?;
+    document
+        .get_pages()
+        .iter()
+        .find(|(_, id)| **id == page_id)
+        .map(|(number, _)| number - 1)
+}
+
+fn walk_form_fields(
+    document: &Document,
+    entry: &Object,
+    prefix: &str,
+    findings: &mut Vec<CheckFinding>,
+) {
+    let Ok(id) = entry.as_reference() else {
+        return;
+    };
+    let Some(dict) = element_dict(document, id) else {
+        return;
+    };
+    let segment = dict
+        .get(b"T")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, resolved)| string_object(resolved));
+    let name = match (prefix.is_empty(), segment) {
+        (true, Some(segment)) => segment,
+        (true, None) => String::new(),
+        (false, Some(segment)) => format!("{prefix}.{segment}"),
+        (false, None) => prefix.to_string(),
+    };
+    let has_label = dict
+        .get(b"TU")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, resolved)| string_object(resolved))
+        .is_some_and(|label| !label.trim().is_empty());
+    let is_widget = dict
+        .get(b"Subtype")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .is_some_and(|name| name == b"Widget");
+    if !is_widget && !name.is_empty() && !has_label {
+        findings.push(CheckFinding {
+            code: "NO_FORM_LABEL".to_string(),
+            severity: "warning".to_string(),
+            page: page_of_widget(document, dict),
+            object: format!("Form field: {name}"),
+            message: "A form field has no label (/TU); a screen reader cannot say what input it \
+                      expects."
+                .to_string(),
+        });
+    }
+    let kids = dict
+        .get(b"Kids")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, resolved)| resolved.as_array().ok().cloned())
+        .unwrap_or_default();
+    for kid in kids {
+        walk_form_fields(document, &kid, &name, findings);
+    }
+}
+
+fn form_label_findings(document: &Document) -> Vec<CheckFinding> {
+    let mut findings = Vec::new();
+    let Some(catalog) = document.catalog().ok() else {
+        return findings;
+    };
+    let Some(form) = catalog
+        .get(b"AcroForm")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, resolved)| resolved.as_dict().ok())
+    else {
+        return findings;
+    };
+    let fields = form
+        .get(b"Fields")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, resolved)| resolved.as_array().ok().cloned())
+        .unwrap_or_default();
+    for field in fields {
+        walk_form_fields(document, &field, "", &mut findings);
+    }
+    findings
+}
+
+fn reading_order_findings(document: &Document, tree: &AccessibilityTree) -> Vec<CheckFinding> {
+    if !tree.has_tree {
+        return Vec::new();
+    }
+    let mut positions: HashMap<(u32, i64), (f32, f32)> = HashMap::new();
+    for (&page_number, &page_id) in document.get_pages().iter() {
+        let Ok(runs) = crate::editor::textlocate::locate_runs(document, page_id) else {
+            continue;
+        };
+        for run in runs {
+            if run.xobject_refusal.is_some()
+                || !run.id.xobject_path.is_empty()
+                || run.text.trim().is_empty()
+            {
+                continue;
+            }
+            for marked in &run.marked_content {
+                if let Some(mcid) = marked.mcid {
+                    positions
+                        .entry((page_number - 1, mcid))
+                        .or_insert((run.origin.0, run.origin.1));
+                }
+            }
+        }
+    }
+
+    let mut leaves: Vec<&TagNode> = Vec::new();
+    fn collect<'a>(node: &'a TagNode, leaves: &mut Vec<&'a TagNode>) {
+        if node.reading_position.is_some() {
+            leaves.push(node);
+        }
+        for child in &node.children {
+            collect(child, leaves);
+        }
+    }
+    if let Some(root) = &tree.root {
+        collect(root, &mut leaves);
+    }
+    leaves.sort_by_key(|node| node.reading_position);
+
+    let page_count = document.get_pages().len() as u32;
+    let tolerance = 2.0f32;
+    let mut findings = Vec::new();
+    for page in 0..page_count {
+        let mut ordered: Vec<(f32, f32)> = Vec::new();
+        for node in &leaves {
+            let Some(item) = node.content.iter().find(|item| item.page == page) else {
+                continue;
+            };
+            if let Some(&(x, y)) = positions.get(&(item.page, item.mcid)) {
+                ordered.push((x, y));
+            }
+        }
+        let mut disagrees = false;
+        for pair in ordered.windows(2) {
+            let (cur_x, cur_y) = pair[0];
+            let (next_x, next_y) = pair[1];
+            if next_y > cur_y + tolerance
+                || ((next_y - cur_y).abs() <= tolerance && next_x < cur_x - tolerance)
+            {
+                disagrees = true;
+                break;
+            }
+        }
+        if disagrees {
+            findings.push(CheckFinding {
+                code: "READING_ORDER".to_string(),
+                severity: "warning".to_string(),
+                page: Some(page),
+                object: format!("Page {}", page + 1),
+                message: "The reading order does not follow the page layout order; a screen \
+                          reader may read this page out of order."
+                    .to_string(),
+            });
+        }
+    }
+    findings
+}
+
+/// Runs the named accessibility checks against an already-loaded document (P3.15.4, D7).
+///
+/// Each finding is a named check code; checks that cannot decide are listed as "not checked"
+/// rather than reported as passes.
+pub fn check_of(document: &Document) -> AccessibilityCheck {
+    let lang = non_blank(catalog_string(document, b"Lang"));
+    let title = non_blank(info_string(document, b"Title"));
+    let mut findings = Vec::new();
+    if lang.is_none() {
+        findings.push(CheckFinding {
+            code: "NO_LANG".to_string(),
+            severity: "error".to_string(),
+            page: None,
+            object: "Catalog".to_string(),
+            message: "The document declares no language (/Lang); a screen reader does not know \
+                      how to pronounce its text."
+                .to_string(),
+        });
+    }
+    if title.is_none() {
+        findings.push(CheckFinding {
+            code: "NO_TITLE".to_string(),
+            severity: "warning".to_string(),
+            page: None,
+            object: "Document information".to_string(),
+            message: "The document has no title (/Info /Title); a reader has no name for it."
+                .to_string(),
+        });
+    }
+    let tree = tree_of(document);
+    if !tree.has_tree {
+        findings.push(CheckFinding {
+            code: "NO_TAGS".to_string(),
+            severity: "error".to_string(),
+            page: None,
+            object: "Document".to_string(),
+            message: "The document has no tag tree (/StructTreeRoot); a screen reader cannot \
+                      follow its structure."
+                .to_string(),
+        });
+    } else if let Some(root) = &tree.root {
+        check_tree_findings(root, &mut findings);
+    }
+    findings.extend(form_label_findings(document));
+    findings.extend(reading_order_findings(document, &tree));
+
+    let not_checked = vec![
+        CheckNotAssessed {
+            code: "CONTRAST".to_string(),
+            message: "Contrast is not checked: DocuPro does not assess colour contrast."
+                .to_string(),
+        },
+        CheckNotAssessed {
+            code: "SCREEN_READER".to_string(),
+            message: "Screen-reader simulation is not checked: DocuPro does not simulate a \
+                      screen reader."
+                .to_string(),
+        },
+    ];
+    AccessibilityCheck {
+        lang,
+        title,
+        findings,
+        not_checked,
+    }
+}
+
+/// Runs the accessibility checker on PDF bytes.
+pub fn check_in_bytes(bytes: &[u8]) -> Result<AccessibilityCheck, AppError> {
+    let document = Document::load_mem(bytes)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    Ok(check_of(&document))
+}
+
+/// Applies the pending `/Lang`, `/Title` and `/Alt` edits to PDF bytes (P3.15.4, D9).
+///
+/// The edits are one change set: the caller writes the returned bytes once. Nothing is written
+/// when the change set is empty, and a node that is not a structure element refuses.
+pub fn apply_changes_in_bytes(
+    bytes: &[u8],
+    changes: &AccessibilityChanges,
+) -> Result<Vec<u8>, AppError> {
+    let mut document = Document::load_mem(bytes)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let mut changed = false;
+
+    if let Some(lang) = changes
+        .lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let catalog_id = document
+            .trailer
+            .get(b"Root")
+            .ok()
+            .and_then(|object| object.as_reference().ok())
+            .ok_or_else(|| AppError::Other("the PDF has no catalog".to_string()))?;
+        let catalog = document
+            .get_object_mut(catalog_id)
+            .and_then(Object::as_dict_mut)
+            .map_err(|_| AppError::Other("the PDF catalog is not a dictionary".to_string()))?;
+        catalog.set("Lang", Object::string_literal(lang));
+        changed = true;
+    }
+
+    if let Some(title) = changes
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let info_id = match document.trailer.get(b"Info").ok() {
+            Some(Object::Reference(id)) => Some(*id),
+            _ => None,
+        };
+        if let Some(id) = info_id {
+            let info = document
+                .get_object_mut(id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| {
+                    AppError::Other("the document Info is not a dictionary".to_string())
+                })?;
+            info.set("Title", Object::string_literal(title));
+        } else {
+            let id = document.new_object_id();
+            let mut info = Dictionary::new();
+            info.set("Title", Object::string_literal(title));
+            document.objects.insert(id, Object::Dictionary(info));
+            document.trailer.set("Info", Object::Reference(id));
+        }
+        changed = true;
+    }
+
+    if !changes.alt.is_empty() {
+        let (tree, objects) = tree_with_objects(&document);
+        if !tree.has_tree {
+            return Err(AppError::Other(
+                "this document has no tag tree to edit alternate text on".to_string(),
+            ));
+        }
+        for edit in &changes.alt {
+            let alt = edit.alt.trim();
+            if alt.is_empty() {
+                return Err(AppError::Other(
+                    "alternate text cannot be blank".to_string(),
+                ));
+            }
+            let Some(element_id) = objects.get(edit.node_id).and_then(|object| *object) else {
+                return Err(AppError::Other(format!(
+                    "node {} is not a structure element that can carry /Alt",
+                    edit.node_id
+                )));
+            };
+            let dict = document
+                .get_object_mut(element_id)
+                .and_then(Object::as_dict_mut)
+                .map_err(|_| {
+                    AppError::Other("the structure element is not a dictionary".to_string())
+                })?;
+            if !dict.has(b"S") {
+                return Err(AppError::Other(format!(
+                    "node {} is not a structure element that can carry /Alt",
+                    edit.node_id
+                )));
+            }
+            dict.set("Alt", Object::string_literal(alt));
+            changed = true;
+        }
+    }
+
+    if !changed {
+        return Err(AppError::Other(
+            "no accessibility changes to save".to_string(),
+        ));
+    }
+
+    document.renumber_objects();
+    document.compress();
+    let mut out = Vec::new();
+    document
+        .save_to(&mut out)
+        .map_err(|error| AppError::Other(format!("could not write PDF: {error}")))?;
+    Ok(out)
+}
+
+/// Applies the pending accessibility edits and writes one new sibling copy (P3.15.4, D9/D10).
+pub fn save_changes_to<F>(
+    source: &Path,
+    target: &Path,
+    changes: &AccessibilityChanges,
+    exists: F,
+) -> Result<AccessibilitySaveOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    let source_bytes = std::fs::read(source)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let bytes = apply_changes_in_bytes(&source_bytes, changes)?;
+    let final_path = if exists(target) {
+        crate::editor::save::next_edited_path(target, exists)?
+    } else {
+        target.to_path_buf()
+    };
+    crate::editor::save::write_atomically(&final_path, &bytes)?;
+    let written = std::fs::read(&final_path).map_err(|error| {
+        AppError::Other(format!("could not read {}: {error}", final_path.display()))
+    })?;
+    Ok(AccessibilitySaveOutcome {
+        path: final_path.to_string_lossy().to_string(),
+        tree: read_tree(&written)?,
+        check: check_in_bytes(&written)?,
+    })
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// Builds the self-contained HTML accessibility report (P3.15.4, design D8).
+///
+/// No scripts and no external references: the report is a plain file beside the document.
+pub fn build_report_html(
+    check: &AccessibilityCheck,
+    document_name: &str,
+    generated_at: i64,
+) -> String {
+    let date = crate::editor::signature::report::format_timestamp(generated_at);
+    let mut html = String::new();
+    html.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
+    html.push_str(&format!(
+        "<title>Accessibility check report — {}</title>\n",
+        escape_html(document_name)
+    ));
+    html.push_str(
+        "<style>body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.5}\
+         h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:1.5rem}\
+         .code{font-family:ui-monospace,monospace;font-weight:600}\
+         .page{color:#555}.severity{font-weight:600}ul{padding-left:1.25rem}</style>\n",
+    );
+    html.push_str("</head>\n<body>\n");
+    html.push_str("<h1>Accessibility check report</h1>\n");
+    html.push_str(&format!(
+        "<p>Document: {}</p>\n",
+        escape_html(document_name)
+    ));
+    html.push_str(&format!("<p>Generated: {}</p>\n", escape_html(&date)));
+    html.push_str("<h2>Findings</h2>\n");
+    if check.findings.is_empty() {
+        html.push_str("<p>No findings from DocuPro's checks.</p>\n");
+    } else {
+        for (severity, label) in [
+            ("error", "Errors"),
+            ("warning", "Warnings"),
+            ("info", "Info"),
+        ] {
+            let matching: Vec<&CheckFinding> = check
+                .findings
+                .iter()
+                .filter(|finding| finding.severity == severity)
+                .collect();
+            if matching.is_empty() {
+                continue;
+            }
+            html.push_str(&format!("<h3>{} ({})</h3>\n<ul>\n", label, matching.len()));
+            for finding in matching {
+                let page = finding
+                    .page
+                    .map(|page| format!(" <span class=\"page\">page {}</span>", page + 1))
+                    .unwrap_or_default();
+                html.push_str(&format!(
+                    "<li><span class=\"code\">{}</span> <span class=\"severity\">{}</span>{}: \
+                     <strong>{}</strong> — {}</li>\n",
+                    escape_html(&finding.code),
+                    escape_html(&finding.severity),
+                    page,
+                    escape_html(&finding.object),
+                    escape_html(&finding.message),
+                ));
+            }
+            html.push_str("</ul>\n");
+        }
+    }
+    html.push_str("<h2>Not checked</h2>\n<ul>\n");
+    for item in &check.not_checked {
+        html.push_str(&format!(
+            "<li><span class=\"code\">{}</span> Not checked: {}</li>\n",
+            escape_html(&item.code),
+            escape_html(&item.message)
+        ));
+    }
+    html.push_str("</ul>\n");
+    html.push_str(
+        "<p>This report lists DocuPro's own checks. It does not certify the document as \
+         accessible, and makes no PDF/UA or WCAG claim.</p>\n",
+    );
+    html.push_str("</body>\n</html>\n");
+    html
+}
+
+/// The path an accessibility report takes beside its document, without overwriting one already
+/// there.
+pub fn report_path_beside<F>(document_path: &Path, exists: F) -> std::path::PathBuf
+where
+    F: Fn(&Path) -> bool,
+{
+    let stem = document_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("document");
+    let parent = document_path.parent().unwrap_or_else(|| Path::new("."));
+    let base = format!("{stem} accessibility report");
+    let mut candidate = parent.join(format!("{base}.html"));
+    let mut copy = 2usize;
+    while exists(&candidate) {
+        candidate = parent.join(format!("{base} ({copy}).html"));
+        copy += 1;
+    }
+    candidate
+}
+
+/// Writes the accessibility report as a self-contained HTML file beside the document
+/// (P3.15.4, design D8). The document itself is only read.
+pub fn export_report_to<F>(
+    document_path: &Path,
+    generated_at: i64,
+    exists: F,
+) -> Result<AccessibilityReportOutcome, AppError>
+where
+    F: Fn(&Path) -> bool,
+{
+    let bytes = std::fs::read(document_path)
+        .map_err(|error| AppError::Other(format!("could not read PDF: {error}")))?;
+    let check = check_in_bytes(&bytes)?;
+    let name = document_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("document")
+        .to_string();
+    let html = build_report_html(&check, &name, generated_at);
+    let path = report_path_beside(document_path, exists);
+    crate::editor::save::write_atomically(&path, html.as_bytes())?;
+    Ok(AccessibilityReportOutcome {
+        path: path.to_string_lossy().to_string(),
+    })
+}
