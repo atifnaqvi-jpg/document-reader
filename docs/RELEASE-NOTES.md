@@ -27,9 +27,7 @@ PDF's structure, the reading-order overlay with reorder, autotag of an untagged 
 copy, and the on-demand accessibility checker with its HTML report and document-language, title
 and alternate-text edits. Still Windows-only, offline, local-first.
 
-**Awaiting the installer hand test (Q9).** The gate is green and all four rows have landed, but
-no installer built from this tree has been confirmed by the user yet. The phase closes only when
-the user hand-tests the installer.
+**Hand-tested and closed (Q9).** The user hand-tested `DocuPro_1.13.0_x64-setup.exe` (run 52775194156 at 776eaab) and confirmed it works (2026-12-30).
 
 ### What the reader gains
 
