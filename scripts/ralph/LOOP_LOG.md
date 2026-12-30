@@ -5741,3 +5741,16 @@ the library or not -- and then both pins consulted.
   - `LibraryEntry` in the commands layer exposes the id through `entry.meta.id`, not `entry.id`; `db.with(documents::list)` avoids a clippy redundant-closure error.
   - The reachability probe `it.each(CATALOGUE)` adds one vitest case per catalogue entry, so adding a tool changes the vitest count by 2 (mounted + probe), not 1.
   - Next startable row: **P3.16.4** (the close-out).
+
+## Iteration 127 — P3.16.4 (the close-out) — green
+- Task: P3.16.4 — the close-out: Reachability filled; docs; `RELEASE-NOTES.md` §1.14.0 finalised; the eight carriers at 1.14.0 (already moved in P3.16.1); the close-out guard `src-tauri/tests/p3_16_closeout.rs`; the phase is `[~]` awaiting the installer hand test (Q9).
+- Test: `src-tauri/tests/p3_16_closeout.rs` (2 plain tests: the close-out record and its parser self-test; red before: **yes** — the record test failed on the design note still saying `designed, not started`, then passed after the docs were updated).
+- Files: `src-tauri/tests/p3_16_closeout.rs` (new), `docs/{P3.16-document-production-DESIGN,P3-PLAN,P3-GAP-ANALYSIS,RELEASE-NOTES}.md`, `scripts/ralph/{IMPLEMENTATION_PLAN,PROMPT,gate.sh,LOOP_LOG}.md`, `.github/workflows/{ci,release-windows}.yml`, `src-tauri/tests/{ci_workflow,test_count_pins}.rs`, `README.md`.
+- Mutation: (1) `docs/P3.16-document-production-DESIGN.md` Compare test title shortened -> `p3_16_closeout` FAILED; (2) `.github/workflows/ci.yml` Linux floor 1434 -> 1433 -> `ci_workflow::the_linux_job_pins_the_measured_passed_floor` FAILED; (3) `scripts/ralph/gate.sh` `PIN_PLAIN_PASSED` 1434 -> 1433 -> `test_count_pins::the_gate_and_the_loop_instructions_carry_the_same_pins_as_this_file` FAILED; (4) `scripts/ralph/PROMPT.md` gate pin 1434 -> 1433 -> the same `test_count_pins` guard FAILED. Each mutation changed the guarded file (`git diff` confirmed) and was restored green.
+- Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1434 passed / 131 ignored**; cargo test -- --include-ignored **1565 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **543 passed (59 files)**. Counts moved +2 plain / +2 included / +2 Windows floor: `PLAIN_PASSED`/`CI_LINUX_PASSED_FLOOR` 1432 -> 1434, `INCLUDED_PASSED` 1563 -> 1565, `CI_WINDOWS_PASSED_FLOOR` 1541 -> 1543 (`1565 - 3 - 20 + 3 - 1 - 1 = 1543`); ignored stays 131; frontend stays 59 files / 543 tests.
+- Commit: `3d15e6b` (guard, docs, plan/prompt, pins; this log entry in the follow-up commit).
+- Learned:
+  - `scripts/ralph/gate.sh` refuses to run while `gate.sh` itself is dirty, so the pin update must be committed before the gate runs.
+  - `docs/P3-GAP-ANALYSIS.md` §1 carries the pinned suite counts (1434/131/1565) as equalities checked by `the_gap_analysis_programme_state_matches_the_tree`; any count change must update it too.
+  - Noticed in passing (not chased): `docs/P3-GAP-ANALYSIS.md` §1 still describes P3.15 as "built awaiting the installer hand test (Q9)" although P3.15 is CLOSED at v1.13.0 per `docs/P3-PLAN.md` and the prompt.
+  - Next startable row: **none** — P3.16 is `[~]` awaiting the user's installer hand test (Q9); report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` until a new plan row lands.
