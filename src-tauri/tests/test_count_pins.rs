@@ -282,7 +282,10 @@ fn read(relative: &str) -> String {
 /// 2026-12-29 (P3.14.3): 1391 -> **1393**, +2 plain tests in `tests/p3_14_closeout.rs` (the
 /// close-out record and its parser self-test). None is `#[ignore]`d, so `1524 - 131 = 1393`
 /// holds.
-pub const PLAIN_PASSED: usize = 1393;
+/// 2026-12-29 (P3.15.1): 1393 -> **1397**, +4 plain tests in `tests/accessibility.rs` (the tags
+/// tree's roles/alt/previews/reading order, an untagged document, a nested subtree, and the
+/// no-text figure placeholder). None is `#[ignore]`d, so `1528 - 131 = 1397` holds.
+pub const PLAIN_PASSED: usize = 1397;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -427,7 +430,7 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2026-12-28 (P3.13.3): 1517 -> **1519**, the same +2 close-out tests.
 /// 2026-12-28 (P3.13.4): 1519 -> **1522**, the same +3 cross-platform tests.
 /// 2026-12-29 (P3.14.3): 1522 -> **1524**, the same +2 close-out tests.
-pub const INCLUDED_PASSED: usize = 1524;
+pub const INCLUDED_PASSED: usize = 1528;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -495,7 +498,8 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-28 (P3.13.3): 1386 -> **1388**, the same +2 close-out tests.
 /// 2026-12-28 (P3.13.4): 1388 -> **1391**, the same +3 cross-platform tests.
 /// 2026-12-29 (P3.14.3): 1391 -> **1393**, the same +2 close-out tests.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1393;
+/// 2026-12-29 (P3.15.1): the Linux floor moves with the plain count, 1393 -> **1397**.
+pub const CI_LINUX_PASSED_FLOOR: usize = 1397;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -680,7 +684,9 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1393;
 /// cross-platform tests.
 /// 2026-12-29 (P3.14.3): 1500 -> **1502** (`1524 - 3 - 20 + 3 - 1 - 1 = 1502`), the same +2
 /// cross-platform close-out tests.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1502;
+/// 2026-12-29 (P3.15.1): 1502 -> **1506** (`1528 - 3 - 20 + 3 - 1 - 1 = 1506`), the same +4
+/// cross-platform accessibility tests.
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1506;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than

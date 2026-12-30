@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
+  AccessibilityTree,
   Annotation,
   AnnotationChanged,
   AnnotationKind,
@@ -964,3 +965,10 @@ export const registerDefaultPdf = () =>
 /** Removes DocuPro's per-user PDF handler registration, after the same explicit confirmation. */
 export const removeDefaultPdf = () =>
   invoke<DefaultPdfStatus>("remove_default_pdf", { confirmed: true });
+
+
+// --- P3.15.1: accessibility tags tree -----------------------------------------
+
+/** Reads the document's `/StructTreeRoot` tag tree. Read-only. */
+export const getAccessibilityTree = (documentId: string) =>
+  invoke<AccessibilityTree>("get_accessibility_tree", { documentId });

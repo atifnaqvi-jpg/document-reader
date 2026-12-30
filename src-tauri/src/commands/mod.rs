@@ -1515,6 +1515,29 @@ pub fn detect_form_fields(
     crate::editor::detect::detect_fields(&bytes, page)
 }
 
+/// The document's accessibility tag tree (P3.15.1).
+///
+/// Read-only: it walks `/StructTreeRoot` through every page's `/StructParents` and
+/// `/ParentTree` and never writes. A document with no structure tree returns `has_tree:
+/// false` so the panel can say so plainly rather than showing an empty tree.
+#[tauri::command]
+pub fn get_accessibility_tree(
+    db: State<'_, Db>,
+    document_id: String,
+) -> Result<crate::editor::accessibility::AccessibilityTree, AppError> {
+    let (path, content_hash) = db.with(|connection| {
+        let entry = documents::get(connection, &document_id)?
+            .ok_or_else(|| AppError::Other(format!("document not found: {document_id}")))?;
+        let hash = documents::content_hash(connection, &document_id)?;
+        Ok::<_, AppError>((entry.path, hash))
+    })?;
+    let path = crate::index::stored_layer_path(&db, &document_id, content_hash.as_deref())?
+        .unwrap_or(path);
+    let bytes = std::fs::read(&path)
+        .map_err(|error| AppError::Other(format!("could not read {path}: {error}")))?;
+    crate::editor::accessibility::read_tree(&bytes)
+}
+
 /// What an FDF export produced.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

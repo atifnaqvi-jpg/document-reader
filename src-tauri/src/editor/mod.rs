@@ -1,6 +1,7 @@
 //! The P2 editing seam (P2-D1). Commands delegate here; no editing logic lives
 //! in the Tauri command layer.
 
+pub mod accessibility;
 pub mod afm;
 pub mod annotate;
 pub mod barcode;

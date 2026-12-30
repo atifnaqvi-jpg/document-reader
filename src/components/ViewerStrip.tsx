@@ -169,6 +169,7 @@ export function PageStage({
     prepareFormPending,
     redactionMarks,
     addRedactionMark,
+    accessibilityHighlight,
   } = useEditor();
   const metrics = pageMetrics(rendered, page, quantisedScale(zoom));
   const pendingRegion =
@@ -271,6 +272,34 @@ export function PageStage({
       {/* P3.14.1 D6: the inline edit box sits over the selected run on its own page. */}
       {textEditMode && selectedRun && selectedRunPage === page ? (
         <InlineEditBox metrics={metrics} run={selectedRun} page={page} />
+      ) : null}
+      {/* P3.15.1: the selected tag node's content boxes on this page. Pointer-inert: it marks
+          what the node owns without stealing a click from the page's tools. */}
+      {accessibilityHighlight && accessibilityHighlight.page === page ? (
+        <div
+          className="a11y-highlight-layer"
+          data-testid="a11y-highlight"
+          aria-hidden="true"
+        >
+          {accessibilityHighlight.runs.map((run, index) => {
+            if (!run.rect) return null;
+            const box = pdfToPage(run.rect, metrics.scale, metrics.pageHeightPoints);
+            return (
+              <div
+                key={`a11y:${index}`}
+                className="a11y-content-box"
+                data-testid="a11y-content-box"
+                style={{
+                  position: "absolute",
+                  left: box.x,
+                  top: box.y,
+                  width: box.width,
+                  height: box.height,
+                }}
+              />
+            );
+          })}
+        </div>
       ) : null}
       {/* The Prepare Form pending region (hand test 2026-12-27): the box the user drew, kept
           visible on the page after the one-shot draw surface disarms itself. */}

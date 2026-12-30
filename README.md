@@ -74,6 +74,12 @@ only if it is missing.
   (fit page / fit width / fit height / actual size), and the thumbnails pane.
 - ✅ **v1.9.0** — reading comfort: autoscroll, zoom floating menu, reading reflow, read aloud,
   Explorer preview/thumbnail handlers, default-PDF manager.
+- ✅ **v1.10.0** — forms and signing leftovers: image Fill & Sign, form field authoring,
+  barcode fields, auto-detect form fields, FDF form-data import/export.
+- ✅ **v1.11.0** — text-editing polish: in-refusal alternatives, multi-line growth, copy
+  affordance, merged-run fit.
+- ✅ **v1.12.0** — on-page text editing: rail mode, inline box, live preview, refusal at the
+  box, panel-list fallback.
 
 ## Stack
 
@@ -83,7 +89,7 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.9.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.12.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
 an audit trail, organised, compressed, and filled. 1.7.0 delivered the UX shell (Home, tabs,
 icon rail, All-tools catalogue) and 1.8.0 the view modes and thumbnails; the optional-later
@@ -216,7 +222,7 @@ cd src-tauri && PDFIUM_LIBRARY_PATH="$PWD/resources/libpdfium.so" \
   cargo test -- --include-ignored
 ```
 
-With the variable set, the full suite is **1524 passed, 0 ignored** (the pinned
+With the variable set, the full suite is **1528 passed, 0 ignored** (the pinned
 count the gate asserts). Without it the PDFium-backed tests fail with
 `PdfiumUnavailable` rather than skipping, because this shape asks libtest to run
 them. The Windows job in `ci.yml` fetches `pdfium.dll` and runs with the variable

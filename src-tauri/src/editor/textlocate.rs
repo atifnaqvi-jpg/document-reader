@@ -485,7 +485,7 @@ fn element_dict(document: &Document, id: ObjectId) -> Option<&Dictionary> {
 
 /// The structure element an `/ParentTree` entry refers to, accepting both the bare reference
 /// modern producers write and the array wrapper the same producers use for multi-page keys.
-fn referenced_element(document: &Document, entry: &Object) -> Option<ObjectId> {
+pub(crate) fn referenced_element(document: &Document, entry: &Object) -> Option<ObjectId> {
     match entry {
         Object::Reference(id) => Some(*id),
         Object::Array(items) => items.iter().find_map(|item| match item {
@@ -506,7 +506,7 @@ fn referenced_element(document: &Document, entry: &Object) -> Option<ObjectId> {
 }
 
 /// Reads one key out of a `/ParentTree`, which is a number tree (`/Nums` or `/Kids`).
-fn number_tree_lookup(document: &Document, node: &Object, key: i64) -> Option<Object> {
+pub(crate) fn number_tree_lookup(document: &Document, node: &Object, key: i64) -> Option<Object> {
     let (_, resolved) = document.dereference(node).ok()?;
     let dict = resolved.as_dict().ok()?;
     if let Ok(kids) = dict.get(b"Kids").and_then(|kids| kids.as_array()) {

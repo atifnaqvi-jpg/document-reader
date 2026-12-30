@@ -646,6 +646,8 @@ export interface PageTextRun {
   fragments?: PageTextRun[];
   /** Whether the run's `/ActualText`, if any, could be updated with the edit (P2.7.1). */
   actualTextPreserved?: boolean;
+  /** Marked-content ids the run sits under (P3.15.1); absent on an untagged page. */
+  mcids?: number[];
 }
 
 /**
@@ -1044,4 +1046,33 @@ export function parseRedactionRect(
   const [x0, y0, x1, y1] = parts.map((part) => Number(part.trim()));
   if (![x0, y0, x1, y1].every((value) => Number.isFinite(value))) return null;
   return { x0, y0, x1, y1 };
+}
+
+
+// --- P3.15.1: accessibility tags tree -----------------------------------------
+
+/** One page/MCID unit a tag node's content points at. */
+export interface AccessibilityNodeContent {
+  /** 0-based page index. */
+  page: number;
+  /** The page's MCID. */
+  mcid: number;
+}
+
+/** One structure element in the document's tag tree. */
+export interface AccessibilityTreeNode {
+  id: number;
+  role: string;
+  alt?: string;
+  actualText?: string;
+  preview: string;
+  readingPosition?: number;
+  content: AccessibilityNodeContent[];
+  children: AccessibilityTreeNode[];
+}
+
+/** The document's tag tree (P3.15.1); `hasTree` is false on an untagged document. */
+export interface AccessibilityTree {
+  hasTree: boolean;
+  root: AccessibilityTreeNode | null;
 }

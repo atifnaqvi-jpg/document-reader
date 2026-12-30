@@ -74,6 +74,7 @@ function shellWithDocument(): FakeBackend {
   fake.on("redact_marks", () => []);
   fake.on("list_form_fields", () => []);
   fake.on("get_document_page_count", () => 3);
+  fake.on("get_accessibility_tree", () => ({ hasTree: false, root: null }));
   fake.on("get_document_page_render", () => ({
     page: 0,
     width: 612,
@@ -220,6 +221,10 @@ const SURFACES: Record<string, SurfaceProbe> = {
     kind: "panel",
     // The page/export group's own legend is its accessible name.
     find: () => screen.getByRole("group", { name: "Pages and export" }),
+  },
+  accessibility: {
+    kind: "panel",
+    find: () => screen.getByRole("region", { name: "Accessibility check and tags" }),
   },
   search: {
     // P3.7d D-3 (ruled option (b)): the card is an honest launcher for the search column, not a

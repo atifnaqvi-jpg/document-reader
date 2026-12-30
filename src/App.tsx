@@ -263,6 +263,8 @@ function Workspace() {
       // of the document row, so it appears when the tool is chosen and not before.
       else if (entry.id === "protect") setPanelTool("protect");
       else if (entry.id === "certificate") setPanelTool("certificate");
+      // P3.15.1: the accessibility suite's tags tree owns a panel beside the page.
+      else if (entry.id === "accessibility") setPanelTool("accessibility");
       // P3.7d D-3: `Find text` owns no panel -- it launches the search column beside the page.
       // Opening the column here is what makes the card a launcher rather than a label; the
       // column's declaration in the catalogue is `column` for the same reason. The card needs no

@@ -16,6 +16,7 @@ import { TEXT_EDIT_ERROR_CODES, TextEditPanel } from "./TextEdit";
 import { OcrPanel } from "./OcrPanel";
 import { PrepareFormPanel } from "./PrepareFormPanel";
 import { FdfPanel } from "./FdfPanel";
+import { AccessibilityPanel } from "./AccessibilityPanel";
 import { ProtectAction } from "./ProtectDialog";
 import { SigningCeremonyPanel } from "./SigningCeremonyPanel";
 import { selectionForTool } from "./ToolRail";
@@ -302,6 +303,8 @@ export function EditorPane({
             "Protect a PDF"
           ) : panelTool === "certificate" ? (
             "Use a certificate"
+          ) : panelTool === "accessibility" ? (
+            "Accessibility check and tags"
           ) : (
             "Select"
           )}
@@ -346,6 +349,8 @@ export function EditorPane({
             signedTick={signedTick}
             onSigned={() => onSigned?.()}
           />
+        ) : panelTool === "accessibility" ? (
+          <AccessibilityPanel documentId={entry.id} page={currentPage} />
         ) : selection ? (
           <>
             <label>

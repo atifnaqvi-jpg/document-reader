@@ -19,6 +19,19 @@ record. Release tags keep their names.
 
 ---
 
+## 1.13.0 — Accessibility suite
+
+**DocuPro 1.13.0 — the accessibility suite.** The P3.15 phase
+(`docs/P3.15-accessibility-suite-DESIGN.md`) adds the accessibility layer: the tags tree of a
+PDF's structure, the reading-order overlay with reorder, autotag of an untagged document to a new
+copy, and the on-demand accessibility checker with its HTML report. P3.15.1 adds the tags tree
+(role + preview, a details strip, and click-to-highlight of a node's content); the remaining rows
+land in this version before the section is finalised at close-out.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.12.0 — On-page text editing: the inline edit box, rail mode, and refusal at the box
 
 **DocuPro 1.12.0 — type where you see the text.** Three on-page editing items from the P3.14

@@ -2365,3 +2365,79 @@ button:disabled {
   content: "✓";
   color: var(--accent);
 }
+
+
+/* P3.15.1 — the Accessibility panel's tags tree, details strip and page highlight. */
+.a11y-tree,
+.a11y-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a11y-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.a11y-toggle {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.a11y-leaf {
+  width: 12px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.a11y-node {
+  display: flex;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px 4px;
+  text-align: left;
+}
+
+.a11y-node.selected {
+  border-color: #1a73e8;
+  background: #e8f0fe;
+}
+
+.a11y-role {
+  font-weight: 600;
+}
+
+.a11y-preview {
+  color: #4b5563;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.a11y-details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.a11y-details p {
+  margin: 2px 0;
+}
+
+.a11y-highlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.a11y-content-box {
+  border: 2px solid #1a73e8;
+  background: rgba(26, 115, 232, 0.12);
+  box-sizing: border-box;
+}

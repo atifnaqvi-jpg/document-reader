@@ -142,6 +142,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     needsDocument: true,
   },
   {
+    id: "accessibility",
+    label: "Accessibility check and tags",
+    hint: "Read the tag tree, reading order and accessibility findings",
+    surface: "panel",
+    needsDocument: true,
+  },
+  {
     id: "export",
     label: "Export a PDF",
     hint: "Write a flattened copy, extract or split pages",
@@ -207,4 +214,5 @@ export type PanelToolId =
   | "protect"
   | "certificate"
   | "prepare-form"
-  | "fdf";
+  | "fdf"
+  | "accessibility";

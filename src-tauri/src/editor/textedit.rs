@@ -599,6 +599,11 @@ pub struct PageTextRun {
     /// (P2.7.1 T30), so the UI can warn that the document's accessible text still reads the
     /// old string. Always true for an untagged run.
     pub actual_text_preserved: bool,
+    /// The marked-content ids the run sits under, innermost stack entries included (P3.15).
+    /// Empty on an untagged page; used by the Accessibility panel to highlight a tag node's
+    /// content on the page.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcids: Vec<i64>,
 }
 
 impl PageTextRun {
@@ -2036,6 +2041,17 @@ fn describe_group(
         fragment_count: group.len,
         // O-Pair-3: only a genuinely merged run carries the second display level; a single
         // run's own fields already describe its operand.
+        mcids: {
+            let mut mcids = Vec::new();
+            for fragment in &fragments {
+                for mcid in &fragment.mcids {
+                    if !mcids.contains(mcid) {
+                        mcids.push(*mcid);
+                    }
+                }
+            }
+            mcids
+        },
         fragments: if group.len > 1 { fragments } else { Vec::new() },
         actual_text_preserved: true,
     })
@@ -2172,6 +2188,11 @@ fn describe_single(
         fragment_count: 1,
         fragments: Vec::new(),
         actual_text_preserved: true,
+        mcids: run
+            .marked_content
+            .iter()
+            .filter_map(|marked| marked.mcid)
+            .collect(),
     })
 }
 

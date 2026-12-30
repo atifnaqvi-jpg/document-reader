@@ -290,6 +290,14 @@ interface EditorContextValue {
   runsByPage: Record<number, PageTextRun[]>;
   /** Fetches a visible page's runs on demand (continuous/facing layouts, P3.14.1). */
   ensurePageRuns: (page: number) => void;
+  /**
+   * The runs a selected tag node's content resolves to on the current page (P3.15.1).
+   * Drawn as highlight boxes over the page; `null` when no node is selected.
+   */
+  accessibilityHighlight: { page: number; runs: PageTextRun[] } | null;
+  setAccessibilityHighlight: (
+    highlight: { page: number; runs: PageTextRun[] } | null,
+  ) => void;
   /** The path of the last successful text edit, for the panel's saved-path status. */
   textEditSavedPath: string | null;
   /**
@@ -419,6 +427,10 @@ export function EditorProvider({
   const [pageRuns, setPageRuns] = useState<PageTextRun[]>([]);
   const [runsByPage, setRunsByPage] = useState<Record<number, PageTextRun[]>>({});
   const [runsLoading, setRunsLoading] = useState(false);
+  const [accessibilityHighlight, setAccessibilityHighlight] = useState<{
+    page: number;
+    runs: PageTextRun[];
+  } | null>(null);
   const [textEditMode, setTextEditModeState] = useState(false);
   const [redactMode, setRedactModeState] = useState(false);
   const [fillSignMode, setFillSignModeState] = useState(false);
@@ -488,6 +500,7 @@ export function EditorProvider({
     runsByPageRef.current = {};
     runsInFlightRef.current.clear();
     setRunsByPage({});
+    setAccessibilityHighlight(null);
     void refresh();
   }, [docKey, refresh]);
 
@@ -1261,6 +1274,8 @@ export function EditorProvider({
       pageRuns,
       runsByPage,
       ensurePageRuns,
+      accessibilityHighlight,
+      setAccessibilityHighlight,
       runsLoading,
       textEditMode,
       setTextEditMode,
@@ -1320,6 +1335,8 @@ export function EditorProvider({
       pageRuns,
       runsByPage,
       ensurePageRuns,
+      accessibilityHighlight,
+      setAccessibilityHighlight,
       runsLoading,
       textEditMode,
       setTextEditMode,

@@ -713,7 +713,7 @@ fn object_text(object: &Object) -> Option<String> {
 /// big-endian UTF-16. Returning the raw bytes for the non-BOM case is deliberate — PDFDocEncoding
 /// agrees with Latin-1 in the ASCII range, which is every field name this build writes, and
 /// guessing further would invent characters for bytes we cannot map.
-fn decode_text_string(bytes: &[u8]) -> String {
+pub(crate) fn decode_text_string(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let units: Vec<u16> = bytes[2..]
             .chunks_exact(2)

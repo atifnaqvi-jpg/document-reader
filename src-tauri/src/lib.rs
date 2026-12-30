@@ -122,6 +122,7 @@ pub fn run() {
             commands::create_form_field,
             commands::create_form_fields,
             commands::detect_form_fields,
+            commands::get_accessibility_tree,
             commands::export_fdf,
             commands::save_fdf,
             commands::import_fdf,
