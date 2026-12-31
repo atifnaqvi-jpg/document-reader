@@ -486,8 +486,9 @@ jobs:
             self-contained HTML report, comment-summary printing through the OS print verb, and
             Compare files. Still offline and local-first.
 
-            **In progress.** P3.16.1 has landed; the remaining rows and the installer hand test
-            (Q9) are pending.
+            **Hand-tested and closed (Q9).** The user tested the installer
+            `DocuPro_1.14.0_x64-setup.exe` (54,042,864 bytes, sha-256 `d7648b9d…`, run
+            `52852407882` at `a583fe0`) on 2026-12-31 and confirmed it works.
 
             **DocuPro 1.12.0** — On-page text editing: the inline edit box, rail mode, and refusal at the box.
 
