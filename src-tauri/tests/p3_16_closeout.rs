@@ -162,9 +162,9 @@ fn p3_16_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
          status line is what a reader trusts for where the phase stands"
     );
     assert!(
-        flat.contains("awaiting the installer hand test"),
-        "docs/P3.16-document-production-DESIGN.md must say the phase awaits the installer hand \
-         test (Q9); a green gate does not close a phase"
+        flat.contains("CLOSED at v1.14.0"),
+        "docs/P3.16-document-production-DESIGN.md must say the phase CLOSED at v1.14.0 on \
+         the user hand test (Q9)"
     );
     assert!(
         !flat.contains("designed, not started"),
@@ -252,7 +252,7 @@ fn p3_16_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     // docs/P3-PLAN.md — the P3.16 row records the delivered rows and the pending hand test.
     let plan = read(&root.join("docs/P3-PLAN.md"));
     let row = plan_row(&plan, "P3.16").expect("docs/P3-PLAN.md §1 carries a P3.16 row");
-    for needle in ["1.14.0", "P3.16.4", "awaiting", "Q9"] {
+    for needle in ["1.14.0", "P3.16.4", "CLOSED", "Q9"] {
         assert!(
             row.contains(needle),
             "docs/P3-PLAN.md's P3.16 row must state `{needle}` after the close-out"
@@ -288,14 +288,12 @@ fn p3_16_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         );
     }
     assert!(
-        lower.contains("awaiting the installer hand test"),
-        "docs/RELEASE-NOTES.md §1.14.0 must say the installer hand test is still pending (Q9); \
-         a green gate does not close a phase"
+        lower.contains("hand-tested and closed"),
+        "docs/RELEASE-NOTES.md §1.14.0 must say the installer was hand-tested and the phase closed (Q9)"
     );
     assert!(
-        !lower.contains("hand-tested"),
-        "docs/RELEASE-NOTES.md §1.14.0 must not claim the installer was hand-tested; no build \
-         under this number has been confirmed yet"
+        !lower.contains("awaiting the installer hand test"),
+        "docs/RELEASE-NOTES.md §1.14.0 must not still say the hand test is pending after the user confirmed it"
     );
     assert!(
         !lower.contains("p3.16.1–p3.16.3 have landed"),

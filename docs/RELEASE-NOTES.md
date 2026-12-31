@@ -26,7 +26,7 @@ record. Release tags keep their names.
 PDF/A-2b standards check with a self-contained HTML report, comment-summary printing through the
 OS print verb, and Compare files. Still Windows-only, offline, local-first.
 
-**All four rows have landed 2026-12-30; awaiting the installer hand test (Q9).**
+**Hand-tested and closed (Q9).** The user hand-tested `DocuPro_1.14.0_x64-setup.exe` (run 52852407882 at a583fe0) and confirmed it works (2026-12-31).
 
 ### What the reader gains
 
