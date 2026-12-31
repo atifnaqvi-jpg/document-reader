@@ -1,13 +1,14 @@
 # DocuPro
 
 A local-first PDF reader and editor for Windows. Read, search, and edit your
-own documents — edit text in place, annotate, protect, redact, and sign
-offline. Nothing ever leaves your machine.
+own documents — edit text in place, annotate, protect, redact, sign, organise,
+fill forms, check accessibility, and produce standards-checked copies. Nothing
+ever leaves your machine.
 
 - 📐 [Architecture design (draft)](docs/ARCHITECTURE.md) — components, modules, roadmap.
 - ✅ [Frozen decisions (v1.0)](docs/DECISIONS.md) — resolves the architecture open questions. **Read this first.**
 - 🎛️ [UX specification](docs/UX-DESIGN.md) — surfaces, states, and `UX-###` requirements derived from the shipped build; feeds phase designs.
-- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme: annotations, protect/redact/signatures, forms, organize/compress and OCR (all shipped); the UX shell is in progress.
+- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme, through P3.16 (v1.14.0).
 
 ## Privacy
 
@@ -15,18 +16,32 @@ Documents are read from your local disk and never transmitted anywhere.
 There is no server, no account, and no telemetry. Signatures are offline by
 design: the file hash never leaves the machine, and revocation information is
 read only from the document itself or from certificates the user imports.
+The PDF/A standards check, accessibility checker and Compare files are DocuPro's
+own local checks — no online validator, no upload.
 
 ## Features
 
 - **Read:** PDF (native PDFium), TXT, Markdown; dark mode; bookmarks; a library
-  with full-text search (FTS5) and a background indexer.
+  with full-text search (FTS5) and a background indexer; single / continuous /
+  facing / continuous-facing page layouts; zoom-to-fit (page, width, height) and
+  actual size; a thumbnails pane; autoscroll; a floating zoom menu; reading
+  reflow; read aloud through the OS speech engine; Windows Explorer
+  preview/thumbnail handlers and a default-PDF manager.
+- **Navigate the shell:** a Home surface, document tabs, an icon rail, and an
+  All tools catalogue — every tool owns its panel in the left column.
+- **Select text:** a selectable-text layer over the page, with a selection
+  menu (copy, highlight, underline, search) and a selectable run highlight.
 - **Edit text in place:** structure-aware boundaries and line-level reflow;
   merged runs; font substitution AND font embedding/subsetting for the edited
-  text; rotated/transformed text; CID/Type0 editing.
+  text; rotated/transformed text; CID/Type0 editing; an on-page inline edit box
+  with a live preview, commit/cancel at the box, in-refusal alternatives
+  (shrink, reduce font size, extend onto the next line, copy) and a panel-list
+  fallback.
 - **Annotate:** 13 annotation kinds (markup: highlight, underline, strikeout,
   squiggly; notes: sticky, text box, callout, typewriter, free text; ink;
   line/arrow; rectangle, oval); a comment pane with replies and statuses;
-  XFDF import/export; annotation search with jump-to-hit (v1.1.0).
+  XFDF import/export; annotation search with jump-to-hit; annotation visibility
+  toggle; page-operation undo.
 - **Protect:** password and permission encryption written through the atomic
   save path (AES-128/rev 4).
 - **Redact:** true removal — the content is deleted from the file, never
@@ -37,7 +52,10 @@ read only from the document itself or from certificates the user imports.
   covers only such drawing is refused with a warning naming what remains
   rather than quietly reported as a success.
 - **Sign:** offline PFX/PKCS#12 import, CMS/PKCS#7 detached signatures, DocMDP
-  certification, and signature badges — strictly no network. Signing writes a
+  certification, a signing ceremony with persisted state (unsigned /
+  partially-signed / sealed / rejected), an append-only local audit trail, a
+  printable verification report that states the badge's limits, owned signature
+  fields, and signature badges — strictly no network. Signing writes a
   new file beside the original and never rewrites it.
   The badge reports `valid` / `modified` / `unknown` / `unsigned` and is
   deliberately conservative: trust is local configuration only. A certificate
@@ -47,9 +65,37 @@ read only from the document itself or from certificates the user imports.
   `valid`; importing the issuer's certificate and its revocation list is what
   lets a signature read `valid`. Signing with a certificate from the Windows
   store: choose a certificate with a private key from the store, or import a `.pfx`.
+- **Forms:** AcroForm fill and save; XFDF form-data import/export; **Prepare
+  Form** — draw a region and create text, checkbox, radio, list, dropdown and
+  signature fields (pending fields, one Save); barcode fields (PDF417/QR);
+  auto-detect form fields; FDF form-data import/export.
+- **Fill & Sign:** drawn, typed, and image visual signatures — with the
+  permanent no-cryptographic-weight label: *"Visual signature — no
+  cryptographic weight. This is not a digital signature."*
+- **Organise and compress:** insert, combine, crop, rotate, delete, extract,
+  split, move and number pages; compress through the bundled qpdf sidecar
+  (refuses an intact signature rather than destroying it); export/split pages;
+  flatten; watermark.
 - **OCR:** scanned pages with no text layer are recognised on-device (bundled
   tesseract, English) so their words are searchable; nothing leaves the machine.
-- **Not in v1:** EPUB/DOCX, any form of sync or cloud.
+- **Accessibility:** a tags tree of the document's `/StructTreeRoot`; a
+  reading-order overlay with reorder (written to a new copy); autotag of an
+  untagged document to a new copy (justified heuristics only, reporting what was
+  left); an on-demand accessibility checker with named finding codes
+  (`NO_TAGS`, `NO_LANG`, `NO_TITLE`, `NO_ALT`, `NO_TABLE_HEADER`,
+  `NO_FORM_LABEL`, `READING_ORDER`), "not checked" where it cannot decide, an
+  HTML report, and `/Lang` / `/Title` / `/Alt` edits.
+- **Document production:** PDF/A-2b save (a minimal conformance pass writing an
+  XMP identification, an sRGB `/OutputIntent` and `/ID`, dropping JavaScript,
+  embedded files, encryption and `/NeedAppearances`, and naming what it dropped);
+  DocuPro's own PDF/A-2b standards check with an HTML report — **not veraPDF and
+  not a certification**, with font embedding listed as "not checked"; Print
+  comment summaries (a sibling copy with comment-summary pages handed to the OS
+  print verb); and Compare files (a page-level text + annotation diff of any two
+  documents, with click-to-page highlight).
+- **Not in v1:** EPUB/DOCX, any form of sync or cloud, a raster page-print
+  pipeline, pixel comparison, PDF/UA or veraPDF certification, and screen-reader
+  simulation.
 
 ## Platform
 
@@ -81,8 +127,9 @@ only if it is missing.
 - ✅ **v1.12.0** — on-page text editing: rail mode, inline box, live preview, refusal at the
   box, panel-list fallback.
 - ✅ **v1.13.0** — accessibility suite: tags tree, reading-order overlay with reorder, autotag
-  to a new copy, and an on-demand accessibility checker with an HTML report (awaiting the
-  installer hand test).
+  to a new copy, and an on-demand accessibility checker with an HTML report.
+- ✅ **v1.14.0** — document production: PDF/A-2b save and standards check with an HTML
+  report, comment-summary printing through the OS print verb, and Compare files.
 
 ## Stack
 
@@ -92,11 +139,14 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.13.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.14.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
-an audit trail, organised, compressed, and filled. 1.7.0 delivered the UX shell (Home, tabs,
-icon rail, All-tools catalogue) and 1.8.0 the view modes and thumbnails; the optional-later
-ledger is not scheduled.
+an audit trail, organised, compressed, and filled; its accessibility can be checked and
+tagged, and a copy can be saved as PDF/A-2b with DocuPro's own standards check and report,
+comments printed, and two documents compared. 1.7.0 delivered the UX shell (Home, tabs, icon
+rail, All-tools catalogue), 1.8.0 the view modes and thumbnails, 1.9.0 reading comfort,
+1.13.0 accessibility, and 1.14.0 document production. The remaining optional-later ledger
+is not scheduled.
 
 - ✅ P0 — Skeleton: app shell, provider seam, SQLite schema, full command surface.
 - ✅ P1 — Read PDF: PDFium rendering, page navigation, zoom, text extraction,
