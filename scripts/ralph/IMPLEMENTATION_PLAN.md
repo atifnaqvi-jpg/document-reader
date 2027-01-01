@@ -2705,6 +2705,17 @@ The phase **CLOSED at v1.11.0** on 2026-12-29: the user hand-tested `DocuPro_1.1
 
 ---
 
+## P3.17 — Branding: app icon, installer art, in-app mark and brand colour (scheduled 2027-01-01; target 1.15.0)
+
+**Design: `docs/P3.17-branding-DESIGN.md` (governed; decisions frozen). Read it before any row.** The brand tile as the icon set (app, taskbar, installer, uninstaller, `.pdf` file type), the installer wizard art, the in-app mark + brand-blue accent + Settings → About, and the docs/README brand assets. Rows P3.17.1–P3.17.4 are `[ ]`.
+
+- **[ ] P3.17.1 — the icon set.** `brand/docupro-mark.svg` (the brand tile) and `brand/build.mjs` render `src-tauri/icons/icon.ico` (16/24/32/48/64/128/256), `src-tauri/icons/icon.png` (512), the `.pdf` file-type icon (`brand/docupro-pdf-file.svg` → the ICO/PNG the hook registers) and the installer/uninstaller icon; `src-tauri/tests/brand_assets.rs` pins the sizes and the multi-size ICO table. The `.pdf` icon is registered per-user by `installer-hooks.nsh` only when `.pdf`'s current default icon is DocuPro's own or empty, and removed on uninstall. Mounted test in `src/App.brand.test.tsx`.
+- **[ ] P3.17.2 — the installer wizard art.** The NSIS installer takes the brand tile as the installer/header icon and the lockup as the welcome/finish brand image through the existing hook; the per-user install, languages and handler hooks stay unchanged. `src-tauri/tests/brand_assets.rs`; mounted test in `src/App.brand.test.tsx`.
+- **[ ] P3.17.3 — the in-app brand.** The toolbar's text is replaced by the small mark (SVG, explicit brand colours, same in light and dark) with an accessible label; `--accent` becomes `#005DFD` in light and a lightened variant in dark, with an `--accent-soft` token; Settings gains an **About** section (the horizontal lockup, the version, the tagline). `src-tauri/tests/brand_assets.rs`; mounted test in `src/App.brand.test.tsx`.
+- **[ ] P3.17.4 — the docs and the close-out.** README/docs carry the brand assets (the lockup); `RELEASE-NOTES.md` §1.15.0; the eight carriers to 1.15.0; the close-out guard `src-tauri/tests/p3_17_closeout.rs`.
+
+---
+
 ## Carried defect — fix separately, and it is part of the plan
 
 - **[x] C-9 / U-3 (P2.7)** **Rotate and delete never enter the undo stack.**
