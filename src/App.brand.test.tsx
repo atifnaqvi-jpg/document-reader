@@ -6,7 +6,7 @@
  * quietly drop the name a user sees in the toolbar.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
 import { installFakeBackend, type FakeBackend } from "./test/tauri";
@@ -52,11 +52,37 @@ function shellWithDocument(): FakeBackend {
   return fake;
 }
 
-describe("P3.17.1: the brand icon set", () => {
-  it("the shell carries the DocuPro brand name in the toolbar", async () => {
+describe("P3.17.3: the in-app brand", () => {
+  it("the toolbar shows the brand mark with its accessible label", async () => {
     backend = shellWithDocument();
     render(<Root />);
     const toolbar = await screen.findByRole("banner");
-    expect(within(toolbar).getByText("DocuPro")).toBeVisible();
+    const mark = within(toolbar).getByRole("img", { name: "DocuPro" });
+    expect(mark.tagName.toLowerCase()).toBe("svg");
+    expect(mark).toBeVisible();
+    expect(mark.outerHTML).not.toContain("currentColor");
+    expect(mark.outerHTML).toContain("#FCA80A");
+    expect(within(toolbar).queryByText("DocuPro")).toBeNull();
+  });
+
+  it("settings shows the lockup, version and tagline", async () => {
+    const fake = shellWithDocument();
+    fake.on("default_pdf_status", () => ({
+      supported: true,
+      registered: false,
+      isDefault: false,
+    }));
+    fake.on("plugin:app|version", () => "1.15.0");
+    backend = fake;
+    render(<Root />);
+    await screen.findByRole("banner");
+
+    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const about = within(dialog).getByRole("region", { name: "About" });
+    expect(within(about).getByRole("img", { name: "DocuPro lockup" })).toBeVisible();
+    expect(within(about).getByText("Edit · Annotate · Manage Documents")).toBeVisible();
+    await waitFor(() => expect(within(about).getByText("Version 1.15.0")).toBeVisible());
   });
 });

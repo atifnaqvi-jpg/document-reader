@@ -2,6 +2,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import type { LibraryEntry } from "../api/types";
 import { Menu } from "./Menu";
 import type { NavigationTarget } from "./Menu";
+import { BrandMark } from "./BrandMark";
 import type { ViewerFit, ViewerLayout } from "./ViewerPane";
 
 interface Props {
@@ -90,7 +91,7 @@ export function Toolbar({
   return (
     <header className="toolbar">
       <div className="toolbar-left">
-        <span className="app-name">DocuPro</span>
+        <BrandMark label="DocuPro" />
         <Menu
           busy={busy}
           entry={entry}

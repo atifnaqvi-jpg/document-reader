@@ -65,11 +65,19 @@ fn the_product_name_is_stated_once_and_agrees_everywhere() {
         "index.html does not carry `{expected_title}`"
     );
 
+    // P3.17.3 (design D7): the toolbar shows the brand mark instead of visible text, so the
+    // name lives on the mark's accessible label. Check the label travels from the Toolbar to
+    // the svg rather than only appearing in the product's prose.
     let toolbar = read(&root.join("src/components/Toolbar.tsx"));
-    let expected_label = format!(">{name}<");
+    let expected_label = format!("label=\"{name}\"");
     assert!(
         toolbar.contains(&expected_label),
-        "the Toolbar `app-name` label does not carry `{name}`"
+        "the Toolbar brand mark does not carry the accessible label `{name}`"
+    );
+    let mark = read(&root.join("src/components/BrandMark.tsx"));
+    assert!(
+        mark.contains("aria-label={label}") && mark.contains("role=\"img\""),
+        "the brand mark must expose its label as the accessible image name"
     );
 
     assert!(

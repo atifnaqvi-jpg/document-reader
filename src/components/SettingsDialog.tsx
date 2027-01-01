@@ -9,6 +9,8 @@
  */
 
 import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { BrandLockup } from "./BrandLockup";
 import {
   defaultPdfStatus,
   registerDefaultPdf,
@@ -24,6 +26,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => getVersion())
+      .then((running) => {
+        if (live) setVersion(running);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -143,6 +159,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             {error ? (
               <p className="menu-error" role="alert">
                 {error.code}: {error.message}
+              </p>
+            ) : null}
+          </section>
+
+          <section className="settings-section settings-about" role="region" aria-label="About">
+            <h3>About</h3>
+            <BrandLockup />
+            {version ? (
+              <p className="about-version" data-about-version>
+                Version {version}
               </p>
             ) : null}
           </section>

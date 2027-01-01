@@ -551,6 +551,166 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
     }
 }
 
+/// The declarations body of a theme block in `tokens.css` (`:root` or the dark override).
+fn token_block<'a>(css: &'a str, selector: &str) -> Result<&'a str, String> {
+    let mut cursor = 0;
+    while let Some(at) = css[cursor..].find(selector) {
+        let start = cursor + at;
+        let rest = &css[start + selector.len()..];
+        let trimmed = rest.trim_start();
+        if let Some(after_open) = trimmed.strip_prefix('{') {
+            let close = after_open
+                .find('}')
+                .ok_or_else(|| format!("`{selector}` block is not closed"))?;
+            return Ok(&after_open[..close]);
+        }
+        if !trimmed.starts_with('[') {
+            return Err(format!("`{selector}` is not followed by a block"));
+        }
+        cursor = start + selector.len();
+    }
+    Err(format!("tokens.css has no `{selector}` block"))
+}
+
+fn token_value(block: &str, name: &str) -> Option<String> {
+    block.split(';').find_map(|decl| {
+        let (prop, value) = decl.split_once(':')?;
+        (prop.trim() == name).then(|| value.trim().to_string())
+    })
+}
+
+fn hex_rgb(hex: &str) -> Result<[u8; 3], String> {
+    let raw = hex
+        .strip_prefix('#')
+        .ok_or_else(|| format!("`{hex}` is not a hex colour"))?;
+    if raw.len() != 6 {
+        return Err(format!("`{hex}` is not a 6-digit hex colour"));
+    }
+    let channel = |at: usize| -> Result<u8, String> {
+        u8::from_str_radix(&raw[at..at + 2], 16)
+            .map_err(|_| format!("`{hex}` has a non-hex channel"))
+    };
+    Ok([channel(0)?, channel(2)?, channel(4)?])
+}
+
+fn relative_luminance(rgb: [u8; 3]) -> f64 {
+    let linear = |value: u8| -> f64 {
+        let c = value as f64 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
+}
+
+fn contrast_ratio(a: [u8; 3], b: [u8; 3]) -> f64 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (high, low) = if la >= lb { (la, lb) } else { (lb, la) };
+    (high + 0.05) / (low + 0.05)
+}
+
+/// Parse both theme blocks and refuse any accent that fails the contrast floor or is missing a
+/// token. Kept plain so the self-test can feed it a low-contrast pair deliberately.
+fn check_theme_accent_tokens(css: &str) -> Result<(), String> {
+    let light = token_block(css, ":root")?;
+    let dark = token_block(css, ":root[data-theme=\"dark\"]")?;
+    let light_accent = token_value(light, "--accent").ok_or("light theme has no --accent")?;
+    let dark_accent = token_value(dark, "--accent").ok_or("dark theme has no --accent")?;
+    if !light_accent.eq_ignore_ascii_case("#005DFD") {
+        return Err(format!(
+            "light --accent is {light_accent}, expected the brand blue #005DFD"
+        ));
+    }
+    if dark_accent.eq_ignore_ascii_case(&light_accent) {
+        return Err(format!(
+            "dark --accent is the same {dark_accent} as light; the dark theme needs a lightened \
+             variant to stay legible on the dark surfaces"
+        ));
+    }
+    for (theme, block) in [("light", light), ("dark", dark)] {
+        for token in ["--accent-soft", "--bg", "--bg-panel"] {
+            if token_value(block, token).is_none() {
+                return Err(format!("{theme} theme has no {token}"));
+            }
+        }
+        let accent = hex_rgb(&token_value(block, "--accent").unwrap())?;
+        for surface in ["--bg", "--bg-panel"] {
+            let surface_rgb = hex_rgb(&token_value(block, surface).unwrap())?;
+            let ratio = contrast_ratio(accent, surface_rgb);
+            if ratio < 4.5 {
+                return Err(format!(
+                    "{theme} --accent has contrast {ratio:.2}:1 against {surface}; \
+                     the floor is 4.5:1"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_accent_token_is_the_brand_blue_in_both_themes() {
+    let tokens = read("src/theme/tokens.css");
+    check_theme_accent_tokens(&tokens).unwrap_or_else(|e| panic!("tokens.css: {e}"));
+
+    let mark = read("src/components/BrandMark.tsx");
+    let mark_no_comments: String = mark
+        .lines()
+        .filter(|line| {
+            let line = line.trim_start();
+            !line.starts_with("//") && !line.starts_with('*') && !line.starts_with("/*")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !mark_no_comments.contains("currentColor"),
+        "the brand mark must use explicit brand colours so it is the same in light and dark"
+    );
+    for needle in ["#0F5BD8", "#0040B8", "#FCA80A", "aria-label={label}"] {
+        assert!(
+            mark.contains(needle),
+            "the in-app brand mark must carry {needle}"
+        );
+    }
+
+    let lockup = read("src/components/BrandLockup.tsx");
+    for needle in [
+        "#081D4E",
+        "#005DFD",
+        "Docu",
+        "Pro",
+        "Edit · Annotate · Manage Documents",
+    ] {
+        assert!(
+            lockup.contains(needle),
+            "the Settings About lockup must carry {needle}"
+        );
+    }
+}
+
+#[test]
+fn the_accent_token_parser_catches_a_low_contrast_pair() {
+    let defect = ":root {\n  --bg: #ffffff;\n  --bg-panel: #ffffff;\n  --accent: #005DFD;\n  \
+                  --accent-soft: #E5EEFF;\n}\n\
+                  :root[data-theme=\"dark\"] {\n  --bg: #16181d;\n  --bg-panel: #1e2128;\n  \
+                  --accent: #181818;\n  --accent-soft: #17304F;\n}\n";
+    assert!(check_theme_accent_tokens(defect).is_err());
+    let no_dark: &str =
+        ":root {\n  --bg: #ffffff;\n  --bg-panel: #ffffff;\n  --accent: #005DFD;\n  \
+                         --accent-soft: #E5EEFF;\n}\n";
+    assert!(check_theme_accent_tokens(no_dark).is_err());
+    assert!(token_block(no_dark, ":root[data-theme=\"dark\"]").is_err());
+    assert_eq!(
+        token_value("--accent: #005DFD;", "--accent").as_deref(),
+        Some("#005DFD")
+    );
+    assert!(hex_rgb("005DFD").is_err());
+    assert!(hex_rgb("#005DF").is_err());
+    assert!(contrast_ratio([0, 0, 0], [255, 255, 255]) > 20.0);
+}
+
 /// Feed the parsers the defect shapes they exist to refuse: a missing ICO size, a truncated ICO,
 /// an unguarded install write, and an unguarded uninstall delete. A parser that returned `Ok` for
 /// these would make the two guards above pass on a broken carrier.

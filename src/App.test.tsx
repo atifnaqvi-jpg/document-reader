@@ -65,7 +65,7 @@ describe("App", () => {
 
     // The toolbar is outside every pane that a document would populate, so its presence is
     // the signal that the shell mounted rather than a pane that happens to render first.
-    expect(await screen.findByText("DocuPro")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "DocuPro" })).toBeInTheDocument();
     expect(container.querySelector(".toolbar")).not.toBeNull();
   });
 
@@ -88,7 +88,7 @@ describe("App", () => {
     // wrapper untested, and the wrapper is the D10 instrument.
     render(<Root />);
 
-    expect(await screen.findByText("DocuPro")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "DocuPro" })).toBeInTheDocument();
     // The boundary's panel must be absent: it only appears on a throw. Identified by its own
     // id, not by `role="alert"` -- the app's error banner carries that role too.
     expect(screen.queryByTestId("render-error-panel")).toBeNull();

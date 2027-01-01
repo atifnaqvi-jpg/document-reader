@@ -52,7 +52,7 @@ re-verified since.
   **P3.16 (document production: PDF/A-2b save + DocuPro's standards check + HTML report, comment
   summaries + the OS print verb, Compare files) has rows P3.16.1–P3.16.4 all `[x]` at 1.14.0 and
   is built awaiting the installer hand test (Q9).**
-- **Test posture:** **1438** plain / **131** ignored, and **1569** with `--include-ignored` (the
+- **Test posture:** **1440** plain / **131** ignored, and **1571** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **60**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.

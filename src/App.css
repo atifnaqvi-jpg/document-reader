@@ -25,6 +25,33 @@
   font-weight: 600;
 }
 
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.brand-lockup-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.brand-lockup {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.about-tagline {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.about-version {
+  margin: 0.25rem 0 0;
+}
+
 button {
   font: inherit;
   color: var(--text);
@@ -956,7 +983,7 @@ button:disabled {
   margin-left: 0.35rem;
   padding: 0 0.3rem;
   border-radius: 3px;
-  background: var(--accent-soft, #ddf4ff);
+  background: var(--accent-soft);
   font-size: 0.75rem;
   text-transform: uppercase;
 }
@@ -1313,7 +1340,7 @@ button:disabled {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border, #d0d7de);
   border-radius: 4px;
-  background: var(--accent-soft, #ddf4ff);
+  background: var(--accent-soft);
   text-align: left;
 }
 
