@@ -28,7 +28,7 @@ offline, local-first.
 ### What the reader gains
 
 - **The brand icon set** (P3.17.1): the app, taskbar, installer and uninstaller icon is the brand
-  tile (`brand/docupro-mark.svg` → `src-tauri/icons/icon.ico` at 16/24/32/48/64/128/256 px and
+  tile (`brand/docupro-mark.png` → `src-tauri/icons/icon.ico` at 16/24/32/48/64/128/256 px and
   `icon.png` at 512 px). The `.pdf` file-type icon is a separate plain page with a PDF label
   (`brand/docupro-pdf-file.svg` → `src-tauri/icons/pdf-file.ico`), registered per-user by the
   installer hook only when `.pdf`'s current default icon is empty or already DocuPro's own, and

@@ -1,6 +1,6 @@
 # DocuPro
 
-![DocuPro — Edit · Annotate · Manage Documents](brand/docupro-lockup.svg)
+![DocuPro — Edit · Annotate · Manage Documents](brand/docupro-lockup.png)
 
 A local-first PDF reader and editor for Windows. Read, search, and edit your
 own documents — edit text in place, annotate, protect, redact, sign, organise,

@@ -292,12 +292,12 @@ fn p3_17_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     // README/docs carry the brand assets (the lockup) and the brand accent.
     let readme = read(&root.join("README.md"));
     assert!(
-        readme.contains("brand/docupro-lockup.svg"),
-        "README.md must carry the brand lockup asset `brand/docupro-lockup.svg`"
+        readme.contains("brand/docupro-lockup.png"),
+        "README.md must carry the brand lockup asset `brand/docupro-lockup.png`"
     );
     assert!(
-        root.join("brand/docupro-lockup.svg").exists(),
-        "brand/docupro-lockup.svg is referenced by the README but missing from the tree"
+        root.join("brand/docupro-lockup.png").exists(),
+        "brand/docupro-lockup.png is referenced by the README but missing from the tree"
     );
     assert!(
         readme.contains("Edit · Annotate · Manage Documents"),

@@ -252,15 +252,22 @@ fn bmp_info(bytes: &[u8]) -> Result<BmpInfo, String> {
     })
 }
 
-/// Whether a BMP contains at least one pixel of an exact RGB colour (BMP stores BGR / BGRA).
+/// Whether a BMP contains at least one pixel within a small tolerance of an RGB colour (BMP
+/// stores BGR / BGRA). The tolerance matters because the installer art is a resampled downscale
+/// of the brand masters, so no pixel is the exact source colour — the check is for the colour
+/// being present, not for an unblended sample.
 fn bmp_has_color(bytes: &[u8], info: &BmpInfo, rgb: [u8; 3]) -> bool {
     let bytes_per_pixel = (info.bit_count / 8) as usize;
     let stride = (info.width as usize * bytes_per_pixel + 3) & !3;
+    let close = |a: u8, b: u8| (a as i16 - b as i16).abs() <= 48;
     for row in 0..info.height as usize {
         let start = info.offset as usize + row * stride;
         for col in 0..info.width as usize {
             let at = start + col * bytes_per_pixel;
-            if bytes[at] == rgb[2] && bytes[at + 1] == rgb[1] && bytes[at + 2] == rgb[0] {
+            if close(bytes[at], rgb[2])
+                && close(bytes[at + 1], rgb[1])
+                && close(bytes[at + 2], rgb[0])
+            {
                 return true;
             }
         }
@@ -342,16 +349,16 @@ fn guarded_pdf_icon_uninstall(body: &str) -> Result<(), String> {
 
 #[test]
 fn the_icon_set_carries_every_size_and_the_brand_tile_is_the_source() {
-    let (width, height, view_box) = svg_master_dimensions("brand/docupro-mark.svg");
-    assert_eq!((width, height), (512, 512));
-    assert_eq!(view_box, "0 0 512 512");
-    let master = read("brand/docupro-mark.svg");
-    for needle in ["#0F5BD8", "#0040B8", "#FCA80A"] {
-        assert!(
-            master.contains(needle),
-            "the brand tile master must carry {needle} as a vector shape"
-        );
-    }
+    let master = read_bytes("brand/docupro-mark.png");
+    let (mw, mh, mdepth, mcolour) = png_ihdr(&master).expect("brand/docupro-mark.png is a PNG");
+    assert!(
+        mdepth == 8 && mcolour == 6,
+        "the brand tile master must be an 8-bit RGBA PNG"
+    );
+    assert!(
+        mw >= 380 && mh >= 380,
+        "the brand tile master must be the operator's art at full size, got {mw}x{mh}"
+    );
 
     let png = read_bytes("src-tauri/icons/icon.png");
     let (png_width, png_height, depth, color) = png_ihdr(&png).expect("icon.png is a PNG");
@@ -366,8 +373,8 @@ fn the_icon_set_carries_every_size_and_the_brand_tile_is_the_source() {
 
     let script = read("brand/build.mjs");
     for needle in [
-        "docupro-mark.svg",
-        "docupro-pdf-file.svg",
+        "docupro-mark.png",
+        "docupro-pdf-file.png",
         "icon.ico",
         "icon.png",
         "pdf-file.ico",
@@ -423,23 +430,16 @@ fn the_pdf_file_type_icon_is_a_page_and_is_registered_per_user() {
 
 #[test]
 fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
-    let (width, height, view_box) = svg_master_dimensions("brand/docupro-lockup.svg");
-    assert_eq!((width, height), (1024, 320));
-    assert_eq!(view_box, "0 0 1024 320");
-    let lockup = read("brand/docupro-lockup.svg");
-    for needle in [
-        "#081D4E",
-        "#005DFD",
-        "Docu",
-        "Pro",
-        "Edit · Annotate · Manage Documents",
-        "#FCA80A",
-    ] {
-        assert!(
-            lockup.contains(needle),
-            "the horizontal lockup master must carry {needle}"
-        );
-    }
+    let lockup = read_bytes("brand/docupro-lockup.png");
+    let (lw, lh, ldepth, lcolour) = png_ihdr(&lockup).expect("brand/docupro-lockup.png is a PNG");
+    assert!(
+        ldepth == 8 && lcolour == 6,
+        "the horizontal lockup master must be an 8-bit RGBA PNG"
+    );
+    assert!(
+        lw >= 900 && lh >= 250,
+        "the horizontal lockup master must be the operator's art at full size, got {lw}x{lh}"
+    );
 
     let overlay: Value = serde_json::from_str(&read("src-tauri/tauri.windows.conf.json"))
         .expect("tauri.windows.conf.json is valid JSON");
@@ -540,7 +540,7 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
 
     let script = read("brand/build.mjs");
     for needle in [
-        "docupro-lockup.svg",
+        "docupro-lockup.png",
         "installer-header.bmp",
         "installer-sidebar.bmp",
     ] {

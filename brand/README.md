@@ -1,11 +1,14 @@
 # DocuPro brand assets
 
-The shipped icons are generated from the vector masters in this directory:
+The shipped icons are generated from the brand art in this directory — the operator's masters,
+kept as PNG so the carriers are true downscales of the art and never a redrawn approximation:
 
-- `docupro-mark.svg` — the brand tile (rounded blue gradient, white document, pen nib, orange swash)
-- `docupro-pdf-file.svg` — the plain page + PDF label used for `.pdf` files
-- `docupro-lockup.svg` — the horizontal lockup (mark + wordmark + tagline), rendered into
-  the installer sidebar
+- `docupro-mark.png` — the brand tile (blue rounded tile, white page, pen nib, orange swash),
+  392×409 RGBA, masked to a clean rounded tile
+- `docupro-lockup.png` — the horizontal lockup (tile + navy "Docu" / brand-blue "Pro" wordmark
+  + "Edit · Annotate · Manage Documents"), 965×280 RGBA
+- `docupro-pdf-file.png` — the `.pdf` file-type master (a plain page with a PDF label in the
+  brand blue), 256×256 RGBA, rasterized from `docupro-pdf-file.svg` (the vector source)
 
 Run the build script to regenerate every carrier:
 
@@ -21,8 +24,13 @@ It writes:
 - `src-tauri/icons/pdf-file.png` — the `.pdf` file-type icon at 256×256 RGBA
 - `src-tauri/icons/installer-header.bmp` — the NSIS header image (150×57, the brand tile)
 - `src-tauri/icons/installer-sidebar.bmp` — the NSIS welcome/finish brand image (164×314, the
-  horizontal lockup)
+  horizontal lockup in a white card)
 
-The script has no external dependencies: it rasterizes the filled vector subset the masters use
-and writes the PNG/ICO containers itself, so `node brand/build.mjs` works on any machine with
-Node.js. `src-tauri/tests/brand_assets.rs` pins the generated sizes and the ICO table.
+The script has no external dependencies: it resamples the PNG masters with a Lanczos-3 filter in
+premultiplied alpha space (so the small sizes stay crisp and the edges stay clean) and writes the
+PNG/ICO/BMP containers itself. `node brand/build.mjs` works on any machine with Node.js.
+
+The in-app mark (`src/components/BrandMark.tsx`) and the About lockup
+(`src/components/BrandLockup.tsx`) embed the same art as PNG data URIs, so the app shows the
+operator's artwork rather than a redraw. `src-tauri/tests/brand_assets.rs` pins the generated
+sizes, the ICO table and the installer art.
