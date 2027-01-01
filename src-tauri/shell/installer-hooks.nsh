@@ -27,6 +27,11 @@ docupro_pdf_icon_own:
   StrCmp $0 "$INSTDIR\icons\pdf-file.ico,0" 0 docupro_pdf_icon_done
     WriteRegStr HKCU "Software\Classes\.pdf\DefaultIcon" "" "$INSTDIR\icons\pdf-file.ico,0"
 docupro_pdf_icon_done:
+
+  ; P3.17 — tell the shell its icon cache is stale, so the new exe icon, the updated desktop
+  ; shortcut and the .pdf DefaultIcon show at once instead of after an Explorer restart.
+  ; SHCNE_ASSOCCHANGED (0x08000000), SHCNF_IDLIST (0).
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -46,4 +51,7 @@ docupro_pdf_icon_done:
   ReadRegStr $0 HKCU "Software\Classes\.pdf\DefaultIcon" ""
   StrCmp $0 "$INSTDIR\icons\pdf-file.ico,0" 0 +2
     DeleteRegValue HKCU "Software\Classes\.pdf\DefaultIcon" ""
+
+  ; Refresh the shell so the removed registration and icon show at once.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

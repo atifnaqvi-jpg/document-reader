@@ -26,9 +26,9 @@ It writes:
 - `src-tauri/icons/installer-sidebar.bmp` — the NSIS welcome/finish brand image (164×314, the
   horizontal lockup in a white card)
 
-The script has no external dependencies: it resamples the PNG masters with a Lanczos-3 filter in
-premultiplied alpha space (so the small sizes stay crisp and the edges stay clean) and writes the
-PNG/ICO/BMP containers itself. `node brand/build.mjs` works on any machine with Node.js.
+The script has no external dependencies: it resamples the PNG masters with an area-average filter
+in premultiplied alpha space (no ringing, so every small size keeps the art's true colours and a
+clean edge) and writes the PNG/ICO/BMP containers itself. `node brand/build.mjs` works on any machine with Node.js.
 
 The in-app mark (`src/components/BrandMark.tsx`) and the About lockup
 (`src/components/BrandLockup.tsx`) embed the same art as PNG data URIs, so the app shows the

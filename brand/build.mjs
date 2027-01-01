@@ -92,75 +92,81 @@ function readPng(path) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Lanczos-3 resampling in premultiplied alpha space.
+// Area-average resampling in premultiplied alpha space.
+//
+// An area (box) filter has no negative lobes, so it cannot ring: a Lanczos filter here produced
+// magenta/cyan fringes around every high-contrast edge (the wordmark, the tile's page edge) when
+// the premultiplied result was un-premultiplied, and those showed up in every small icon.
+// Each destination pixel is the exact area-weighted average of the source pixels it covers.
 // ---------------------------------------------------------------------------------------------
-
-const LANCZOS_A = 3;
-function lanczos(x) {
-  if (x === 0) return 1;
-  if (x <= -LANCZOS_A || x >= LANCZOS_A) return 0;
-  const px = Math.PI * x;
-  return (LANCZOS_A * Math.sin(px) * Math.sin(px / LANCZOS_A)) / (px * px);
-}
 
 function resample(src, dstWidth, dstHeight) {
   const { width: sw, height: sh, rgba: s } = src;
   const scaleX = sw / dstWidth;
   const scaleY = sh / dstHeight;
-  const supportX = Math.max(scaleX, 1) * LANCZOS_A;
-  const supportY = Math.max(scaleY, 1) * LANCZOS_A;
 
-  // Horizontal pass: sw x sh -> dstWidth x sh, in premultiplied space.
+  // Horizontal pass: sw x sh -> dstWidth x sh, premultiplied.
   const tmp = new Float64Array(dstWidth * sh * 4);
   for (let y = 0; y < sh; y += 1) {
     for (let dx = 0; dx < dstWidth; dx += 1) {
-      const center = (dx + 0.5) * scaleX - 0.5;
-      const left = Math.max(0, Math.floor(center - supportX));
-      const right = Math.min(sw - 1, Math.ceil(center + supportX));
-      let wSum = 0, r = 0, g = 0, b = 0, a = 0;
-      for (let sx = left; sx <= right; sx += 1) {
-        const w = lanczos((sx - center) / Math.max(scaleX, 1));
-        if (w === 0) continue;
+      const x0 = dx * scaleX;
+      const x1 = (dx + 1) * scaleX;
+      const sx0 = Math.max(0, Math.floor(x0));
+      const sx1 = Math.min(sw - 1, Math.ceil(x1) - 1);
+      let sum = 0, r = 0, g = 0, b = 0, a = 0;
+      for (let sx = sx0; sx <= sx1; sx += 1) {
+        const w = Math.min(x1, sx + 1) - Math.max(x0, sx);
+        if (w <= 0) continue;
         const o = (y * sw + sx) * 4;
         const alpha = s[o + 3] / 255;
         r += s[o] * alpha * w;
         g += s[o + 1] * alpha * w;
         b += s[o + 2] * alpha * w;
         a += alpha * w;
-        wSum += w;
+        sum += w;
       }
       const t = (y * dstWidth + dx) * 4;
-      tmp[t] = wSum ? r / wSum : 0;
-      tmp[t + 1] = wSum ? g / wSum : 0;
-      tmp[t + 2] = wSum ? b / wSum : 0;
-      tmp[t + 3] = wSum ? a / wSum : 0;
+      tmp[t] = sum ? r / sum : 0;
+      tmp[t + 1] = sum ? g / sum : 0;
+      tmp[t + 2] = sum ? b / sum : 0;
+      tmp[t + 3] = sum ? a / sum : 0;
     }
   }
 
-  // Vertical pass: dstWidth x sh -> dstWidth x dstHeight.
+  // Vertical pass: dstWidth x sh -> dstWidth x dstHeight, then un-premultiply.
   const out = Buffer.alloc(dstWidth * dstHeight * 4);
   for (let dy = 0; dy < dstHeight; dy += 1) {
-    const center = (dy + 0.5) * scaleY - 0.5;
-    const top = Math.max(0, Math.floor(center - supportY));
-    const bottom = Math.min(sh - 1, Math.ceil(center + supportY));
+    const y0 = dy * scaleY;
+    const y1 = (dy + 1) * scaleY;
+    const sy0 = Math.max(0, Math.floor(y0));
+    const sy1 = Math.min(sh - 1, Math.ceil(y1) - 1);
     for (let dx = 0; dx < dstWidth; dx += 1) {
-      let wSum = 0, r = 0, g = 0, b = 0, a = 0;
-      for (let sy = top; sy <= bottom; sy += 1) {
-        const w = lanczos((sy - center) / Math.max(scaleY, 1));
-        if (w === 0) continue;
+      let sum = 0, r = 0, g = 0, b = 0, a = 0;
+      for (let sy = sy0; sy <= sy1; sy += 1) {
+        const w = Math.min(y1, sy + 1) - Math.max(y0, sy);
+        if (w <= 0) continue;
         const t = (sy * dstWidth + dx) * 4;
-        r += tmp[t] * w; g += tmp[t + 1] * w; b += tmp[t + 2] * w; a += tmp[t + 3] * w;
-        wSum += w;
+        r += tmp[t] * w;
+        g += tmp[t + 1] * w;
+        b += tmp[t + 2] * w;
+        a += tmp[t + 3] * w;
+        sum += w;
       }
-      const alpha = wSum ? a / wSum : 0;
+      const alpha = sum ? a / sum : 0;
       const o = (dy * dstWidth + dx) * 4;
-      if (alpha > 1e-6) {
-        out[o] = Math.min(255, Math.round(r / wSum / alpha));
-        out[o + 1] = Math.min(255, Math.round(g / wSum / alpha));
-        out[o + 2] = Math.min(255, Math.round(b / wSum / alpha));
+      if (alpha > 1 / 510) {
+        // Un-premultiply and clamp to the gamut: the average of colours is a colour, and a
+        // premultiplied average cannot exceed its own alpha.
+        out[o] = Math.min(255, Math.round(r / sum / alpha));
+        out[o + 1] = Math.min(255, Math.round(g / sum / alpha));
+        out[o + 2] = Math.min(255, Math.round(b / sum / alpha));
         out[o + 3] = Math.min(255, Math.round(alpha * 255));
       } else {
-        out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
+        // Fully transparent: no colour at all, or a decoder that ignores alpha gets a white halo.
+        out[o] = 0;
+        out[o + 1] = 0;
+        out[o + 2] = 0;
+        out[o + 3] = 0;
       }
     }
   }
@@ -218,14 +224,18 @@ function encodeDib(size, rgba) {
   header.writeUInt16LE(1, 12); header.writeUInt16LE(32, 14); header.writeUInt32LE(0, 16);
   header.writeUInt32LE(pixelSize + maskSize, 20);
   const pixels = Buffer.alloc(pixelSize);
+  const mask = Buffer.alloc(maskSize);
   for (let y = 0; y < size; y += 1) {
     const srcRow = size - 1 - y;
     for (let x = 0; x < size; x += 1) {
       const from = (srcRow * size + x) * 4, to = (y * size + x) * 4;
       pixels[to] = rgba[from + 2]; pixels[to + 1] = rgba[from + 1]; pixels[to + 2] = rgba[from]; pixels[to + 3] = rgba[from + 3];
+      // The AND mask mirrors the alpha channel (bit 1 = transparent) so a decoder that reads
+      // the mask instead of alpha still gets the rounded corners, never a square tile.
+      if (rgba[from + 3] < 128) mask[y * maskStride + (x >> 3)] |= 0x80 >> (x & 7);
     }
   }
-  return Buffer.concat([header, pixels, Buffer.alloc(maskSize)]);
+  return Buffer.concat([header, pixels, mask]);
 }
 
 function encodeIco(images) {
@@ -297,16 +307,29 @@ mkdirSync(iconsDir, { recursive: true });
 // fitting the tile into the square canvas at its own aspect, centred — the master's tile is
 // near-square and keeps its proportions).
 function squareFit(src, size) {
-  const aspect = src.width / src.height;
-  const fitW = aspect >= 1 ? size : Math.round(size * aspect);
-  const fitH = aspect >= 1 ? Math.round(size / aspect) : size;
-  const sprite = resample(src, fitW, fitH);
+  if (src.width >= size && src.height >= size) {
+    const aspect = src.width / src.height;
+    const fitW = aspect >= 1 ? size : Math.round(size * aspect);
+    const fitH = aspect >= 1 ? Math.round(size / aspect) : size;
+    const sprite = resample(src, fitW, fitH);
+    const canvas = Buffer.alloc(size * size * 4);
+    const ox = Math.round((size - fitW) / 2), oy = Math.round((size - fitH) / 2);
+    for (let y = 0; y < fitH; y += 1) {
+      for (let x = 0; x < fitW; x += 1) {
+        const s = (y * fitW + x) * 4, d = ((oy + y) * size + (ox + x)) * 4;
+        canvas[d] = sprite[s]; canvas[d + 1] = sprite[s + 1]; canvas[d + 2] = sprite[s + 2]; canvas[d + 3] = sprite[s + 3];
+      }
+    }
+    return canvas;
+  }
+  // Smaller than the master: place it at 1:1, centred — never upscale the art.
   const canvas = Buffer.alloc(size * size * 4);
-  const ox = Math.round((size - fitW) / 2), oy = Math.round((size - fitH) / 2);
-  for (let y = 0; y < fitH; y += 1) {
-    for (let x = 0; x < fitW; x += 1) {
-      const s = (y * fitW + x) * 4, d = ((oy + y) * size + (ox + x)) * 4;
-      canvas[d] = sprite[s]; canvas[d + 1] = sprite[s + 1]; canvas[d + 2] = sprite[s + 2]; canvas[d + 3] = sprite[s + 3];
+  const ox = Math.round((size - src.width) / 2), oy = Math.round((size - src.height) / 2);
+  for (let y = 0; y < src.height; y += 1) {
+    for (let x = 0; x < src.width; x += 1) {
+      const s = (y * src.width + x) * 4, d = ((oy + y) * size + (ox + x)) * 4;
+      if (x + ox < 0 || y + oy < 0 || x + ox >= size || y + oy >= size) continue;
+      canvas[d] = src.rgba[s]; canvas[d + 1] = src.rgba[s + 1]; canvas[d + 2] = src.rgba[s + 2]; canvas[d + 3] = src.rgba[s + 3];
     }
   }
   return canvas;
