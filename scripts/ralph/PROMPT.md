@@ -65,9 +65,9 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.16` is CLOSED** at v1.14.0 (2026-12-31) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.16-document-production-DESIGN.md`. Do not reopen a P3.16 row.
 
-**`P3.17` — branding — is the phase you work now** (design `docs/P3.17-branding-DESIGN.md`, decisions frozen). **P3.17.4 is the row you work now**: the docs and the close-out. `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.17 carries the four rows.
+**`P3.17` — branding — is complete in its rows** (P3.17.1–P3.17.4 all `[x]` at 1.15.0; design `docs/P3.17-branding-DESIGN.md`, decisions frozen). The phase is `[~]` awaiting the installer hand test (Q9). Do not reopen a P3.17 row; read `docs/P3.17-branding-DESIGN.md` for what landed.
 
-- **P3.17 has one startable row** (P3.17.4), all `[ ]`; P3.17.1–P3.17.3 landed 2027-01-01. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+- **P3.17 has no startable row**; all four rows landed 2027-01-01. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
 - **P3.16 is CLOSED** (hand-confirmed). Do not reopen P3.16.1–P3.16.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
@@ -136,8 +136,8 @@ it exactly. Do not copy their sentence, and do not paraphrase ours.
 
    ```
    cd src-tauri && cargo fmt --check
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1440 passed, 131 ignored
-   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1571 passed, 0 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test                          # 1442 passed, 131 ignored
+   cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo test -- --include-ignored     # 1573 passed, 0 ignored
    cd src-tauri && PDFIUM_LIBRARY_PATH=$PWD/resources/libpdfium.so cargo clippy --all-targets -- -D warnings
    npx tsc --noEmit
    npx vitest run

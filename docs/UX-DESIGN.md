@@ -407,7 +407,8 @@ Source of truth: `src/theme/tokens.css`. Components must use tokens, not literal
 | `--text` | `#1c1e21` | `#e6e8eb` | Primary text |
 | `--text-muted` | `#6b7280` | `#9aa1ac` | Meta, captions, hints |
 | `--border` | `#dfe1e6` | `#333842` | Dividers, control borders |
-| `--accent` | `#2f6feb` | `#5b8def` | Active tool, selection outline |
+| `--accent` | `#005DFD` | `#5C9DFF` | Active tool, selection outline (brand blue) |
+| `--accent-soft` | `#E5EEFF` | `#17304F` | Soft brand-blue highlight |
 | `--danger` | `#c0392b` | `#e06c5f` | Errors, destructive confirm |
 
 Typography: system UI stack (`"Segoe UI", system-ui, …`) at **14px**; meta at 11–12px with

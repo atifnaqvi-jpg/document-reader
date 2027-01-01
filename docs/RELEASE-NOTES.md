@@ -33,13 +33,24 @@ offline, local-first.
   (`brand/docupro-pdf-file.svg` → `src-tauri/icons/pdf-file.ico`), registered per-user by the
   installer hook only when `.pdf`'s current default icon is empty or already DocuPro's own, and
   removed on uninstall the same guarded way.
+- **The installer wizard art** (P3.17.2): the NSIS installer takes the brand tile as its icon and
+  header icon, and the horizontal lockup as the welcome and finish brand image through the
+  existing installer hook. The per-user install, languages and shell handler hooks are unchanged.
+- **The in-app brand** (P3.17.3): the toolbar's text is replaced by the small brand mark with the
+  accessible label DocuPro, the accent becomes brand blue `#005DFD` in light mode and `#5C9DFF`
+  in dark mode with an `--accent-soft` token, and **Settings → About** shows the horizontal
+  lockup, the app version and the tagline *Edit · Annotate · Manage Documents*.
+- **The docs brand assets** (P3.17.4): the README carries the lockup and tagline, the UX token
+  table states the brand accent, and a close-out guard holds the design record, plan row and
+  release notes together.
 
 ### What this release does not claim
 
 - No product feature, splash screen, marketing art or custom wordmark font is added by the
   branding phase.
-- The installer hand test is still pending (Q9); no build under this number has been confirmed
-  by the user.
+- **Awaiting the installer hand test (Q9).** The gate is green and the rows have landed; the
+  phase closes only when the user confirms the installer. No build under this number has been
+  confirmed by the user.
 
 The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
 

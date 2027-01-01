@@ -1,5 +1,7 @@
 # DocuPro
 
+![DocuPro — Edit · Annotate · Manage Documents](brand/docupro-lockup.svg)
+
 A local-first PDF reader and editor for Windows. Read, search, and edit your
 own documents — edit text in place, annotate, protect, redact, sign, organise,
 fill forms, check accessibility, and produce standards-checked copies. Nothing
@@ -8,7 +10,7 @@ ever leaves your machine.
 - 📐 [Architecture design (draft)](docs/ARCHITECTURE.md) — components, modules, roadmap.
 - ✅ [Frozen decisions (v1.0)](docs/DECISIONS.md) — resolves the architecture open questions. **Read this first.**
 - 🎛️ [UX specification](docs/UX-DESIGN.md) — surfaces, states, and `UX-###` requirements derived from the shipped build; feeds phase designs.
-- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme, through P3.16 (v1.14.0).
+- 🗺️ [P3 plan](docs/P3-PLAN.md) — the phase programme, through P3.17 (v1.15.0).
 
 ## Privacy
 
@@ -130,6 +132,9 @@ only if it is missing.
   to a new copy, and an on-demand accessibility checker with an HTML report.
 - ✅ **v1.14.0** — document production: PDF/A-2b save and standards check with an HTML
   report, comment-summary printing through the OS print verb, and Compare files.
+- ✅ **v1.15.0** — branding: the brand tile as the app/installer icon, the `.pdf` file-type icon,
+  the installer wizard art, the toolbar mark, the brand-blue accent, and Settings → About with
+  the lockup (awaiting the installer hand test).
 
 ## Stack
 
@@ -139,7 +144,7 @@ React + TypeScript frontend.
 ## Status
 
 **The P2 text-editing programme and the P3 parity programme have shipped.** Through
-v1.14.0 a document can be read, searched (including scanned pages — the recognised text is
+v1.15.0 a document can be read, searched (including scanned pages — the recognised text is
 selectable), edited in place, annotated, protected, redacted, signed with a ceremony and
 an audit trail, organised, compressed, and filled; its accessibility can be checked and
 tagged, and a copy can be saved as PDF/A-2b with DocuPro's own standards check and report,
@@ -275,7 +280,7 @@ cd src-tauri && PDFIUM_LIBRARY_PATH="$PWD/resources/libpdfium.so" \
   cargo test -- --include-ignored
 ```
 
-With the variable set, the full suite is **1571 passed, 0 ignored** (the pinned
+With the variable set, the full suite is **1573 passed, 0 ignored** (the pinned
 count the gate asserts). Without it the PDFium-backed tests fail with
 `PdfiumUnavailable` rather than skipping, because this shape asks libtest to run
 them. The Windows job in `ci.yml` fetches `pdfium.dll` and runs with the variable
