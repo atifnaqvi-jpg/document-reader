@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- plain page with a PDF label in the brand blue: a file, not the application tile -->
+  <path d="M42 30 Q42 8 64 8 L158 8 L214 64 L214 226 Q214 248 192 248 L64 248 Q42 248 42 226 Z" fill="#005DFD"/>
+  <path d="M52 32 Q52 18 66 18 L156 18 L204 66 L204 224 Q204 238 190 238 L66 238 Q52 238 52 224 Z" fill="#FFFFFF"/>
+  <path d="M158 8 L214 64 L180 64 Q158 64 158 42 Z" fill="#005DFD"/>
+  <path d="M162 22 L196 58 L176 58 Q162 58 162 44 Z" fill="#D6E4FF"/>
+  <rect x="62" y="150" width="132" height="60" rx="12" fill="#005DFD"/>
+  <!-- P -->
+  <rect x="82" y="162" width="8" height="36" fill="#FFFFFF"/>
+  <rect x="82" y="162" width="24" height="18" rx="7" fill="#FFFFFF"/>
+  <rect x="90" y="170" width="9" height="5" fill="#005DFD"/>
+  <!-- D -->
+  <rect x="116" y="162" width="8" height="36" fill="#FFFFFF"/>
+  <rect x="116" y="162" width="24" height="36" rx="9" fill="#FFFFFF"/>
+  <rect x="124" y="170" width="10" height="20" rx="4" fill="#005DFD"/>
+  <!-- F -->
+  <rect x="152" y="162" width="8" height="36" fill="#FFFFFF"/>
+  <rect x="152" y="162" width="24" height="7" fill="#FFFFFF"/>
+  <rect x="152" y="176" width="18" height="6" fill="#FFFFFF"/>
+</svg>

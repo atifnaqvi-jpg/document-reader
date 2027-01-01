@@ -14,7 +14,8 @@
       "resources/ocr/*.dll": "ocr/",
       "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/",
       "resources/ocr/tessdata/configs/tsv": "ocr/tessdata/configs/tsv",
-      "resources/shell/docupro_shell.dll": "shell/docupro_shell.dll"
+      "resources/shell/docupro_shell.dll": "shell/docupro_shell.dll",
+      "icons/pdf-file.ico": "icons/pdf-file.ico"
     },
     "externalBin": [
       "resources/qpdf/qpdf"

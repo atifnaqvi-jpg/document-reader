@@ -16,6 +16,17 @@
   WriteRegStr HKCU "Software\Classes\CLSID\{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E62}" "" "DocuPro PDF Preview Handler"
   WriteRegStr HKCU "Software\Classes\CLSID\{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E62}\InprocServer32" "" "$INSTDIR\shell\docupro_shell.dll"
   WriteRegStr HKCU "Software\Classes\CLSID\{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E62}\InprocServer32" "ThreadingModel" "Apartment"
+
+  ; P3.17.1 — .pdf file-type icon: set only when the current default icon is empty or already
+  ; DocuPro's own, so a user's chosen PDF application is never overridden.
+  ReadRegStr $0 HKCU "Software\Classes\.pdf\DefaultIcon" ""
+  StrCmp $0 "" 0 docupro_pdf_icon_own
+    WriteRegStr HKCU "Software\Classes\.pdf\DefaultIcon" "" "$INSTDIR\icons\pdf-file.ico,0"
+    Goto docupro_pdf_icon_done
+docupro_pdf_icon_own:
+  StrCmp $0 "$INSTDIR\icons\pdf-file.ico,0" 0 docupro_pdf_icon_done
+    WriteRegStr HKCU "Software\Classes\.pdf\DefaultIcon" "" "$INSTDIR\icons\pdf-file.ico,0"
+docupro_pdf_icon_done:
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -30,4 +41,9 @@
 
   DeleteRegKey HKCU "Software\Classes\CLSID\{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E61}"
   DeleteRegKey HKCU "Software\Classes\CLSID\{7B9C1E4A-2D6F-4B8B-9C7E-1A2B3C4D5E62}"
+
+  ; Remove the .pdf DefaultIcon only while it still points at DocuPro's icon file.
+  ReadRegStr $0 HKCU "Software\Classes\.pdf\DefaultIcon" ""
+  StrCmp $0 "$INSTDIR\icons\pdf-file.ico,0" 0 +2
+    DeleteRegValue HKCU "Software\Classes\.pdf\DefaultIcon" ""
 !macroend

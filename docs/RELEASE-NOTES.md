@@ -19,6 +19,32 @@ record. Release tags keep their names.
 
 ---
 
+## 1.15.0 — Branding
+
+**DocuPro 1.15.0 — branding.** The P3.17 phase (`docs/P3.17-branding-DESIGN.md`) replaces the
+placeholder icon with the DocuPro brand tile rendered from one vector master. Still Windows-only,
+offline, local-first.
+
+### What the reader gains
+
+- **The brand icon set** (P3.17.1): the app, taskbar, installer and uninstaller icon is the brand
+  tile (`brand/docupro-mark.svg` → `src-tauri/icons/icon.ico` at 16/24/32/48/64/128/256 px and
+  `icon.png` at 512 px). The `.pdf` file-type icon is a separate plain page with a PDF label
+  (`brand/docupro-pdf-file.svg` → `src-tauri/icons/pdf-file.ico`), registered per-user by the
+  installer hook only when `.pdf`'s current default icon is empty or already DocuPro's own, and
+  removed on uninstall the same guarded way.
+
+### What this release does not claim
+
+- No product feature, splash screen, marketing art or custom wordmark font is added by the
+  branding phase.
+- The installer hand test is still pending (Q9); no build under this number has been confirmed
+  by the user.
+
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
+---
+
 ## 1.14.0 — Document production
 
 **DocuPro 1.14.0 — document production.** The P3.16 phase
