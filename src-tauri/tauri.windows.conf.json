@@ -22,7 +22,12 @@
     ],
     "windows": {
       "nsis": {
-        "installerHooks": "./shell/installer-hooks.nsh"
+        "installerHooks": "./shell/installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "icons/installer-header.bmp",
+        "uninstallerHeaderImage": "icons/installer-header.bmp",
+        "sidebarImage": "icons/installer-sidebar.bmp"
       }
     }
   }

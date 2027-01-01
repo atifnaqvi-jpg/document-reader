@@ -65,9 +65,9 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.16` is CLOSED** at v1.14.0 (2026-12-31) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.16-document-production-DESIGN.md`. Do not reopen a P3.16 row.
 
-**`P3.17` — branding — is the phase you work now** (design `docs/P3.17-branding-DESIGN.md`, decisions frozen). **P3.17.2 is the row you work now**: the installer wizard art. Then P3.17.3 (the in-app brand), P3.17.4 (the docs and the close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.17 carries the four rows.
+**`P3.17` — branding — is the phase you work now** (design `docs/P3.17-branding-DESIGN.md`, decisions frozen). **P3.17.3 is the row you work now**: the in-app brand. Then P3.17.4 (the docs and the close-out). `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.17 carries the four rows.
 
-- **P3.17 has three startable rows** (P3.17.2–P3.17.4), all `[ ]`; P3.17.1 landed 2027-01-01. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
+- **P3.17 has two startable rows** (P3.17.3–P3.17.4), all `[ ]`; P3.17.1 and P3.17.2 landed 2027-01-01. The loop runs them in order without a hand test between rows; only the final installer is hand-tested.
 
 - **P3.16 is CLOSED** (hand-confirmed). Do not reopen P3.16.1–P3.16.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 

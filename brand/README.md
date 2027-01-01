@@ -4,6 +4,8 @@ The shipped icons are generated from the vector masters in this directory:
 
 - `docupro-mark.svg` — the brand tile (rounded blue gradient, white document, pen nib, orange swash)
 - `docupro-pdf-file.svg` — the plain page + PDF label used for `.pdf` files
+- `docupro-lockup.svg` — the horizontal lockup (mark + wordmark + tagline), rendered into
+  the installer sidebar
 
 Run the build script to regenerate every carrier:
 
@@ -17,6 +19,9 @@ It writes:
 - `src-tauri/icons/pdf-file.ico` — the `.pdf` file-type icon (16–256 px), shipped to
   `$INSTDIR\icons\pdf-file.ico` on Windows and registered per-user by `installer-hooks.nsh`
 - `src-tauri/icons/pdf-file.png` — the `.pdf` file-type icon at 256×256 RGBA
+- `src-tauri/icons/installer-header.bmp` — the NSIS header image (150×57, the brand tile)
+- `src-tauri/icons/installer-sidebar.bmp` — the NSIS welcome/finish brand image (164×314, the
+  horizontal lockup)
 
 The script has no external dependencies: it rasterizes the filled vector subset the masters use
 and writes the PNG/ICO containers itself, so `node brand/build.mjs` works on any machine with

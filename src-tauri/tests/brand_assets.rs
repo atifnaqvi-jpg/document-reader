@@ -194,6 +194,78 @@ fn validate_ico_table(bytes: &[u8], expected: &[u16]) -> Result<(), String> {
     Ok(())
 }
 
+/// The BMP header fields the installer wizard art is pinned by: dimensions, bit depth and the
+/// pixel offset. Kept plain so the self-test can feed it the defect shapes it must refuse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BmpInfo {
+    width: u32,
+    height: u32,
+    bit_count: u16,
+    offset: u32,
+}
+
+fn bmp_info(bytes: &[u8]) -> Result<BmpInfo, String> {
+    if bytes.len() < 54 {
+        return Err("too short for a BMP header".into());
+    }
+    if &bytes[0..2] != b"BM" {
+        return Err("not a BMP (bad signature)".into());
+    }
+    let offset = u32_le(bytes, 10);
+    if offset < 54 || offset as usize > bytes.len() {
+        return Err(format!("pixel offset {offset} is outside the file"));
+    }
+    let header_size = u32_le(bytes, 14);
+    if header_size < 40 {
+        return Err(format!("BITMAPINFOHEADER is {header_size} bytes"));
+    }
+    let width = i32::from_le_bytes([bytes[18], bytes[19], bytes[20], bytes[21]]);
+    let height = i32::from_le_bytes([bytes[22], bytes[23], bytes[24], bytes[25]]);
+    if width <= 0 || height == 0 {
+        return Err(format!("invalid dimensions {width}x{height}"));
+    }
+    let planes = u16_le(bytes, 26);
+    let bit_count = u16_le(bytes, 28);
+    let compression = u32_le(bytes, 30);
+    if planes != 1 {
+        return Err(format!("planes is {planes}, not 1"));
+    }
+    if bit_count != 24 && bit_count != 32 {
+        return Err(format!("bit depth is {bit_count}; the wizard art is 24-bit BMP"));
+    }
+    if compression != 0 {
+        return Err(format!("compression is {compression}, not BI_RGB"));
+    }
+    let height_abs = height.unsigned_abs();
+    let stride = ((width as u32 * (bit_count as u32 / 8) + 3) & !3) as usize;
+    let end = offset as usize + stride * height_abs as usize;
+    if end > bytes.len() {
+        return Err("pixel data is truncated".into());
+    }
+    Ok(BmpInfo {
+        width: width as u32,
+        height: height_abs,
+        bit_count,
+        offset,
+    })
+}
+
+/// Whether a BMP contains at least one pixel of an exact RGB colour (BMP stores BGR / BGRA).
+fn bmp_has_color(bytes: &[u8], info: &BmpInfo, rgb: [u8; 3]) -> bool {
+    let bytes_per_pixel = (info.bit_count / 8) as usize;
+    let stride = ((info.width as usize * bytes_per_pixel + 3) & !3) as usize;
+    for row in 0..info.height as usize {
+        let start = info.offset as usize + row * stride;
+        for col in 0..info.width as usize {
+            let at = start + col * bytes_per_pixel;
+            if bytes[at] == rgb[2] && bytes[at + 1] == rgb[1] && bytes[at + 2] == rgb[0] {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -347,6 +419,137 @@ fn the_pdf_file_type_icon_is_a_page_and_is_registered_per_user() {
     );
 }
 
+#[test]
+fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
+    let (width, height, view_box) = svg_master_dimensions("brand/docupro-lockup.svg");
+    assert_eq!((width, height), (1024, 320));
+    assert_eq!(view_box, "0 0 1024 320");
+    let lockup = read("brand/docupro-lockup.svg");
+    for needle in [
+        "#081D4E",
+        "#005DFD",
+        "Docu",
+        "Pro",
+        "Edit · Annotate · Manage Documents",
+        "#FCA80A",
+    ] {
+        assert!(
+            lockup.contains(needle),
+            "the horizontal lockup master must carry {needle}"
+        );
+    }
+
+    let overlay: Value = serde_json::from_str(&read("src-tauri/tauri.windows.conf.json"))
+        .expect("tauri.windows.conf.json is valid JSON");
+    let nsis = &overlay["bundle"]["windows"]["nsis"];
+    assert_eq!(
+        nsis["installerIcon"], "icons/icon.ico",
+        "the installer icon must be the brand tile"
+    );
+    assert_eq!(
+        nsis["uninstallerIcon"], "icons/icon.ico",
+        "the uninstaller icon must be the brand tile"
+    );
+    assert_eq!(
+        nsis["headerImage"], "icons/installer-header.bmp",
+        "the installer header image must be the tile header bitmap"
+    );
+    assert_eq!(
+        nsis["uninstallerHeaderImage"], "icons/installer-header.bmp",
+        "the uninstaller header image must be the tile header bitmap"
+    );
+    assert_eq!(
+        nsis["sidebarImage"], "icons/installer-sidebar.bmp",
+        "the welcome/finish brand image must be the lockup sidebar bitmap"
+    );
+    assert_eq!(
+        nsis["installerHooks"], "./shell/installer-hooks.nsh",
+        "the existing handler hook must stay wired"
+    );
+
+    let base: Value =
+        serde_json::from_str(&read("src-tauri/tauri.conf.json")).expect("valid JSON");
+    let base_nsis = &base["bundle"]["windows"]["nsis"];
+    assert_eq!(base_nsis["installMode"], "currentUser");
+    assert_eq!(base_nsis["languages"], serde_json::json!(["English"]));
+    assert_eq!(base_nsis["displayLanguageSelector"], false);
+
+    for relative in [
+        "icons/icon.ico",
+        "icons/installer-header.bmp",
+        "icons/installer-sidebar.bmp",
+    ] {
+        let path = repo_root().join("src-tauri").join(relative);
+        assert!(
+            path.is_file(),
+            "the installer art file {} must exist",
+            path.display()
+        );
+    }
+
+    let header = read_bytes("src-tauri/icons/installer-header.bmp");
+    let header_info = bmp_info(&header).unwrap_or_else(|e| panic!("installer header: {e}"));
+    assert_eq!(
+        (header_info.width, header_info.height, header_info.bit_count),
+        (150, 57, 24),
+        "the installer header bitmap must be 150x57 24-bit BMP"
+    );
+    assert!(
+        bmp_has_color(&header, &header_info, [252, 168, 10]),
+        "the header image must render the brand tile (orange swash)"
+    );
+    assert!(
+        bmp_has_color(&header, &header_info, [255, 255, 255]),
+        "the header image must render the white document page"
+    );
+
+    let sidebar = read_bytes("src-tauri/icons/installer-sidebar.bmp");
+    let sidebar_info = bmp_info(&sidebar).unwrap_or_else(|e| panic!("installer sidebar: {e}"));
+    assert_eq!(
+        (
+            sidebar_info.width,
+            sidebar_info.height,
+            sidebar_info.bit_count
+        ),
+        (164, 314, 24),
+        "the welcome/finish bitmap must be 164x314 24-bit BMP"
+    );
+    assert!(
+        bmp_has_color(&sidebar, &sidebar_info, [8, 29, 78]),
+        "the welcome/finish image must render the lockup's navy Docu wordmark"
+    );
+    assert!(
+        bmp_has_color(&sidebar, &sidebar_info, [0, 93, 253]),
+        "the welcome/finish image must render the lockup's brand-blue Pro wordmark"
+    );
+    assert!(
+        bmp_has_color(&sidebar, &sidebar_info, [255, 255, 255]),
+        "the welcome/finish image must carry the lockup card"
+    );
+
+    let hook = read("src-tauri/shell/installer-hooks.nsh");
+    assert!(
+        macro_body(&hook, "NSIS_HOOK_POSTINSTALL").is_some(),
+        "the handler install hook must stay in the existing hook file"
+    );
+    assert!(
+        macro_body(&hook, "NSIS_HOOK_POSTUNINSTALL").is_some(),
+        "the handler uninstall hook must stay in the existing hook file"
+    );
+
+    let script = read("brand/build.mjs");
+    for needle in [
+        "docupro-lockup.svg",
+        "installer-header.bmp",
+        "installer-sidebar.bmp",
+    ] {
+        assert!(
+            script.contains(needle),
+            "brand/build.mjs must render {needle}"
+        );
+    }
+}
+
 /// Feed the parsers the defect shapes they exist to refuse: a missing ICO size, a truncated ICO,
 /// an unguarded install write, and an unguarded uninstall delete. A parser that returned `Ok` for
 /// these would make the two guards above pass on a broken carrier.
@@ -376,4 +579,19 @@ fn the_brand_asset_parsers_catch_the_defects_they_guard_against() {
         "ReadRegStr $0 HKCU \"{PDF_ICON_KEY}\" \"\"\nDeleteRegValue HKCU \"{PDF_ICON_KEY}\" \"\""
     );
     assert!(guarded_pdf_icon_uninstall(&delete_without_compare).is_err());
+
+    let bmp = read_bytes("src-tauri/icons/installer-header.bmp");
+    let info = bmp_info(&bmp).expect("the real header bitmap parses");
+    assert_eq!((info.width, info.height), (150, 57));
+    let mut not_bmp = bmp.clone();
+    not_bmp[0] = b'X';
+    assert!(bmp_info(&not_bmp).is_err());
+    assert!(bmp_info(&bmp[..20]).is_err());
+    let mut wrong_depth = bmp.clone();
+    wrong_depth[28] = 8;
+    wrong_depth[29] = 0;
+    assert!(bmp_info(&wrong_depth).is_err());
+    let mut truncated = bmp.clone();
+    truncated.truncate(bmp.len() - 8);
+    assert!(bmp_info(&truncated).is_err());
 }

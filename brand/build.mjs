@@ -161,10 +161,46 @@ function circleSubpath(cx, cy, r, steps = 72) {
   return points;
 }
 
-function parseSvg(path) {
-  const text = readFileSync(path, "utf8");
+function decodeXml(text) {
+  return text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+// A compact 5x7 fallback font used only when the build script rasterizes the lockup's SVG
+// `<text>` into the installer bitmaps. The SVG master itself stays real text so the browser
+// renders the system UI font in Settings -> About.
+const GLYPH_COLUMNS = 5;
+const GLYPH_ROWS = 7;
+const FONT_5X7 = {
+  " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
+  "·": [".....", ".....", ".....", "..#..", ".....", ".....", "....."],
+  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  M: ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+  P: ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+  a: [".....", ".....", ".###.", "....#", ".####", "#...#", ".####"],
+  c: [".....", ".....", ".####", "#....", "#....", "#....", ".####"],
+  d: ["....#", "....#", ".####", "#...#", "#...#", "#...#", ".####"],
+  e: [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."],
+  g: [".....", ".....", ".####", "#...#", "#...#", ".####", "....#"],
+  i: ["..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###."],
+  m: [".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#"],
+  n: [".....", ".....", "####.", "#...#", "#...#", "#...#", "#...#"],
+  o: [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."],
+  r: [".....", ".....", "#.###", "##...", "#....", "#....", "#...."],
+  s: [".....", ".....", ".####", "#....", ".###.", "....#", "####."],
+  t: ["..#..", "..#..", "#####", "..#..", "..#..", "..#..", "...##"],
+  u: [".....", ".....", "#...#", "#...#", "#...#", "#...#", ".####"],
+};
+
+function parseSvgText(text, source) {
   const svgTag = /<svg\b[^>]*>/i.exec(text)?.[0];
-  if (!svgTag) throw new Error(`${path}: no <svg> root`);
+  if (!svgTag) throw new Error(`${source}: no <svg> root`);
   const width = Number(attr(svgTag, "width"));
   const height = Number(attr(svgTag, "height"));
   const viewBox = (attr(svgTag, "viewBox") ?? `0 0 ${width} ${height}`)
@@ -222,14 +258,42 @@ function parseSvg(path) {
     const url = /^url\(#([^)]+)\)$/.exec(fillAttr);
     if (url) {
       const gradient = gradients.get(url[1]);
-      if (!gradient) throw new Error(`${path}: unknown gradient #${url[1]}`);
+      if (!gradient) throw new Error(`${source}: unknown gradient #${url[1]}`);
       fill = { gradient };
     } else {
       fill = { color: parseColor(fillAttr) };
     }
     shapes.push({ subpaths, fill });
   }
-  return { width, height, viewBox: [vx, vy, vw, vh], shapes };
+  const texts = [];
+  for (const match of withoutDefs.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
+    const tag = match[1];
+    const body = match[2];
+    const x = Number(attr(tag, "x") ?? 0);
+    const y = Number(attr(tag, "y") ?? 0);
+    const size = Number(attr(tag, "font-size") ?? 16);
+    const weightAttr = attr(tag, "font-weight") ?? "400";
+    const weight = weightAttr === "bold" ? 700 : Number(weightAttr) || 400;
+    const fill = attr(tag, "fill") ?? "#000000";
+    const spans = [];
+    const tspanMatches = [...body.matchAll(/<tspan\b([^>]*)>([\s\S]*?)<\/tspan>/g)];
+    if (tspanMatches.length > 0) {
+      for (const span of tspanMatches) {
+        spans.push({
+          text: decodeXml(span[2].replace(/<[^>]*>/g, "")),
+          fill: attr(span[1], "fill") ?? fill,
+        });
+      }
+    } else {
+      spans.push({ text: decodeXml(body.replace(/<[^>]*>/g, "")), fill });
+    }
+    texts.push({ x, y, size, weight, fill, spans });
+  }
+  return { width, height, viewBox: [vx, vy, vw, vh], shapes, texts };
+}
+
+function parseSvg(path) {
+  return parseSvgText(readFileSync(path, "utf8"), path);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -261,30 +325,70 @@ function gradientColor(gradient, userX, userY) {
   return stops[stops.length - 1].color;
 }
 
-function rasterize(svg, size) {
-  const SS = 4;
-  const S = size * SS;
+const SUPERSAMPLE = 4;
+
+function createSurface(width, height) {
+  const ss = SUPERSAMPLE;
+  return {
+    ss,
+    width,
+    height,
+    w: width * ss,
+    h: height * ss,
+    data: new Uint8ClampedArray(width * ss * height * ss * 4),
+  };
+}
+
+function fillSurface(surface, color) {
+  const { data } = surface;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = color[0];
+    data[i + 1] = color[1];
+    data[i + 2] = color[2];
+    data[i + 3] = 255;
+  }
+}
+
+function paintSvg(surface, svg, rect) {
+  const { ss, w: surfaceW, h: surfaceH, data } = surface;
   const [vx, vy, vw, vh] = svg.viewBox;
-  const sx = S / vw;
-  const sy = S / vh;
-  const buffer = new Uint8ClampedArray(S * S * 4);
+  const scaleX = (rect.w * ss) / vw;
+  const scaleY = (rect.h * ss) / vh;
+  const originX = rect.x * ss;
+  const originY = rect.y * ss;
+  const mapX = (userX) => originX + (userX - vx) * scaleX;
+  const mapY = (userY) => originY + (userY - vy) * scaleY;
+  const write = (px, py, color) => {
+    if (px < 0 || py < 0 || px >= surfaceW || py >= surfaceH) return;
+    const offset = (py * surfaceW + px) * 4;
+    data[offset] = color[0];
+    data[offset + 1] = color[1];
+    data[offset + 2] = color[2];
+    data[offset + 3] = 255;
+  };
 
   for (const shape of svg.shapes) {
     const edges = [];
+    let minY = Infinity;
+    let maxY = -Infinity;
     for (const subpath of shape.subpaths) {
       for (let i = 0; i < subpath.length; i += 1) {
         const a = subpath[i];
         const b = subpath[(i + 1) % subpath.length];
-        const x0 = (a[0] - vx) * sx;
-        const y0 = (a[1] - vy) * sy;
-        const x1 = (b[0] - vx) * sx;
-        const y1 = (b[1] - vy) * sy;
+        const x0 = mapX(a[0]);
+        const y0 = mapY(a[1]);
+        const x1 = mapX(b[0]);
+        const y1 = mapY(b[1]);
         if (y0 === y1) continue;
         edges.push([x0, y0, x1, y1]);
+        minY = Math.min(minY, y0, y1);
+        maxY = Math.max(maxY, y0, y1);
       }
     }
     if (edges.length === 0) continue;
-    for (let py = 0; py < S; py += 1) {
+    const fromY = Math.max(0, Math.floor(minY));
+    const toY = Math.min(surfaceH - 1, Math.ceil(maxY));
+    for (let py = fromY; py <= toY; py += 1) {
       const y = py + 0.5;
       const crossings = [];
       for (const [x0, y0, x1, y1] of edges) {
@@ -295,48 +399,79 @@ function rasterize(svg, size) {
       if (crossings.length < 2) continue;
       crossings.sort((a, b) => a - b);
       for (let i = 0; i + 1 < crossings.length; i += 2) {
-        const from = Math.max(0, Math.ceil(crossings[i] - 0.5));
-        const to = Math.min(S - 1, Math.floor(crossings[i + 1] - 0.5));
-        for (let px = from; px <= to; px += 1) {
-          const offset = (py * S + px) * 4;
+        const fromX = Math.max(0, Math.ceil(crossings[i] - 0.5));
+        const toX = Math.min(surfaceW - 1, Math.floor(crossings[i + 1] - 0.5));
+        for (let px = fromX; px <= toX; px += 1) {
           let color;
           if (shape.fill.gradient) {
             color = gradientColor(
               shape.fill.gradient,
-              vx + (px + 0.5) / sx,
-              vy + (py + 0.5) / sy,
+              vx + (px + 0.5 - originX) / scaleX,
+              vy + (py + 0.5 - originY) / scaleY,
             );
           } else {
             color = shape.fill.color;
           }
-          buffer[offset] = color[0];
-          buffer[offset + 1] = color[1];
-          buffer[offset + 2] = color[2];
-          buffer[offset + 3] = 255;
+          write(px, py, color);
         }
       }
     }
   }
 
-  const out = Buffer.alloc(size * size * 4);
-  const samples = SS * SS;
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
+  for (const text of svg.texts ?? []) {
+    const sizeSurface = text.size * scaleY;
+    const cellW = sizeSurface * 0.104;
+    const cellH = sizeSurface / GLYPH_ROWS;
+    const topSurface = mapY(text.y - text.size);
+    let cursor = text.x;
+    for (const span of text.spans) {
+      const color = parseColor(span.fill);
+      for (const ch of span.text) {
+        const glyph = FONT_5X7[ch] ?? FONT_5X7[" "];
+        for (let row = 0; row < GLYPH_ROWS; row += 1) {
+          const line = glyph[row];
+          for (let col = 0; col < GLYPH_COLUMNS; col += 1) {
+            if (line[col] !== "#") continue;
+            const left = mapX(cursor) + col * cellW;
+            const top = topSurface + row * cellH;
+            const fromX = Math.max(0, Math.floor(left));
+            const toX = Math.min(surfaceW, Math.ceil(left + cellW));
+            const fromY = Math.max(0, Math.floor(top));
+            const toY = Math.min(surfaceH, Math.ceil(top + cellH));
+            for (let py = fromY; py < toY; py += 1) {
+              for (let px = fromX; px < toX; px += 1) {
+                write(px, py, color);
+              }
+            }
+          }
+        }
+        cursor += text.size * 0.62;
+      }
+    }
+  }
+}
+
+function downsample(surface) {
+  const { ss, width, height, w: surfaceW, data } = surface;
+  const out = Buffer.alloc(width * height * 4);
+  const samples = ss * ss;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
       let sumR = 0;
       let sumG = 0;
       let sumB = 0;
       let sumA = 0;
-      for (let dy = 0; dy < SS; dy += 1) {
-        for (let dx = 0; dx < SS; dx += 1) {
-          const offset = ((y * SS + dy) * S + (x * SS + dx)) * 4;
-          const alpha = buffer[offset + 3];
-          sumR += buffer[offset] * alpha;
-          sumG += buffer[offset + 1] * alpha;
-          sumB += buffer[offset + 2] * alpha;
+      for (let dy = 0; dy < ss; dy += 1) {
+        for (let dx = 0; dx < ss; dx += 1) {
+          const offset = ((y * ss + dy) * surfaceW + (x * ss + dx)) * 4;
+          const alpha = data[offset + 3];
+          sumR += data[offset] * alpha;
+          sumG += data[offset + 1] * alpha;
+          sumB += data[offset + 2] * alpha;
           sumA += alpha;
         }
       }
-      const outOffset = (y * size + x) * 4;
+      const outOffset = (y * width + x) * 4;
       out[outOffset] = sumA ? Math.round(sumR / sumA) : 0;
       out[outOffset + 1] = sumA ? Math.round(sumG / sumA) : 0;
       out[outOffset + 2] = sumA ? Math.round(sumB / sumA) : 0;
@@ -344,6 +479,16 @@ function rasterize(svg, size) {
     }
   }
   return out;
+}
+
+function renderSvg(svg, width, height) {
+  const surface = createSurface(width, height);
+  paintSvg(surface, svg, { x: 0, y: 0, w: width, h: height });
+  return downsample(surface);
+}
+
+function rasterize(svg, size) {
+  return renderSvg(svg, size, size);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -452,6 +597,39 @@ function encodeIco(images) {
   return Buffer.concat([header, directory, ...payloads]);
 }
 
+function encodeBmp(width, height, rgba) {
+  const stride = (width * 3 + 3) & ~3;
+  const pixelSize = stride * height;
+  const file = Buffer.alloc(54 + pixelSize);
+  file.write("BM", 0, 2, "ascii");
+  file.writeUInt32LE(54 + pixelSize, 2);
+  file.writeUInt32LE(0, 6);
+  file.writeUInt32LE(54, 10);
+  file.writeUInt32LE(40, 14);
+  file.writeInt32LE(width, 18);
+  file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26);
+  file.writeUInt16LE(24, 28);
+  file.writeUInt32LE(0, 30);
+  file.writeUInt32LE(pixelSize, 34);
+  file.writeInt32LE(2835, 38);
+  file.writeInt32LE(2835, 42);
+  file.writeUInt32LE(0, 46);
+  file.writeUInt32LE(0, 50);
+  for (let y = 0; y < height; y += 1) {
+    const srcRow = height - 1 - y;
+    const rowStart = 54 + y * stride;
+    for (let x = 0; x < width; x += 1) {
+      const from = (srcRow * width + x) * 4;
+      const to = rowStart + x * 3;
+      file[to] = rgba[from + 2];
+      file[to + 1] = rgba[from + 1];
+      file[to + 2] = rgba[from];
+    }
+  }
+  return file;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Build every carrier.
 // ---------------------------------------------------------------------------------------------
@@ -462,6 +640,20 @@ function icoFrom(svg) {
 
 const mark = parseSvg(join(ROOT, "brand/docupro-mark.svg"));
 const pdfFile = parseSvg(join(ROOT, "brand/docupro-pdf-file.svg"));
+const lockup = parseSvg(join(ROOT, "brand/docupro-lockup.svg"));
+const sidebarBackground = parseSvgText(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+    <defs>
+      <linearGradient id="panel" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="314">
+        <stop offset="0" stop-color="#0F5BD8"/>
+        <stop offset="1" stop-color="#0040B8"/>
+      </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="164" height="314" fill="url(#panel)"/>
+    <rect x="6" y="120" width="152" height="74" rx="16" fill="#FFFFFF"/>
+  </svg>`,
+  "installer-sidebar",
+);
 const iconsDir = join(ROOT, "src-tauri/icons");
 mkdirSync(iconsDir, { recursive: true });
 
@@ -470,7 +662,24 @@ writeFileSync(join(iconsDir, "icon.ico"), icoFrom(mark));
 writeFileSync(join(iconsDir, "pdf-file.png"), encodePng(256, 256, rasterize(pdfFile, 256)));
 writeFileSync(join(iconsDir, "pdf-file.ico"), icoFrom(pdfFile));
 
+const headerSurface = createSurface(150, 57);
+fillSurface(headerSurface, [255, 255, 255]);
+paintSvg(headerSurface, mark, { x: 50, y: 4, w: 49, h: 49 });
+writeFileSync(
+  join(iconsDir, "installer-header.bmp"),
+  encodeBmp(150, 57, downsample(headerSurface)),
+);
+
+const sidebarSurface = createSurface(164, 314);
+paintSvg(sidebarSurface, sidebarBackground, { x: 0, y: 0, w: 164, h: 314 });
+paintSvg(sidebarSurface, lockup, { x: 10, y: 134.5, w: 144, h: 45 });
+writeFileSync(
+  join(iconsDir, "installer-sidebar.bmp"),
+  encodeBmp(164, 314, downsample(sidebarSurface)),
+);
+
 console.log(
   `wrote icon.ico (${ICON_SIZES.join("/")}), icon.png (512), ` +
-    "pdf-file.ico, pdf-file.png (256)",
+    "pdf-file.ico, pdf-file.png (256), installer-header.bmp (150x57), " +
+    "installer-sidebar.bmp (164x314)",
 );
