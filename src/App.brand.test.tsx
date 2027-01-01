@@ -82,7 +82,8 @@ describe("P3.17.3: the in-app brand", () => {
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     const about = within(dialog).getByRole("region", { name: "About" });
     expect(within(about).getByRole("img", { name: "DocuPro lockup" })).toBeVisible();
-    expect(within(about).getByText("Edit · Annotate · Manage Documents")).toBeVisible();
+    // The tagline is part of the lockup art; it must not be repeated as a second text element.
+    expect(within(about).queryByText("Edit · Annotate · Manage Documents")).toBeNull();
     await waitFor(() => expect(within(about).getByText("Version 1.15.0")).toBeVisible());
   });
 });

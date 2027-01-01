@@ -345,40 +345,47 @@ const pdfFile = readPng(join(ROOT, "brand/docupro-pdf-file.png"));
 writeFileSync(join(iconsDir, "pdf-file.png"), encodePng(256, 256, squareFit(pdfFile, 256)));
 writeFileSync(join(iconsDir, "pdf-file.ico"), encodeIco(ICON_SIZES.map((size) => ({ size, rgba: squareFit(pdfFile, size) }))));
 
-// installer header: white 150x57 with the tile centred (49x49)
-const header = Buffer.alloc(150 * 57 * 4, 255);
-blit(header, 150, 57, squareFit(tile, 49), 49, 49, 50, 4);
-writeFileSync(join(iconsDir, "installer-header.bmp"), encodeBmp(150, 57, header));
+// NSIS MUI2 scales its header and sidebar bitmap controls to the monitor DPI (MUI_*_BITMAP_STRETCH
+// defaults to "FitControl"): a 1x bitmap is stretched with GDI at 150-200% scaling and looks
+// pixelated. Drawing the art at 4x the 96-DPI size lets FitControl downsample instead.
+const S = 4;
 
-// installer sidebar: a brand-blue gradient panel 164x314 with the lockup in a white card
-const sidebar = Buffer.alloc(164 * 314 * 4);
-for (let y = 0; y < 314; y += 1) {
-  const t = y / 313;
+// installer header: white 600x228 (4x 150x57) with the tile centred (196x196)
+const headerW = 150 * S, headerH = 57 * S, headerTile = 49 * S;
+const header = Buffer.alloc(headerW * headerH * 4, 255);
+blit(header, headerW, headerH, squareFit(tile, headerTile), headerTile, headerTile, 50 * S, 4 * S);
+writeFileSync(join(iconsDir, "installer-header.bmp"), encodeBmp(headerW, headerH, header));
+
+// installer sidebar: a brand-blue gradient panel 656x1256 (4x 164x314) with the lockup in a white card
+const sideW = 164 * S, sideH = 314 * S;
+const sidebar = Buffer.alloc(sideW * sideH * 4);
+for (let y = 0; y < sideH; y += 1) {
+  const t = y / (sideH - 1);
   const r = Math.round(15 + (0 - 15) * t), g = Math.round(91 + (64 - 91) * t), b = Math.round(216 + (184 - 216) * t);
-  for (let x = 0; x < 164; x += 1) {
-    const o = (y * 164 + x) * 4;
+  for (let x = 0; x < sideW; x += 1) {
+    const o = (y * sideW + x) * 4;
     sidebar[o] = r; sidebar[o + 1] = g; sidebar[o + 2] = b; sidebar[o + 3] = 255;
   }
 }
-// rounded white card 152x60 at (6,120)
-const cardX = 6, cardY = 120, cardW = 152, cardH = 60, cardR = 14;
+// rounded white card 608x240 at (24,480)
+const cardX = 6 * S, cardY = 120 * S, cardW = 152 * S, cardH = 60 * S, cardR = 14 * S;
 for (let y = cardY; y < cardY + cardH; y += 1) {
   for (let x = cardX; x < cardX + cardW; x += 1) {
     const rx = Math.min(x - cardX, cardX + cardW - 1 - x), ry = Math.min(y - cardY, cardY + cardH - 1 - y);
     const inside = rx >= cardR || ry >= cardR || (cardR - rx) ** 2 + (cardR - ry) ** 2 <= cardR * cardR;
     if (!inside) continue;
-    const o = (y * 164 + x) * 4;
+    const o = (y * sideW + x) * 4;
     sidebar[o] = 255; sidebar[o + 1] = 255; sidebar[o + 2] = 255; sidebar[o + 3] = 255;
   }
 }
-// the lockup fills the card (144 wide)
+// the lockup fills the card (576 wide)
 const lockup = readPng(join(ROOT, "brand/docupro-lockup.png"));
-const lockW = 144, lockH = Math.round((lockW * lockup.height) / lockup.width);
+const lockW = 144 * S, lockH = Math.round((lockW * lockup.height) / lockup.width);
 const lockSprite = resample(lockup, lockW, lockH);
-blit(sidebar, 164, 314, lockSprite, lockW, lockH, Math.round(cardX + (cardW - lockW) / 2), Math.round(cardY + (cardH - lockH) / 2));
-writeFileSync(join(iconsDir, "installer-sidebar.bmp"), encodeBmp(164, 314, sidebar));
+blit(sidebar, sideW, sideH, lockSprite, lockW, lockH, Math.round(cardX + (cardW - lockW) / 2), Math.round(cardY + (cardH - lockH) / 2));
+writeFileSync(join(iconsDir, "installer-sidebar.bmp"), encodeBmp(sideW, sideH, sidebar));
 
 console.log(
   `wrote icon.ico (${ICON_SIZES.join("/")}), icon.png (512), pdf-file.ico, pdf-file.png (256), ` +
-    "installer-header.bmp (150x57), installer-sidebar.bmp (164x314) from the brand PNG masters",
+    "installer-header.bmp (600x228), installer-sidebar.bmp (656x1256) from the brand PNG masters",
 );

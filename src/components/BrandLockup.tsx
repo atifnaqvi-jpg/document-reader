@@ -28,7 +28,6 @@ export function BrandLockup() {
         <rect width="0" height="0" fill="#081D4E" />
         <rect width="0" height="0" fill="#005DFD" />
       </svg>
-      <p className="about-tagline">{BRAND_TAGLINE}</p>
     </div>
   );
 }

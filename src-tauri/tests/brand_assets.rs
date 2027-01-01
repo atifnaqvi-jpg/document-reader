@@ -492,8 +492,9 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
     let header_info = bmp_info(&header).unwrap_or_else(|e| panic!("installer header: {e}"));
     assert_eq!(
         (header_info.width, header_info.height, header_info.bit_count),
-        (150, 57, 24),
-        "the installer header bitmap must be 150x57 24-bit BMP"
+        (600, 228, 24),
+        "the installer header bitmap must be 600x228 (4x the 96-DPI 150x57 size; MUI2 stretches the
+         bitmap to the monitor DPI, so a 1x source is what blurred at 200% scaling)"
     );
     assert!(
         bmp_has_color(&header, &header_info, [252, 168, 10]),
@@ -512,8 +513,9 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
             sidebar_info.height,
             sidebar_info.bit_count
         ),
-        (164, 314, 24),
-        "the welcome/finish bitmap must be 164x314 24-bit BMP"
+        (656, 1256, 24),
+        "the welcome/finish bitmap must be 656x1256 (4x the 96-DPI 164x314 size; MUI2 stretches the
+         bitmap to the monitor DPI, so a 1x source is what blurred at 200% scaling)"
     );
     assert!(
         bmp_has_color(&sidebar, &sidebar_info, [8, 29, 78]),
@@ -743,7 +745,7 @@ fn the_brand_asset_parsers_catch_the_defects_they_guard_against() {
 
     let bmp = read_bytes("src-tauri/icons/installer-header.bmp");
     let info = bmp_info(&bmp).expect("the real header bitmap parses");
-    assert_eq!((info.width, info.height), (150, 57));
+    assert_eq!((info.width, info.height), (600, 228));
     let mut not_bmp = bmp.clone();
     not_bmp[0] = b'X';
     assert!(bmp_info(&not_bmp).is_err());
