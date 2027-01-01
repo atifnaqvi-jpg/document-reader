@@ -231,7 +231,9 @@ fn bmp_info(bytes: &[u8]) -> Result<BmpInfo, String> {
         return Err(format!("planes is {planes}, not 1"));
     }
     if bit_count != 24 && bit_count != 32 {
-        return Err(format!("bit depth is {bit_count}; the wizard art is 24-bit BMP"));
+        return Err(format!(
+            "bit depth is {bit_count}; the wizard art is 24-bit BMP"
+        ));
     }
     if compression != 0 {
         return Err(format!("compression is {compression}, not BI_RGB"));
@@ -253,7 +255,7 @@ fn bmp_info(bytes: &[u8]) -> Result<BmpInfo, String> {
 /// Whether a BMP contains at least one pixel of an exact RGB colour (BMP stores BGR / BGRA).
 fn bmp_has_color(bytes: &[u8], info: &BmpInfo, rgb: [u8; 3]) -> bool {
     let bytes_per_pixel = (info.bit_count / 8) as usize;
-    let stride = ((info.width as usize * bytes_per_pixel + 3) & !3) as usize;
+    let stride = (info.width as usize * bytes_per_pixel + 3) & !3;
     for row in 0..info.height as usize {
         let start = info.offset as usize + row * stride;
         for col in 0..info.width as usize {
@@ -467,8 +469,7 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
         "the existing handler hook must stay wired"
     );
 
-    let base: Value =
-        serde_json::from_str(&read("src-tauri/tauri.conf.json")).expect("valid JSON");
+    let base: Value = serde_json::from_str(&read("src-tauri/tauri.conf.json")).expect("valid JSON");
     let base_nsis = &base["bundle"]["windows"]["nsis"];
     assert_eq!(base_nsis["installMode"], "currentUser");
     assert_eq!(base_nsis["languages"], serde_json::json!(["English"]));
