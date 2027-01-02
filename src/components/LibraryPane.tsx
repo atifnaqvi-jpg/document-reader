@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AppError, LibraryEntry } from "../api/types";
 import { isAppError } from "../api/invoke";
+import { IconX } from "./icons";
 
 interface Props {
   entries: LibraryEntry[];
@@ -71,7 +72,7 @@ export function LibraryPane({ entries, selectedId, onSelect, onForget }: Props) 
                 setPending(entry);
               }}
             >
-              ×
+              <IconX size={14} />
             </button>
           </li>
         ))}

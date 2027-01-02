@@ -177,7 +177,7 @@ describe("P3.16.1 — the PDF/A and standards check", () => {
     );
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "PDF/A and standards check" }),
     );
@@ -256,7 +256,7 @@ describe("P3.16.2 — comment summaries and the OS print verb", () => {
     );
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Print comment summaries" }),
     );

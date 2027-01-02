@@ -127,7 +127,7 @@ describe("P3.7d D-1: the All tools tab can be restored after it is closed", () =
 
     // The Menu is always available (it sits in the toolbar, not in the hideable chrome), so it is
     // the route back from a document whose strip no longer has the catalogue tab.
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "All tools" }));
 
     const restored = await screen.findByRole("tab", { name: /all tools/i });

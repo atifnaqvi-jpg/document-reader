@@ -67,7 +67,7 @@ function shell(): FakeBackend {
 }
 
 function openCatalogue() {
-  fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "All tools" }));
 }
 
@@ -88,7 +88,7 @@ describe("P3.7d D-4: choosing Find text in focus mode reveals the column it open
 
     // Focus mode on, the way a user turns it on. The column is hidden from here on, both in the
     // DOM state under test and (by the stylesheet, D-2) to the user.
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide side panels" }));
     expect(workspace().classList.contains("chrome-hidden")).toBe(true);
 

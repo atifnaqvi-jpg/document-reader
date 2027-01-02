@@ -387,7 +387,7 @@ describe("P3.14.3 — close-out reachability", () => {
 
 describe("P3.14.1 D3 — every visible page is editable (hand test: the right page of a spread)", () => {
   function openMenu() {
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   }
 
   it("a click on the right-hand page of a facing spread opens the inline box on that page", async () => {

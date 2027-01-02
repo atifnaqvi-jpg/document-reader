@@ -6,6 +6,7 @@ import {
   toAppError,
 } from "../api/invoke";
 import type { AppError, LibraryEntry, RenderedPage } from "../api/types";
+import { IconX } from "./icons";
 
 /** Small-scale render for the navigation thumbnails (P3.10.5, design D5). */
 export const THUMBNAIL_SCALE = 0.25;
@@ -53,7 +54,7 @@ export function ThumbnailsPane({ entry, currentPage, onSelectPage, onClose }: Pr
           aria-label="Close Thumbnails"
           onClick={onClose}
         >
-          ✕
+          <IconX size={14} />
         </button>
       </header>
       {pageCount === null ? (

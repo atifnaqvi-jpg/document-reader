@@ -1,4 +1,5 @@
 import { AllToolsSurface } from "./AllToolsSurface";
+import { IconX } from "./icons";
 import type { CatalogueEntry } from "./toolCatalogue";
 
 /**
@@ -30,7 +31,7 @@ export function AllToolsPanel({
         aria-label="Close All tools panel"
         onClick={onClose}
       >
-        ✕
+        <IconX size={14} />
       </button>
       <AllToolsSurface hasDocument={hasDocument} onChoose={onChoose} />
     </aside>

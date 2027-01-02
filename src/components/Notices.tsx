@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 
 import { getMigrationNotice } from "../api/invoke";
+import { IconX } from "./icons";
 
 const FACES = [
   "Liberation Sans: Regular, Bold, Italic, Bold Italic",
@@ -76,7 +77,7 @@ export function Notices({ onClose }: { onClose: () => void }) {
         <header className="notices-header">
           <h2 id="notices-title">About and notices</h2>
           <button type="button" onClick={onClose} aria-label="Close notices">
-            ✕
+            <IconX size={14} />
           </button>
         </header>
 

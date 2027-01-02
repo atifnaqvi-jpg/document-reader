@@ -4,6 +4,7 @@ import { sameTextRunId, textRunIdKey } from "../api/types";
 import type { PdfRect } from "../state/geometry";
 import { pdfToPage } from "../state/geometry";
 import { useEditor } from "../state/EditorProvider";
+import { IconX } from "./icons";
 
 /**
  * In-place text editing, Stage 1 (P2.4 §4/T2-T4).
@@ -355,7 +356,7 @@ export function InlineEditBox({
           ✓
         </button>
         <button type="button" aria-label="Cancel text edit" onClick={cancel}>
-          ✕
+          <IconX size={14} />
         </button>
       </div>
       {/* P3.14.2 D7: the refusal lives with the box. A run refused before typing shows its

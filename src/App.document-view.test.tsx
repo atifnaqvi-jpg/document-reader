@@ -157,7 +157,7 @@ describe("P3.6 S3.1: an open pane sits beside the page, in one row (design §2)"
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
 
     // Re-opening from the view menu brings it back beside the page, in the same row.
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /comments pane/i }));
     expect(comments().parentElement).toBe(document.querySelector(".document-view"));
   });

@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { checkPdfa, exportPdfaReport, savePdfaCopy, toAppError } from "../api/invoke";
 import type { PdfaCheck, PdfaOutcome } from "../api/types";
+import { IconX } from "./icons";
 
 const LIMITS_SENTENCE =
   "These are DocuPro's own checks, not veraPDF and not a certification.";
@@ -66,7 +67,7 @@ export function PdfaDialog({
             disabled={busy}
             aria-label="Close PDF/A and standards check"
           >
-            ✕
+            <IconX size={14} />
           </button>
         </header>
 

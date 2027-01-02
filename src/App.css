@@ -21,6 +21,27 @@
   gap: 12px;
 }
 
+/* P3.18.3 D7: the SVG icons sit on the text baseline in a labelled button and centre in an
+   icon-only control. aria-hidden means they never carry a name of their own. */
+.toolbar button,
+.tool-rail-icon,
+.tab-close,
+.tab-favourite,
+.search-sidebar-close,
+.comment-pane-close,
+.tools-panel-close,
+.sidebar-close,
+.library-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.toolbar button svg {
+  flex-shrink: 0;
+}
+
 .app-name {
   font-weight: 600;
 }
@@ -2397,7 +2418,7 @@ button:disabled {
 .tool-rail-icon[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .tool-rail-caret {

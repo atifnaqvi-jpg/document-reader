@@ -301,13 +301,15 @@ describe("the overlay collects edits without writing them", () => {
     expect(drawn?.getAttribute("title")).toMatch(/on state/i);
   });
 
-  it("save is disabled until something is actually changed", async () => {
+  it("save appears only once something is actually changed (P3.18.2)", async () => {
     backend.on("save_form_fields", () => ({ path: "/p.pdf", fields: [textField()] }));
     await renderWithFields([textField()]);
-    expect((screen.getByRole("button", { name: /save form edits/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /save form edits/i })).toBeNull();
 
     await userEvent.type(screen.getByLabelText("fullname"), "x");
-    expect((screen.getByRole("button", { name: /save form edits/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByRole("button", { name: /save form edits/i }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("typing a value back to the stored one leaves nothing pending", async () => {
@@ -317,7 +319,7 @@ describe("the overlay collects edits without writing them", () => {
 
     await userEvent.clear(input);
     await userEvent.type(input, "same");
-    expect((screen.getByRole("button", { name: /save form edits/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /save form edits/i })).toBeNull();
   });
 
   it("after a save the controls show the file's values, not the typed ones", async () => {
@@ -335,9 +337,10 @@ describe("the overlay collects edits without writing them", () => {
     await waitFor(() =>
       expect((screen.getByLabelText("fullname") as HTMLInputElement).value).toBe("Normalised"),
     );
-    // And nothing is pending again, so a second save cannot write an unchanged copy.
+    // And nothing is pending again, so the save control withdraws and a second save cannot
+    // write an unchanged copy.
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: /save form edits/i }) as HTMLButtonElement).disabled).toBe(true),
+      expect(screen.queryByRole("button", { name: /save form edits/i })).toBeNull(),
     );
   });
 

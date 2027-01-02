@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { addBookmark, listBookmarks, removeBookmark, toAppError } from "../api/invoke";
 import type { AppError, Bookmark, LibraryEntry } from "../api/types";
 import { Notices } from "./Notices";
+import { IconMenu, IconX } from "./icons";
 import { VIEWER_FIT_LABELS, VIEWER_FITS, VIEWER_LAYOUTS } from "./ViewerPane";
 import type { ViewerFit, ViewerLayout } from "./ViewerPane";
 
@@ -209,7 +210,8 @@ export function Menu({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        ☰ Menu
+        <IconMenu size={15} />
+        Menu
       </button>
 
       {open ? (
@@ -489,7 +491,7 @@ export function Menu({
                       aria-label={`Remove bookmark${bookmark.page !== null ? ` on page ${bookmark.page + 1}` : ""}`}
                       onClick={() => handleRemoveBookmark(bookmark.id)}
                     >
-                      ✕
+                      <IconX size={13} />
                     </button>
                   </li>
                 ))}

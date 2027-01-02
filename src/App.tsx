@@ -37,6 +37,7 @@ import {
   toggleFavouriteIn,
 } from "./state/favourites";
 import { Toolbar } from "./components/Toolbar";
+import { IconX } from "./components/icons";
 import { ViewerPane } from "./components/ViewerPane";
 import { SignatureBadgeChip } from "./components/SignatureBadge";
 import { ThumbnailsPane } from "./components/ThumbnailsPane";
@@ -643,7 +644,7 @@ function Workspace() {
                 title="Close Library"
                 onClick={() => setLibraryOpen(false)}
               >
-                ✕
+                <IconX size={14} />
               </button>
             </div>
             <LibraryPane
@@ -678,7 +679,7 @@ function Workspace() {
               aria-label="Close Search"
               onClick={() => setSearchOpen(false)}
             >
-              ✕
+              <IconX size={14} />
             </button>
             <SearchPane
               entries={entries}

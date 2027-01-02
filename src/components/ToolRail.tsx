@@ -1,4 +1,16 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
+import {
+  IconChevronDown,
+  IconEditText,
+  IconGrid,
+  IconPencil,
+  IconPin,
+  IconPointer,
+  IconRedact,
+  IconShapes,
+  IconType,
+} from "./icons";
 import type { AnnotationKind } from "../api/types";
 import { useEditor } from "../state/EditorProvider";
 
@@ -39,7 +51,7 @@ export interface RailMode {
   /** The icon's accessible name, and the group's, so a test names the mode not a glyph. */
   label: string;
   /** Rendered on the icon button, so it reads as a picture rather than a letter. */
-  glyph: string;
+  icon: ReactNode;
   variants: RailVariant[];
 }
 
@@ -65,7 +77,7 @@ export const RAIL_MODES: RailMode[] = [
   {
     id: "comment",
     label: "Comment",
-    glyph: "✎",
+    icon: <IconPencil size={16} />,
     variants: [
       { kind: "highlight", label: "Highlight", hint: "Drag over text" },
       { kind: "underline", label: "Underline", hint: "Drag under text" },
@@ -76,7 +88,7 @@ export const RAIL_MODES: RailMode[] = [
   {
     id: "text",
     label: "Text",
-    glyph: "T",
+    icon: <IconType size={16} />,
     variants: [
       { kind: "note", label: "Note", hint: "Click to place, then type" },
       { kind: "textbox", label: "Text box", hint: "Drag a box, then type" },
@@ -87,7 +99,7 @@ export const RAIL_MODES: RailMode[] = [
   {
     id: "draw",
     label: "Draw",
-    glyph: "◇",
+    icon: <IconShapes size={16} />,
     variants: [
       { kind: "ink", label: "Ink", hint: "Drag to draw" },
       { kind: "line", label: "Line", hint: "Drag from one end to the other" },
@@ -174,7 +186,7 @@ export function ToolRail({
           onChoose?.();
         }}
       >
-        ⌖
+        <IconPointer size={16} />
       </button>
 
       {RAIL_MODES.map((mode) => {
@@ -208,7 +220,7 @@ export function ToolRail({
                 chooseVariant(pressedVariant.kind);
               }}
             >
-              {mode.glyph}
+              {mode.icon}
             </button>
             <button
               type="button"
@@ -218,7 +230,7 @@ export function ToolRail({
               aria-expanded={open}
               onClick={() => setOpenMenu(open ? null : mode.id)}
             >
-              ▾
+              <IconChevronDown size={10} />
             </button>
 
             {open ? (
@@ -258,7 +270,7 @@ export function ToolRail({
           onOrganize?.();
         }}
       >
-        ▦
+        <IconGrid size={16} />
       </button>
 
       <button
@@ -285,7 +297,7 @@ export function ToolRail({
           onRedact?.();
         }}
       >
-        ▨
+        <IconRedact size={16} />
       </button>
 
       {/* P3.14.1 D4: the on-page text-edit mode. The panel's toggle switches the same one
@@ -303,7 +315,7 @@ export function ToolRail({
           onChoose?.();
         }}
       >
-        ✏
+        <IconEditText size={16} />
       </button>
 
       {/* P3.6 S2.2 (Q4): one flag for the whole rail, not per-kind -- the design asks for the
@@ -318,7 +330,7 @@ export function ToolRail({
         title={toolPinned ? "Tool stays active after each mark" : "Tool reverts to Select after one mark"}
         onClick={() => setToolPinned(!toolPinned)}
       >
-        ⌾
+        <IconPin size={16} />
       </button>
     </nav>
   );

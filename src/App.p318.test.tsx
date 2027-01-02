@@ -76,7 +76,7 @@ async function openDocument(title: string) {
 }
 
 function openMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 }
 
 describe("P3.18.1 — Search is closed by default and its launchers open and focus it", () => {
@@ -167,6 +167,28 @@ describe("P3.18.2 — action hierarchy", () => {
 
     // P3.18.2 D6: with no pending form fills there is no permanently disabled save button.
     expect(screen.queryByRole("button", { name: "Save form edits" })).toBeNull();
+  });
+});
+
+describe("P3.18.3 — one SVG icon family", () => {
+  it("renders toolbar and rail controls with decorative inline SVG instead of glyph text", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu.querySelector("svg")).not.toBeNull();
+    expect(menu.textContent).not.toContain("☰");
+
+    const select = screen.getByRole("button", { name: "Select" });
+    expect(select.querySelector("svg")).not.toBeNull();
+    expect(select.textContent).toBe("");
+    // Decorative: the accessible name lives on the button, not on the icon.
+    expect(select.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+
+    const close = screen.getByRole("button", { name: "Close Library" });
+    expect(close.querySelector("svg")).not.toBeNull();
+    expect(close.textContent).not.toContain("✕");
   });
 });
 

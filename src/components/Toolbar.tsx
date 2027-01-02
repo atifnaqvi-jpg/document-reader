@@ -1,6 +1,7 @@
 import { useTheme } from "../theme/ThemeProvider";
 import type { LibraryEntry } from "../api/types";
 import { Menu } from "./Menu";
+import { IconMaximize, IconMinimize, IconMoon, IconSun } from "./icons";
 import type { NavigationTarget } from "./Menu";
 import { BrandMark } from "./BrandMark";
 import type { ViewerFit, ViewerLayout } from "./ViewerPane";
@@ -141,7 +142,8 @@ export function Toolbar({
       </div>
       <div className="toolbar-right">
         <button type="button" onClick={toggleTheme} title="Toggle theme">
-          {theme === "dark" ? "☀ Light" : "☾ Dark"}
+          {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
+          {theme === "dark" ? "Light" : "Dark"}
         </button>
         {/* A direct entry point next to the menu entry: both flip the same state (D7). */}
         <button
@@ -150,7 +152,8 @@ export function Toolbar({
           title={isFullscreen ? "Exit fullscreen (F11)" : "Enter fullscreen (F11)"}
           aria-pressed={isFullscreen}
         >
-          {isFullscreen ? "⛗ Exit fullscreen" : "⛶ Fullscreen"}
+          {isFullscreen ? <IconMinimize size={15} /> : <IconMaximize size={15} />}
+          {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
         </button>
       </div>
     </header>

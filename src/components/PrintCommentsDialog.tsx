@@ -6,6 +6,7 @@
  */
 
 import type { PrintCommentsOutcome } from "../api/types";
+import { IconX } from "./icons";
 
 export function PrintCommentsDialog({
   outcome,
@@ -30,7 +31,7 @@ export function PrintCommentsDialog({
             onClick={onClose}
             aria-label="Close print comment summaries"
           >
-            ✕
+            <IconX size={14} />
           </button>
         </header>
         <div className="notices-body" data-testid="print-outcome">

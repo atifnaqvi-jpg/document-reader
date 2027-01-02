@@ -4,6 +4,7 @@ import { ANNOTATION_STATUSES, commonOf } from "../api/types";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { exportXfdf, importXfdf, saveXfdf } from "../api/invoke";
 import { useEditor } from "../state/EditorProvider";
+import { IconX } from "./icons";
 
 /**
  * The comment manager (D-A11).
@@ -384,7 +385,7 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
             aria-label="Close Comments"
             onClick={onClose}
           >
-            ✕
+            <IconX size={14} />
           </button>
         ) : null}
       </div>

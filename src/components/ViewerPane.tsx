@@ -28,6 +28,7 @@ import type {
   RenderedPage,
 } from "../api/types";
 import { EncryptedBanner } from "./TextEdit";
+import { IconChevronLeft, IconChevronRight } from "./icons";
 import { PageStage, ViewerStrip, quantisedScale, stripUnits } from "./ViewerStrip";
 import { useEditor } from "../state/EditorProvider";
 
@@ -994,7 +995,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
             disabled={atFirst}
             aria-label="Previous page"
           >
-            ‹
+            <IconChevronLeft size={15} />
           </button>
           <span className="page-indicator">{pageIndicator}</span>
           <button
@@ -1003,7 +1004,7 @@ export const ViewerPane = forwardRef<ViewerHandle, {
             disabled={atLast}
             aria-label="Next page"
           >
-            ›
+            <IconChevronRight size={15} />
           </button>
           <label className="zoom-control">
             Zoom

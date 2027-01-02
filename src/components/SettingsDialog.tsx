@@ -18,6 +18,7 @@ import {
   toAppError,
 } from "../api/invoke";
 import type { AppError, DefaultPdfStatus } from "../api/types";
+import { IconX } from "./icons";
 
 type Pending = "register" | "remove" | null;
 
@@ -87,7 +88,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <header className="notices-header">
           <h2 id="settings-title">Settings</h2>
           <button type="button" onClick={onClose} aria-label="Close settings">
-            ✕
+            <IconX size={14} />
           </button>
         </header>
 

@@ -158,7 +158,7 @@ async function openDocument() {
 }
 
 function openMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
 }
 
 function viewerRoot(): HTMLElement {

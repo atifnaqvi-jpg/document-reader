@@ -92,7 +92,7 @@ async function openDocument() {
 
 /** Turns focus mode on through the Menu, the way the View menu exposes it. */
 function hideSidePanels() {
-  fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Hide side panels" }));
 }
 
@@ -111,7 +111,7 @@ describe("P3.7d D-2: the tool catalogue is reachable with the side panels hidden
 
     // The catalogue's route is the Menu, which focus mode does not hide. (The tab strip is the
     // other route and also survives, but the Menu is the one a stranded user reaches for.)
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "All tools" }));
 
     // The catalogue is open...

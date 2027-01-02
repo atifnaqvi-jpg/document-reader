@@ -77,7 +77,7 @@ describe("P3.17.3: the in-app brand", () => {
     render(<Root />);
     await screen.findByRole("banner");
 
-    fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     const about = within(dialog).getByRole("region", { name: "About" });

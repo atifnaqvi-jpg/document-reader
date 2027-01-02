@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import type { LibraryEntry } from "../api/types";
+import { IconHome, IconStar, IconX } from "./icons";
 
 /**
  * Which surface the tab strip has focused (P3.6 S1.1).
@@ -56,7 +58,7 @@ export function TabStrip({
     <div className="tab-strip" role="tablist" aria-label="Open tabs">
       <Tab
         label="Home"
-        icon="⌂"
+        icon={<IconHome size={14} />}
         selected={active.kind === "home"}
         onSelect={onSelectHome}
       />
@@ -102,7 +104,7 @@ function Tab({
 }: {
   label: string;
   /** Rendered instead of the label. The accessible name stays `label`. */
-  icon?: string;
+  icon?: ReactNode;
   selected: boolean;
   onSelect: () => void;
   onClose?: () => void;
@@ -141,7 +143,7 @@ function Tab({
             favourite.onToggle();
           }}
         >
-          <span aria-hidden="true">{favourite.on ? "★" : "☆"}</span>
+          <IconStar size={14} filled={favourite.on} />
         </button>
       ) : null}
       {onClose ? (
@@ -155,7 +157,7 @@ function Tab({
             onClose();
           }}
         >
-          ✕
+          <IconX size={13} />
         </button>
       ) : null}
     </div>
