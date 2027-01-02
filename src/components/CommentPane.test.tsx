@@ -109,6 +109,76 @@ async function waitForRows(text: string) {
   await waitFor(() => expect(screen.getByText(text)).toBeTruthy());
 }
 
+/** Opens the XFDF disclosure, as a user must before its controls are visible. */
+async function openXfdf() {
+  const details = document.querySelector("details.comment-xfdf-menu") as HTMLDetailsElement;
+  expect(details).toBeTruthy();
+  if (!details.open) await userEvent.click(within(details).getByText("XFDF"));
+  expect(details.open).toBe(true);
+  return details;
+}
+
+describe("CommentPane: the empty state (P3.18.6, D10)", () => {
+  it("shows the composer, then the empty message, before any other control", async () => {
+    mountPane([]);
+    await waitForRows("No comments in this document yet.");
+
+    const composer = document.querySelector(".comment-compose") as HTMLElement;
+    const message = screen.getByText("No comments in this document yet.");
+    const xfdf = document.querySelector("details.comment-xfdf-menu") as HTMLElement;
+    expect(composer).toBeTruthy();
+    expect(xfdf).toBeTruthy();
+    // Composer -> empty message -> XFDF disclosure, in that order.
+    expect(
+      composer.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      message.compareDocumentPosition(xfdf) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("hides every sort, status, type and search filter while there are no comments", async () => {
+    mountPane([]);
+    await waitForRows("No comments in this document yet.");
+
+    expect(document.querySelector(".comment-controls")).toBeNull();
+    expect(screen.queryByLabelText("Sort")).toBeNull();
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    expect(screen.queryByLabelText("Type")).toBeNull();
+    expect(screen.queryByLabelText("Search")).toBeNull();
+  });
+
+  it("keeps XFDF reachable in a closed disclosure with zero comments", async () => {
+    mountPane([]);
+    await waitForRows("No comments in this document yet.");
+
+    const details = document.querySelector("details.comment-xfdf-menu") as HTMLDetailsElement;
+    expect(details).toBeTruthy();
+    expect(details.open).toBe(false);
+    const summary = within(details).getByText("XFDF");
+    expect(summary.tagName).toBe("SUMMARY");
+    await userEvent.click(summary);
+
+    expect(details.open).toBe(true);
+    expect(within(details).getByRole("button", { name: /Export XFDF/ })).toBeTruthy();
+    expect(within(details).getByLabelText(/Import XFDF/)).toBeTruthy();
+  });
+
+  it("shows the filters once a comment exists and still tucks XFDF in a disclosure", async () => {
+    mountPane([makeAnnotation({ text: "one comment" })]);
+    await waitForRows("one comment");
+
+    expect(document.querySelector(".comment-controls")).toBeTruthy();
+    expect(screen.getByLabelText("Sort")).toBeTruthy();
+    expect(screen.getByLabelText("Status")).toBeTruthy();
+    expect(screen.getByLabelText("Type")).toBeTruthy();
+    expect(screen.getByLabelText("Search")).toBeTruthy();
+    const details = document.querySelector("details.comment-xfdf-menu") as HTMLDetailsElement;
+    expect(details).toBeTruthy();
+    expect(details.open).toBe(false);
+  });
+});
+
 describe("CommentPane: lists every annotation in the document (D-A11)", () => {
   it("shows rows from pages other than the one being viewed", async () => {
     // The pane is document-wide; the overlay draws one page. A pane that showed only the
@@ -401,6 +471,7 @@ describe("CommentPane: XFDF exchange (D-A9/D-A10)", () => {
       makeAnnotation({ id: "b", page: 1, kind: "highlight", text: "second mark" }),
     ]);
     await waitForRows("first mark");
+    await openXfdf();
 
     await userEvent.click(screen.getByRole("button", { name: /Export XFDF/ }));
 
@@ -421,6 +492,7 @@ describe("CommentPane: XFDF exchange (D-A9/D-A10)", () => {
     ]);
     await waitForRows("a mark");
     backend.on("plugin:dialog|save", () => null);
+    await openXfdf();
 
     await userEvent.click(screen.getByRole("button", { name: /Export XFDF/ }));
 
@@ -437,6 +509,7 @@ describe("CommentPane: XFDF exchange (D-A9/D-A10)", () => {
       makeAnnotation({ id: "other", page: 0, kind: "underline", text: "another mark" }),
     ]);
     await waitForRows("already here");
+    await openXfdf();
 
     // The fake backend skips when "already" is present in the table.
     const input = screen.getByLabelText(/Import XFDF/) as HTMLInputElement;
@@ -456,6 +529,7 @@ describe("CommentPane: XFDF exchange (D-A9/D-A10)", () => {
     // import D-A10's count exists to explain.
     mountPane([makeAnnotation({ id: "y", page: 0, kind: "highlight", text: "a mark" })]);
     await waitForRows("a mark");
+    await openXfdf();
 
     const input = screen.getByLabelText(/Import XFDF/) as HTMLInputElement;
     await userEvent.upload(input, new File(["<xfdf/>"], "a.xfdf", { type: "text/xml" }));
@@ -469,6 +543,7 @@ describe("CommentPane: XFDF exchange (D-A9/D-A10)", () => {
     // "Imported 3" with four rows refused hides the refusal; the numbers are reported apart.
     mountPane([makeAnnotation({ id: "x", page: 0, kind: "highlight", text: "one mark" })]);
     await waitForRows("one mark");
+    await openXfdf();
 
     const input = screen.getByLabelText(/Import XFDF/) as HTMLInputElement;
     await userEvent.upload(input, new File(["<xfdf/>"], "a.xfdf", { type: "text/xml" }));

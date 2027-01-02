@@ -1641,15 +1641,24 @@ button:disabled {
   gap: 4px;
 }
 
-/* Export/import sit on their own row: they act on the whole document, unlike the filters
-   above them, which act on the list. */
+/* Export/import act on the whole document and stay reachable with or without comments, so
+   they sit in their own disclosure below the filters (P3.18.6 D10). */
+.comment-xfdf-menu {
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.comment-xfdf-menu > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
 .comment-xfdf {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
   padding-top: 6px;
-  border-top: 1px solid var(--border);
 }
 
 .comment-import {

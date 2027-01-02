@@ -102,7 +102,7 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 | Indexing indicator | `SearchPane.tsx::IndexingIndicator` | only while running/failed | Per-document index progress |
 | Editor pane bar | `EditorPane.tsx` | only with a document | Annotation tools, style, page/export tools, save actions, text edit |
 | Viewer | `ViewerPane.tsx` | yes | Title, `Details` disclosure (Author/Format/Path), merged pager (`‹ [n] / N ›`), zoom, page image, overlays |
-| Comments pane | `CommentPane.tsx` | only when the document has annotations (P3.18.1 D4); View menu toggles it | Comment compose box, filters and list |
+| Comments pane | `CommentPane.tsx` | only when the document has annotations (P3.18.1 D4); View menu toggles it | Comment compose box, empty message (filters only once a comment exists), XFDF disclosure, list |
 
 ### 2.3 Modes
 
@@ -353,7 +353,9 @@ format says *"This format cannot be displayed as pages."*, not a stack trace (**
 
 Library empty · Document-not-open (*"No document open."* + how to open one) · Search empty ·
 Search no-matches · No bookmarks (*"No bookmarks yet."*) · No document to bookmark
-(*"Open a document to bookmark pages."*) · No editable text · Rendering · Indexing ·
+(*"Open a document to bookmark pages."*) · Comments empty (*"No comments in this document
+yet."* — composer first, sort/status/type/search filters hidden until a comment exists, XFDF
+behind an `XFDF` disclosure, P3.18.6 D10) · No editable text · Rendering · Indexing ·
 Password-protected read-only. Each names the state and, where useful, the way forward
 (**UX-703**).
 

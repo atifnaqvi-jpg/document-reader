@@ -5810,3 +5810,15 @@ the library or not -- and then both pins consulted.
   - `EditorPane` no longer holds page override state; `PagesPanel` gets `currentPage + 1` directly, so the pages panel's "this page" always follows the viewer's visible page.
   - `.workspace.chrome-hidden` now hides `.doc-details` instead of `.metadata`, so the `Details` summary is hidden in focus mode too.
   - Next startable row: **P3.18.6** (the Comments empty state).
+
+## Iteration 132 — P3.18.6 (the Comments empty state) — green
+- Task: with zero comments render the composer then the empty message before anything else and hide `.comment-controls`; wrap XFDF export/import in a closed `<details className="comment-xfdf-menu"><summary>XFDF</summary>` that stays reachable with zero or more comments; keep filters when comments exist.
+- Test: `src/components/CommentPane.test.tsx` (+4: `shows the composer, then the empty message, before any other control`, `hides every sort, status, type and search filter while there are no comments`, `keeps XFDF reachable in a closed disclosure with zero comments`, `shows the filters once a comment exists and still tucks XFDF in a disclosure`; red before: **yes** — the details wrapper was absent, filters rendered with zero comments, and the empty message followed the controls). Existing XFDF tests open the disclosure via `openXfdf()`.
+- Files: `src/components/CommentPane.tsx`, `src/components/CommentPane.test.tsx`, `src/App.css`, `docs/UX-DESIGN.md`, `scripts/ralph/{IMPLEMENTATION_PLAN,LOOP_LOG}.md`.
+- Mutation: (none of the changed guards read config text; the mounted tests were observed failing before implementation — the red run above is the guard's evidence.)
+- Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1443 passed / 131 ignored**; cargo test -- --include-ignored **1574 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **557 passed (61 files)**. Counts unchanged: no Rust test added/removed; vitest +4. Pins stay plain 1443 / included 1574 / Linux floor 1443 / Windows floor 1552 / ignored 131.
+- Commit: this commit (P3.18.6 on `ui/ux-review-fixes`).
+- Learned:
+  - jsdom 28 (vitest 4.1) toggles `details.open` on a real `userEvent.click(summary)`, so the disclosure tests the user path rather than poking the property. `openXfdf()` opens it before the XFDF buttons are used.
+  - The XFDF details sits outside `.comment-controls`, so hiding the filter block on zero comments leaves XFDF reachable; DOM order on the empty state is composer -> empty message -> XFDF disclosure -> notice.
+  - Next startable row: **P3.18.7** (Home).

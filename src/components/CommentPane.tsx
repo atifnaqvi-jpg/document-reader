@@ -411,57 +411,64 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
           Add comment
         </button>
       </form>
-      <div className="comment-controls">
-        <label>
-          Sort
-          <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
-            <option value="page">Page</option>
-            <option value="date">Date</option>
-            <option value="type">Type</option>
-            <option value="status">Status</option>
-            <option value="author">Author</option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={descending}
-            onChange={(event) => setDescending(event.target.checked)}
-          />
-          Descending
-        </label>
-        <label>
-          Status
-          <select
-            value={filterStatus}
-            onChange={(event) =>
-              setFilterStatus(event.target.value as AnnotationStatus | "any" | "none")
-            }
-          >
-            <option value="any">Any</option>
-            <option value="none">None</option>
-            {ANNOTATION_STATUSES.map((candidate) => (
-              <option key={candidate} value={candidate}>
-                {candidate}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Type
-          <select value={filterKind} onChange={(event) => setFilterKind(event.target.value)}>
-            <option value="any">Any</option>
-            {kinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {KIND_LABELS[kind] ?? kind}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Search
-          <input value={text} onChange={(event) => setText(event.target.value)} />
-        </label>
+      {allAnnotations.length === 0 ? (
+        <p className="muted">No comments in this document yet.</p>
+      ) : (
+        <div className="comment-controls">
+          <label>
+            Sort
+            <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
+              <option value="page">Page</option>
+              <option value="date">Date</option>
+              <option value="type">Type</option>
+              <option value="status">Status</option>
+              <option value="author">Author</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={descending}
+              onChange={(event) => setDescending(event.target.checked)}
+            />
+            Descending
+          </label>
+          <label>
+            Status
+            <select
+              value={filterStatus}
+              onChange={(event) =>
+                setFilterStatus(event.target.value as AnnotationStatus | "any" | "none")
+              }
+            >
+              <option value="any">Any</option>
+              <option value="none">None</option>
+              {ANNOTATION_STATUSES.map((candidate) => (
+                <option key={candidate} value={candidate}>
+                  {candidate}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Type
+            <select value={filterKind} onChange={(event) => setFilterKind(event.target.value)}>
+              <option value="any">Any</option>
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {KIND_LABELS[kind] ?? kind}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Search
+            <input value={text} onChange={(event) => setText(event.target.value)} />
+          </label>
+        </div>
+      )}
+      <details className="comment-xfdf-menu">
+        <summary>XFDF</summary>
         <div className="comment-xfdf">
           <button type="button" onClick={handleExport} disabled={!documentId || busy}>
             Export XFDF
@@ -482,15 +489,13 @@ export function CommentPane({ onJumpToPage, documentId, onClose }: CommentPanePr
             />
           </label>
         </div>
-      </div>
+      </details>
       {notice ? (
         <p className="comment-notice" role="status">
           {describeNotice(notice)}
         </p>
       ) : null}
-      {allAnnotations.length === 0 ? (
-        <p className="muted">No comments in this document yet.</p>
-      ) : filtered.length === 0 ? (
+      {allAnnotations.length === 0 ? null : filtered.length === 0 ? (
         <p className="muted">No comment matches these filters.</p>
       ) : (
         <ul className="comment-list">{threads.flatMap(renderThread)}</ul>
