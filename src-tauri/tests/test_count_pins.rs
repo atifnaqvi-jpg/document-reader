@@ -327,7 +327,7 @@ fn read(relative: &str) -> String {
 /// 2027-01-01 (P3.17.4): 1440 -> **1442**, +2 plain tests in `tests/p3_17_closeout.rs` (the
 /// close-out record and its parser self-test). None is `#[ignore]`d, so `1573 - 131 = 1442`
 /// holds.
-pub const PLAIN_PASSED: usize = 1442;
+pub const PLAIN_PASSED: usize = 1443;
 /// `cargo test`, plain shape: tests that carry `#[ignore]`.
 ///
 /// **Unchanged at 119 through P3.4**, deliberately: none of the 66 new tests is `#[ignore]`d.
@@ -484,7 +484,7 @@ pub const PLAIN_IGNORED: usize = 131;
 /// 2027-01-01 (P3.17.2): 1568 -> **1569**, the same +1 installer-art test.
 /// 2027-01-01 (P3.17.3): 1569 -> **1571**, the same +2 accent-token tests.
 /// 2027-01-01 (P3.17.4): 1571 -> **1573**, the same +2 close-out tests.
-pub const INCLUDED_PASSED: usize = 1573;
+pub const INCLUDED_PASSED: usize = 1574;
 pub const INCLUDED_IGNORED: usize = 0;
 
 /// The Linux CI job runs without PDFium, so every gated test stays ignored. It asserts the ignored
@@ -561,7 +561,7 @@ pub const CI_LINUX_IGNORED: usize = 131;
 /// 2026-12-30 (P3.16.3): the Linux floor moves with the plain count, 1426 -> **1432**.
 /// 2026-12-30 (P3.16.4): the Linux floor moves with the plain count, 1432 -> **1434**.
 /// 2027-01-01 (P3.17.4): the Linux floor moves with the plain count, 1440 -> **1442**.
-pub const CI_LINUX_PASSED_FLOOR: usize = 1442;
+pub const CI_LINUX_PASSED_FLOOR: usize = 1443;
 
 /// The shipping target's floor, **measured on Windows** (run 47918935886, 2026-12-07, SHA `66900a3`:
 /// `PDFium tests ran: 1249 passed, 0 ignored`).
@@ -770,7 +770,7 @@ pub const CI_LINUX_PASSED_FLOOR: usize = 1442;
 /// accent-token tests.
 /// 2027-01-01 (P3.17.4): 1549 -> **1551** (`1573 - 3 - 20 + 3 - 1 - 1 = 1551`), the same +2
 /// close-out tests.
-pub const CI_WINDOWS_PASSED_FLOOR: usize = 1551;
+pub const CI_WINDOWS_PASSED_FLOOR: usize = 1552;
 
 // ---------------------------------------------------------------------------------------------
 // Parsing helpers. Each carrier is read as the artifact it is -- shell, YAML, Rust -- rather than
