@@ -46,6 +46,11 @@ interface Props {
   /** P3.6 S3.1: whether the Comments pane is showing, and the View-menu toggle for it. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /** P3.18.1 D5: whether the Library pane is showing, and its View-menu toggle. */
+  libraryOpen: boolean;
+  onToggleLibrary: () => void;
+  /** P3.18.1 D3: opens the Search column and focuses its input (same as Ctrl+F). */
+  onFindText: () => void;
   /** P3.10.5: whether the thumbnails navigation pane is showing, and its View-menu toggle. */
   thumbnailsOpen: boolean;
   onToggleThumbnails: () => void;
@@ -96,6 +101,9 @@ export function Menu({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  libraryOpen,
+  onToggleLibrary,
+  onFindText,
   thumbnailsOpen,
   onToggleThumbnails,
   onOpenTools,
@@ -252,6 +260,19 @@ export function Menu({
           </button>
 
           <p className="menu-group">View</p>
+          {/* P3.18.1 D3: the Search column is closed by default; Ctrl+F and this entry are its
+              launchers (the Find text catalogue card is the third). */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onFindText();
+            }}
+          >
+            Find text
+            <span className="menu-hint">Ctrl+F</span>
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -272,6 +293,18 @@ export function Menu({
             }}
           >
             {chromeHidden ? "Show side panels" : "Hide side panels"}
+          </button>
+          {/* P3.18.1 D5: the Library is closable like every other pane; this is its route back. */}
+          <button
+            type="button"
+            role="menuitem"
+            aria-pressed={libraryOpen}
+            onClick={() => {
+              setOpen(false);
+              onToggleLibrary();
+            }}
+          >
+            {libraryOpen ? "Hide library pane" : "Show library pane"}
           </button>
           {/* P3.7d D-1: the route back to the catalogue. The `All tools` tab is closable and, before
               this, nothing restored it — closing it stranded the catalogue for the session. The

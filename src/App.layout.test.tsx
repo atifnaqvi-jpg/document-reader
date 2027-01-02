@@ -312,6 +312,10 @@ describe("P3.10.3: zoom-to-fit", () => {
     backend = fake;
     render(<Root />);
     await openDocument();
+    // P3.18.1 D4: Comments is closed on a document with no annotations; open it so there is a
+    // pane whose close widens the column, which is the behaviour this case measures.
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /comments pane/i }));
 
     openMenu();
     expect(screen.getByText("Zoom to fit")).toBeInTheDocument();
@@ -657,6 +661,9 @@ describe("P3.10.3: a sub-1.0 fit renders at its own quantised scale", () => {
     backend = fake;
     render(<Root />);
     await openDocument();
+    // P3.18.1 D4: open the Comments pane first; closing it is the gesture under test.
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /comments pane/i }));
 
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Fit page" }));

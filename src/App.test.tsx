@@ -420,7 +420,9 @@ describe("App: the search pane explains an empty result with the open document's
     fireEvent.click(await within(library()).findByText("scanned-passport.pdf"));
     await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
 
-    const box = screen.getByRole("searchbox");
+    // P3.18.1 D3: Search is closed by default; Ctrl+F is its launcher.
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const box = await screen.findByRole("searchbox");
     fireEvent.change(box, { target: { value: "Passport" } });
 
     // Scoped to the search sidebar: the phrase also appears in `.content`, and a document-wide

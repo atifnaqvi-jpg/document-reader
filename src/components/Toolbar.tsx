@@ -22,6 +22,11 @@ interface Props {
   /** P3.6 S3.1: forwarded to the View menu's Comments-pane toggle. */
   commentsOpen: boolean;
   onToggleComments: () => void;
+  /** P3.18.1 D5: forwarded to the View menu's Library-pane toggle. */
+  libraryOpen: boolean;
+  onToggleLibrary: () => void;
+  /** P3.18.1 D3: forwarded to the View menu's Find text entry. */
+  onFindText: () => void;
   /** P3.10.5: forwarded to the View menu's thumbnails-pane toggle. */
   thumbnailsOpen: boolean;
   onToggleThumbnails: () => void;
@@ -69,6 +74,9 @@ export function Toolbar({
   getCurrentPage,
   commentsOpen,
   onToggleComments,
+  libraryOpen,
+  onToggleLibrary,
+  onFindText,
   thumbnailsOpen,
   onToggleThumbnails,
   onOpenTools,
@@ -107,6 +115,9 @@ export function Toolbar({
           getCurrentPage={getCurrentPage}
           commentsOpen={commentsOpen}
           onToggleComments={onToggleComments}
+          libraryOpen={libraryOpen}
+          onToggleLibrary={onToggleLibrary}
+          onFindText={onFindText}
           thumbnailsOpen={thumbnailsOpen}
           onToggleThumbnails={onToggleThumbnails}
           onOpenTools={onOpenTools}

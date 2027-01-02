@@ -35,8 +35,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Root } from "./root";
-import { installFakeBackend, type FakeBackend } from "./test/tauri";
-import type { LibraryEntry } from "./api/types";
+import { installFakeBackend, makeAnnotation, type FakeBackend } from "./test/tauri";
+import type { Annotation, LibraryEntry } from "./api/types";
 
 let backend: FakeBackend | null = null;
 
@@ -64,6 +64,17 @@ const pdf: LibraryEntry = {
   encrypted: false,
 };
 
+/** P3.18.1 D4: a document with a saved annotation opens its Comments pane; the pane tests use
+ * this row so the default rule puts the pane on screen. */
+const savedNote: Annotation = makeAnnotation({
+  id: "ann-note",
+  documentId: "maastricht",
+  page: 0,
+  kind: "note",
+  data: JSON.stringify({ v: 1, x: 72, y: 600, text: "A note" }),
+  text: "A note",
+});
+
 /** A mounted shell holding one document, with every read the viewer and providers make. */
 function shellWithDocument(): FakeBackend {
   const fake = installFakeBackend();
@@ -71,7 +82,7 @@ function shellWithDocument(): FakeBackend {
   fake.on("get_app_state", () => null);
   fake.on("set_app_state", () => null);
   fake.on("plugin:window|is_fullscreen", () => false);
-  fake.on("list_annotations", () => []);
+  fake.on("list_annotations", () => [{ ...savedNote }]);
   fake.on("list_form_fields", () => []);
   fake.on("redact_marks", () => []);
   fake.on("get_document_page_count", () => 3);

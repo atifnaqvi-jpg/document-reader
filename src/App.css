@@ -85,6 +85,27 @@ button:disabled {
   border-right: 1px solid var(--border);
 }
 
+/* P3.18.1 D5: the Library's close control sits in a small head row, so it does not overlap
+   the first row's remove control. */
+.sidebar-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 4px 0;
+}
+
+.sidebar-close {
+  padding: 0 6px;
+  line-height: 1.4;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sidebar-close:hover {
+  color: var(--text);
+}
+
 .content {
   flex: 1;
   min-width: 0;
@@ -850,6 +871,12 @@ button:disabled {
   display: flex;
   gap: 0.35rem;
   align-items: center;
+}
+
+/* P3.18.1: with the Search column closed by default the row still has to hold a narrow window;
+   wrapping keeps the controls from overlapping the page header instead of clipping them. */
+.editor-actions {
+  flex-wrap: wrap;
 }
 
 /* P3.6 S2.3: the panel configures the rail's mode, so it names that mode rather than listing

@@ -1,0 +1,165 @@
+/**
+ * P3.18 — interface review fixes (docs/P3.18-UX-REVIEW-FIXES-DESIGN.md).
+ *
+ * One mounted suite for the shell-level rows: the pane defaults and their launchers (P3.18.1
+ * D3-D5) plus the rows that land on the same fake backend as they are added.
+ */
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Root } from "./root";
+import { installFakeBackend, makeAnnotation, type FakeBackend } from "./test/tauri";
+import type { Annotation, LibraryEntry } from "./api/types";
+
+let backend: FakeBackend | null = null;
+
+afterEach(() => {
+  backend?.teardown();
+  backend = null;
+});
+
+const doc = (id: string, title: string): LibraryEntry => ({
+  id,
+  title,
+  author: null,
+  pages: 3,
+  format: "pdf",
+  path: `/books/${id}.pdf`,
+  missing: false,
+  addedAt: 1,
+  lastOpenedAt: 2,
+  encrypted: false,
+});
+
+const savedNote: Annotation = makeAnnotation({
+  id: "ann-note",
+  documentId: "annotated",
+  page: 0,
+  kind: "note",
+  data: JSON.stringify({ v: 1, x: 72, y: 600, text: "A note" }),
+  text: "A note",
+});
+
+/** Two documents: `annotated` carries one saved note, `plain` none. */
+function shell(): FakeBackend {
+  const fake = installFakeBackend();
+  fake.on("list_library", () => [doc("plain", "Plain"), doc("annotated", "Annotated")]);
+  fake.on("get_app_state", () => null);
+  fake.on("set_app_state", () => null);
+  fake.on("plugin:window|is_fullscreen", () => false);
+  fake.on("list_annotations", (args) =>
+    args.documentId === "annotated" ? [{ ...savedNote }] : [],
+  );
+  fake.on("list_form_fields", () => []);
+  fake.on("redact_marks", () => []);
+  fake.on("get_index_status", () => null);
+  fake.on("get_index_trace_path", () => "");
+  fake.on("get_page_text_runs", () => []);
+  fake.on("get_document_page_count", () => 3);
+  fake.on("get_document_page_render", () => ({
+    page: 0,
+    width: 612,
+    height: 792,
+    pngBase64: "",
+  }));
+  return fake;
+}
+
+const library = () => screen.getByRole("complementary", { name: "Library" });
+const searchColumn = () => screen.queryByRole("complementary", { name: "Search" });
+const workspace = () => document.querySelector(".workspace") as HTMLElement;
+
+async function openDocument(title: string) {
+  fireEvent.click(await within(library()).findByText(title));
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument(),
+  );
+}
+
+function openMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "☰ Menu" }));
+}
+
+describe("P3.18.1 — Search is closed by default and its launchers open and focus it", () => {
+  it("starts closed and Ctrl+F opens the column with its input focused", async () => {
+    backend = shell();
+    render(<Root />);
+    expect(searchColumn()).toBeNull();
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+
+    const box = await screen.findByRole("searchbox");
+    expect(box).toHaveFocus();
+    expect(searchColumn()).not.toBeNull();
+  });
+
+  it("Ctrl+F restores hidden side panels so the column it opens is visible", async () => {
+    backend = shell();
+    render(<Root />);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hide side panels" }));
+    expect(workspace().classList.contains("chrome-hidden")).toBe(true);
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+
+    await screen.findByRole("searchbox");
+    expect(workspace().classList.contains("chrome-hidden")).toBe(false);
+  });
+
+  it("View > Find text opens and focuses the Search column", async () => {
+    backend = shell();
+    render(<Root />);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Find text/ }));
+    const box = await screen.findByRole("searchbox");
+    expect(box).toHaveFocus();
+  });
+});
+
+describe("P3.18.1 — Comments opens only for a document that has annotations", () => {
+  it("stays closed on a document with none and opens on one with a saved note", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Plain" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
+
+    await openDocument("Annotated");
+    expect(await screen.findByRole("region", { name: "Comments" })).toBeInTheDocument();
+  });
+
+  it("a manual close sticks when the user comes back to the document in the same session", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Annotated");
+    const pane = await screen.findByRole("region", { name: "Comments" });
+    fireEvent.click(within(pane).getByRole("button", { name: "Close Comments" }));
+    expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
+
+    await openDocument("Plain");
+    await openDocument("Annotated");
+    // Give the annotation read a beat to settle; the dismissed document must not reopen.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
+
+    // The View menu is still the explicit route back.
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Show comments pane/ }));
+    expect(screen.getByRole("region", { name: "Comments" })).toBeInTheDocument();
+  });
+});
+
+describe("P3.18.1 — the Library is collapsible and returns from the View menu", () => {
+  it("closes from its own control and reopens from View > Show library pane", async () => {
+    backend = shell();
+    render(<Root />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Library" }));
+    expect(screen.queryByRole("complementary", { name: "Library" })).toBeNull();
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show library pane" }));
+    expect(screen.getByRole("complementary", { name: "Library" })).toBeInTheDocument();
+  });
+});

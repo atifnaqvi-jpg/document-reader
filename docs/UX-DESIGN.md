@@ -97,11 +97,12 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 |--------|-----------|-----------------|---------|
 | Toolbar | `Toolbar.tsx` | yes | App name, the single `☰ Menu`, `Open…`; right side: theme toggle, fullscreen toggle |
 | Error banner | `LibraryPane.tsx::ErrorBanner` | only on error | One line, `code` + `message`, `role=alert` |
-| Library sidebar | `LibraryPane.tsx` | yes (hidden in focus) | The library; empty state when none |
-| Search sidebar | `SearchPane.tsx` | yes (hidden in focus; closable and opened by the catalogue's `Find text` card, which leaves focus mode — P3.7d D-3/D-4) | Query box + results |
+| Library sidebar | `LibraryPane.tsx` | yes, closable (P3.18.1 D5; hidden in focus; the View menu toggles it) | The library; empty state when none |
+| Search sidebar | `SearchPane.tsx` | no — closed by default (P3.18.1 D3); opened by Ctrl+F, View → Find text, or the catalogue's `Find text` card (which leaves focus mode) | Query box + results |
 | Indexing indicator | `SearchPane.tsx::IndexingIndicator` | only while running/failed | Per-document index progress |
 | Editor pane bar | `EditorPane.tsx` | only with a document | Annotation tools, style, page/export tools, save actions, text edit |
 | Viewer | `ViewerPane.tsx` | yes | Title, page controls, zoom, metadata, page image, overlays |
+| Comments pane | `CommentPane.tsx` | only when the document has annotations (P3.18.1 D4); View menu toggles it | Comment compose box, filters and list |
 
 ### 2.3 Modes
 

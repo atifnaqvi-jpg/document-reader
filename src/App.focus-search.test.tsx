@@ -82,11 +82,9 @@ describe("P3.7d D-4: choosing Find text in focus mode reveals the column it open
     backend = shell();
     render(<Root />);
 
-    // Precondition: the column is mounted by default (D-3) and its own close control removes it,
-    // so "the card re-opens it" is a real assertion rather than an always-mounted column.
-    await waitFor(() => expect(searchColumn()).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Close Search" }));
-    expect(searchColumn()).toBeNull();
+    // Precondition (P3.18.1 D3): the Search column is closed by default, so opening it from the
+    // card is a real state change rather than an always-mounted column.
+    await waitFor(() => expect(searchColumn()).toBeNull());
 
     // Focus mode on, the way a user turns it on. The column is hidden from here on, both in the
     // DOM state under test and (by the stylesheet, D-2) to the user.
@@ -111,9 +109,7 @@ describe("P3.7d D-4: choosing Find text in focus mode reveals the column it open
     backend = shell();
     render(<Root />);
 
-    await waitFor(() => expect(searchColumn()).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Close Search" }));
-    expect(searchColumn()).toBeNull();
+    await waitFor(() => expect(searchColumn()).toBeNull());
 
     openCatalogue();
     await screen.findByRole("complementary", { name: "All tools panel" });

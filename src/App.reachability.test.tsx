@@ -72,7 +72,23 @@ function shellWithDocument(): FakeBackend {
   fake.on("plugin:window|is_fullscreen", () => false);
   fake.on("list_annotations", () => []);
   fake.on("redact_marks", () => []);
-  fake.on("list_form_fields", () => []);
+  // P3.18.2: `Save form edits` only renders while a fill is pending, so the Fill a form card's
+  // surface is the form-field layer itself; one field puts that layer on the page.
+  fake.on("list_form_fields", () => [
+    {
+      name: "full_name",
+      fieldType: "text",
+      flags: 0,
+      value: null,
+      states: [],
+      options: [],
+      selectedIndices: [],
+      rects: [[72, 720, 200, 740]],
+      rectPages: [0],
+      readOnly: false,
+      radio: false,
+    },
+  ]);
   fake.on("get_document_page_count", () => 3);
   fake.on("get_accessibility_tree", () => ({ hasTree: false, root: null }));
   fake.on("get_document_page_render", () => ({
@@ -172,8 +188,9 @@ const SURFACES: Record<string, SurfaceProbe> = {
   },
   forms: {
     kind: "viewer",
-    // The form layer's only write control (P3.3 D8), always mounted beside the page.
-    find: () => screen.getByRole("button", { name: "Save form edits" }),
+    // P3.18.2: the save button is no longer permanently mounted; the form-field layer is the
+    // viewer surface the `Fill a form` card promises.
+    find: () => screen.getByRole("group", { name: "Form fields" }),
   },
   "prepare-form": {
     kind: "panel",
@@ -232,12 +249,11 @@ const SURFACES: Record<string, SurfaceProbe> = {
   },
   search: {
     // P3.7d D-3 (ruled option (b)): the card is an honest launcher for the search column, not a
-    // false `viewer` surface. The column is mounted by default beside the page, so the probe
-    // closes it first -- otherwise its presence would satisfy `find()` whether or not the card
-    // does anything. The click reopening it is the whole claim.
+    // false `viewer` surface. Since P3.18.1 D3 the column is closed by default; the case's
+    // precondition below proves it is absent before the card is clicked, so the click reopening
+    // it is the whole claim.
     kind: "column",
     find: () => screen.getByRole("complementary", { name: "Search" }),
-    close: () => fireEvent.click(screen.getByRole("button", { name: "Close Search" })),
     query: () => screen.queryByRole("complementary", { name: "Search" }),
   },
   zoom: {
@@ -323,6 +339,8 @@ describe("P3.6 S4.2: every catalogue card reaches its surface in the mounted app
       fireEvent.click(screen.getByRole("button", { name: probe.trigger }));
     }
 
-    expect(probe.find()).toBeInTheDocument();
+    // The form-field layer arrives with the page raster (P3.18.2), so the final probe waits for
+    // the async viewer rather than reading it synchronously.
+    await waitFor(() => expect(probe.find()).toBeInTheDocument());
   });
 });

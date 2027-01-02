@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getIndexTrace,
   getIndexTracePath,
@@ -27,13 +27,24 @@ interface Props {
    * has to appear where the question was asked.
    */
   docId: string | null;
+  /**
+   * P3.18.1 D3: bumped by every launcher (Ctrl+F, the View menu, the Find text card) so a
+   * mounted pane focuses its search box without stealing focus on an ordinary mount.
+   */
+  focusNonce?: number;
 }
 
 /** Debounce for the search box: typing should not fire a query per keystroke. */
 const SEARCH_DEBOUNCE_MS = 200;
 const RESULT_LIMIT = 50;
 
-export function SearchPane({ entries, onOpenHit, docId }: Props) {
+export function SearchPane({ entries, onOpenHit, docId, focusNonce = 0 }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  // The launcher's focus request: runs on mount (a closed column that just opened) and on each
+  // nonce bump (a second Ctrl+F while the column is already open).
+  useEffect(() => {
+    if (focusNonce > 0) inputRef.current?.focus();
+  }, [focusNonce]);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<AppError | null>(null);
@@ -100,6 +111,7 @@ export function SearchPane({ entries, onOpenHit, docId }: Props) {
       <label className="search-box">
         <span className="visually-hidden">Search documents</span>
         <input
+          ref={inputRef}
           type="search"
           value={query}
           placeholder="Search text…"

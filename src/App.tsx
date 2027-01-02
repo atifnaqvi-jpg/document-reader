@@ -6,6 +6,7 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   forgetDocument,
   getAppState,
+  listAnnotations,
   listLibrary,
   openDocument,
   printComments as printCommentsCommand,
@@ -71,10 +72,14 @@ function Workspace() {
   // Whether the tool panel is showing. Opening it is what selecting the `All tools` tab does; it
   // outlives that tab's closure, and its own close control is the only thing that hides it.
   const [toolsPanelOpen, setToolsPanelOpen] = useState(false);
-  // Whether the Comments pane is showing (P3.6 S3.1). A document-level browsing pane lives beside
-  // the page and is present by default; its own close control hides it, and the View menu brings
+  // Whether the Comments pane is showing (P3.6 S3.1, P3.18.1 D4). Closed by default: a document
+  // with annotations opens it when it is opened (see the effect below), and a manual close
+  // sticks for that document. The pane's own close control hides it, and the View menu brings
   // it back. Design §5.4: a panel that cannot be closed is the anti-pattern this shell removes.
-  const [commentsOpen, setCommentsOpen] = useState(true);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  // P3.18.1 D5: whether the Library pane is showing. Visible by default and closable from its
+  // own control; the View menu brings it back.
+  const [libraryOpen, setLibraryOpen] = useState(true);
   // Whether the thumbnails navigation pane is showing (P3.10.5, design D5). A reading sidebar
   // beside the Library, closed until the View menu opens it.
   const [thumbnailsOpen, setThumbnailsOpen] = useState(false);
@@ -84,12 +89,13 @@ function Workspace() {
   const [pdfaOpen, setPdfaOpen] = useState(false);
   // P3.16.2: the comment-summary print outcome, shown after the menu action runs.
   const [printOutcome, setPrintOutcome] = useState<PrintCommentsOutcome | null>(null);
-  // Whether the search column is showing (P3.7d D-3). The column stays visible while reading —
-  // the user refused the alternative that removed it — and its own close control hides it. The
-  // catalogue's `Find text` card is an honest launcher for this column: choosing it opens the
-  // column, rather than declaring a surface of its own. Kept beside `commentsOpen` because it is
-  // the same kind of shell fact: which column beside the page is showing.
-  const [searchOpen, setSearchOpen] = useState(true);
+  // Whether the search column is showing (P3.7d D-3; default changed by P3.18.1 D3). Closed by
+  // default so the page is not crowded; Ctrl+F (the keydown effect below) and the View menu's
+  // `Find text` entry open it, as does the catalogue's `Find text` card. Kept beside `commentsOpen`
+  // because it is the same kind of shell fact: which column beside the page is showing.
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Bumped by every launcher so a freshly mounted SearchPane focuses its input (D3).
+  const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   // The starred document ids (S1.3). A property of the document, so it survives the tab closing
   // and reopening. Read back on mount below; `favouritesReady` gates the write so the empty
   // default cannot overwrite a stored set before it arrives (the ReadingMode pattern).
@@ -238,6 +244,30 @@ function Workspace() {
   const [panelTool, setPanelTool] = useState<PanelToolId | null>(null);
 
   /**
+   * Opens the Search column and focuses its input (P3.18.1 D3). Every launcher goes through
+   * here: Ctrl+F, View -> Find text, and the catalogue's `Find text` card. A surface the user
+   * explicitly asks for while the side panels are hidden must become visible rather than mount
+   * into the chrome focus mode paints away (the same rule the thumbnails toggle applies).
+   */
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    setSearchFocusNonce((nonce) => nonce + 1);
+    if (chromeHidden) toggleChrome();
+  }, [chromeHidden, toggleChrome]);
+
+  // Ctrl+F opens the Search column and focuses it, even when side panels are hidden.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== "f") return;
+      event.preventDefault();
+      openSearch();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSearch]);
+
+  /**
    * Choosing a catalogue card (P3.6 S4.1) is a *place to go*, not a settings form: it reveals the
    * document the tool acts on, opens that tool's panel (P3.7.1), and closes the browser behind it.
    * Every document-scoped tool lives in the document view, so landing there is what makes the card
@@ -285,11 +315,10 @@ function Workspace() {
       // also a request to see it (the same thing Menu -> "Show side panels" does). Guarded on
       // `chromeHidden` so a normal reading session is left exactly as it is.
       else if (entry.id === "search") {
-        setSearchOpen(true);
-        if (chromeHidden) toggleChrome();
+        openSearch();
       }
     },
-    [selected, chromeHidden, toggleChrome],
+    [selected, openSearch],
   );
 
   /**
@@ -430,6 +459,40 @@ function Workspace() {
 
   const getCurrentPage = useCallback(() => viewerRef.current?.getCurrentPage() ?? 0, []);
 
+  // P3.18.1 D4: a manual close sticks for that document for the session. A ref rather than
+  // state: only the open-document effect reads it, and adding a document must not re-run it.
+  const commentsDismissed = useRef<Set<string>>(new Set());
+  const selectedId = selected?.id ?? null;
+  useEffect(() => {
+    if (!selectedId) return;
+    let cancelled = false;
+    listAnnotations(selectedId)
+      .then((rows) => {
+        if (cancelled) return;
+        setCommentsOpen(rows.length > 0 && !commentsDismissed.current.has(selectedId));
+      })
+      .catch(() => {
+        // A read failure leaves Comments closed; it is not worth an alert beside the page.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
+
+  const closeComments = useCallback(() => {
+    if (selectedId) commentsDismissed.current.add(selectedId);
+    setCommentsOpen(false);
+  }, [selectedId]);
+
+  const toggleComments = useCallback(() => {
+    if (commentsOpen) {
+      if (selectedId) commentsDismissed.current.add(selectedId);
+      setCommentsOpen(false);
+    } else {
+      setCommentsOpen(true);
+    }
+  }, [commentsOpen, selectedId]);
+
   // P3.10.1: layout stays local to the viewer (D15); the menu reads and sets it through the handle.
   const getLayout = useCallback((): ViewerLayout => viewerRef.current?.getLayout() ?? "single", []);
   const setLayout = useCallback((layout: ViewerLayout) => {
@@ -517,7 +580,10 @@ function Workspace() {
         onOpenBookmark={handleOpenBookmark}
         getCurrentPage={getCurrentPage}
         commentsOpen={commentsOpen}
-        onToggleComments={() => setCommentsOpen((open) => !open)}
+        onToggleComments={toggleComments}
+        libraryOpen={libraryOpen}
+        onToggleLibrary={() => setLibraryOpen((open) => !open)}
+        onFindText={openSearch}
         thumbnailsOpen={thumbnailsOpen}
         onToggleThumbnails={toggleThumbnails}
         onOpenTools={openToolsPanel}
@@ -565,14 +631,29 @@ function Workspace() {
         onCloseDocument={closeDocumentTab}
       />
       <main className={`workspace${chromeHidden ? " chrome-hidden" : ""}`}>
-        <aside className="sidebar" aria-label="Library">
-          <LibraryPane
-            entries={entries}
-            selectedId={selected?.id ?? null}
-            onSelect={handleSelect}
-            onForget={handleForget}
-          />
-        </aside>
+        {libraryOpen ? (
+          <aside className="sidebar" aria-label="Library">
+            {/* P3.18.1 D5: the Library is closable like every other pane; the View menu brings
+                it back. Its label names the pane, not a row, so there is one control. */}
+            <div className="sidebar-head">
+              <button
+                type="button"
+                className="sidebar-close"
+                aria-label="Close Library"
+                title="Close Library"
+                onClick={() => setLibraryOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <LibraryPane
+              entries={entries}
+              selectedId={selected?.id ?? null}
+              onSelect={handleSelect}
+              onForget={handleForget}
+            />
+          </aside>
+        ) : null}
         {/* P3.10.5: the thumbnails navigation pane, beside the Library (design D5, §5). A
             sibling of the Library in the workspace row, so it sits beside it rather than
             replacing the page; toggled from the View menu. */}
@@ -603,6 +684,7 @@ function Workspace() {
               entries={entries}
               onOpenHit={handleOpenHit}
               docId={selected?.id ?? null}
+              focusNonce={searchFocusNonce}
             />
           </aside>
         ) : null}
@@ -680,7 +762,7 @@ function Workspace() {
                   {commentsOpen ? (
                     <CommentPane
                       onJumpToPage={(page) => handleOpenHitPage(page)}
-                      onClose={() => setCommentsOpen(false)}
+                      onClose={closeComments}
                       documentId={selected?.id ?? null}
                     />
                   ) : null}
