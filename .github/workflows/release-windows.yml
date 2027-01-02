@@ -480,6 +480,18 @@ jobs:
           # and the guard caught it in the 1.4.1 bump rather than letting it reach a tag.
           # Precedent: 1.3.1's body at `0776f92`, 1.2.1's at `dfd5f57`.
           body: |
+            **DocuPro 1.16.0** — Interface review fixes.
+
+            The interface review fixes from P3.18 (docs/P3.18-UX-REVIEW-FIXES-DESIGN.md):
+            calmer default panes with Ctrl+F and View -> Find text launchers, a clear Save /
+            Overwrite action hierarchy, one inline SVG icon family, focus-visible and contrast
+            tokens, a decluttered document header with a Details disclosure and merged pager,
+            a Comments empty state, an Open PDF button on Home, and two restrained motion
+            touches with reduced-motion honoured. Still offline and local-first.
+
+            **Awaiting the installer hand test (Q9).** The gate is green and the rows have
+            landed; the phase closes only when the user confirms the installer.
+
             **DocuPro 1.15.0** — Branding.
 
             The branding phase from P3.17 (docs/P3.17-branding-DESIGN.md): the brand tile as

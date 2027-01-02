@@ -84,7 +84,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens the document through the row a user actually clicks, so the pane is mounted for real. */
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /** The rail's mode group, by the mode's accessible name. */

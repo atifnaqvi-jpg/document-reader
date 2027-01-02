@@ -84,7 +84,7 @@ async function openDocumentAndCatalogue() {
   fireEvent.click(
     await within(screen.getByRole("complementary", { name: "Library" })).findByText("Maastricht"),
   );
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
   fireEvent.click(await screen.findByRole("tab", { name: /all tools/i }));
   await waitFor(() => expect(panel()).toBeInTheDocument());
 }

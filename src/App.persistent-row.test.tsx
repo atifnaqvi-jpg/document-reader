@@ -123,7 +123,7 @@ async function openDocument() {
   );
 }
 
-describe("P3.7.5: the persistent row is Undo / Redo / Save + the page indicator", () => {
+describe("P3.7.5: the persistent row is Undo / Redo / Save", () => {
   it("names every control in the row and holds nothing else", async () => {
     backend = shellWithDocument();
     render(<Root />);
@@ -137,9 +137,8 @@ describe("P3.7.5: the persistent row is Undo / Redo / Save + the page indicator"
       .map((button) => button.textContent?.trim() ?? "");
     expect(controls).toEqual(["Undo", "Redo", "Save edits…", "Overwrite original…"]);
 
-    // The page is an *indicator*, not an operation: it names what the page tools act on and
-    // stays on screen whether or not their panel is open (P3.7.3).
-    expect(within(persistent).getByLabelText("Page")).toBeInTheDocument();
+    // P3.18.5 D9: the editable page number moved to the viewer's merged pager, not this row.
+    expect(within(persistent).queryByLabelText("Page number")).toBeNull();
 
     // A tool's settings are not row controls. A fieldset here is the always-on column returning
     // one group at a time, and it fails here rather than as an unexplained 400 px of height.

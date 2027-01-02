@@ -80,7 +80,7 @@ flowchart TB
             subgraph CONTENT["content (flex:1, scrolls)"]
                 IDX["Indexing indicator (only while indexing/failed)"]
                 EP["Editor pane bar (only when a document is open)"]
-                VW["Viewer: header (title, page controls, zoom, metadata) + canvas (page image + overlay)"]
+                VW["Viewer: header (title, merged pager, zoom, Details disclosure) + canvas (page image + overlay)"]
             end
         end
     end
@@ -88,7 +88,7 @@ flowchart TB
 ```
 
 `chromeHidden` (focus mode) sets `display:none` on **Library sidebar, Search sidebar and the
-metadata block** — nothing else. The toolbar and the viewer's page controls deliberately
+Details disclosure** — nothing else. The toolbar and the viewer's page controls deliberately
 stay (`P1.9-D8`): a mouse user must never be stranded.
 
 ### 2.2 Regions
@@ -101,7 +101,7 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 | Search sidebar | `SearchPane.tsx` | no — closed by default (P3.18.1 D3); opened by Ctrl+F, View → Find text, or the catalogue's `Find text` card (which leaves focus mode) | Query box + results |
 | Indexing indicator | `SearchPane.tsx::IndexingIndicator` | only while running/failed | Per-document index progress |
 | Editor pane bar | `EditorPane.tsx` | only with a document | Annotation tools, style, page/export tools, save actions, text edit |
-| Viewer | `ViewerPane.tsx` | yes | Title, page controls, zoom, metadata, page image, overlays |
+| Viewer | `ViewerPane.tsx` | yes | Title, `Details` disclosure (Author/Format/Path), merged pager (`‹ [n] / N ›`), zoom, page image, overlays |
 | Comments pane | `CommentPane.tsx` | only when the document has annotations (P3.18.1 D4); View menu toggles it | Comment compose box, filters and list |
 
 ### 2.3 Modes
@@ -109,7 +109,7 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 | Mode | Trigger | Effect |
 |------|---------|--------|
 | Reading | default | Page + chrome + overlays |
-| Focus (`chromeHidden`) | Menu → Hide side panels, or entering fullscreen | Panes + metadata hidden; toolbar stays; persisted (`reading.chromeHidden`) |
+| Focus (`chromeHidden`) | Menu → Hide side panels, or entering fullscreen | Panes + Details hidden; toolbar stays; persisted (`reading.chromeHidden`) |
 | Fullscreen | F11 / ⛶ / Menu | OS window fullscreen **and** focus mode together (`P1.9-D1`) |
 | Annotation tool active | A tool button in the editor pane | Overlay becomes a capture surface; style row appears |
 | Text-edit mode | "Edit text on this page" | Text-run picker replaces the annotation overlay; Escape exits |
@@ -133,7 +133,7 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 | Control | Behaviour |
 |---------|-----------|
 | `‹` / `›` | Previous / next page; disabled at the ends (`page===0`; `page>=last`) |
-| Page indicator | `n / total`, or bare `n` until the count resolves |
+| Page indicator | Merged pager `‹ [n] / N ›`: an editable page number (1…N, clamped) between the prev/next buttons, with `/ N` (or the spread range `a–b / N` when a facing spread is shown) after it |
 | Zoom select | Fixed ladder **50 / 75 / 100 / 150 / 200 / 300 %**; **default 200 %** (`DEFAULT_ZOOM`) |
 | Keyboard | `→`/`PageDown` next, `←`/`PageUp` previous, `Home` first, `End` last (**UX-204**) |
 
@@ -384,7 +384,7 @@ Bookmarks   Add bookmark (page N) · list with remove (✕) · empty state
 | Menu | `role="menu"` / `role="menuitem"`, `aria-expanded` on the button, focus moved into the panel on open and back to the button on close; arrow-key traversal is deferred (`P1.9-D9`) |
 | Fullscreen button | `aria-pressed` |
 | Tool buttons | `aria-pressed` reflects the active tool; `title` carries the tool hint |
-| Page controls | `aria-label` on `‹` / `›`; page indicator uses tabular numerals |
+| Page controls | `aria-label` on `‹` / `›`; the page number input is labelled `Page number` and uses tabular numerals |
 | Overlays | Run boxes carry a label and a `title` that states editability or the refusal reason |
 | Search input | Visually-hidden label, not a placeholder-only field |
 | Dismissable notices | Labelled dismiss buttons (`aria-label`) |

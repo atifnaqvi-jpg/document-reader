@@ -174,7 +174,7 @@ describe("App: opening any document does not blank the window (D13)", () => {
 
     // ...and the reason: the document really opened. Without this the assertion above would
     // pass on a shell that never changed state at all.
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
   });
 });
 
@@ -418,7 +418,7 @@ describe("App: the search pane explains an empty result with the open document's
 
     render(<Root />);
     fireEvent.click(await within(library()).findByText("scanned-passport.pdf"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     // P3.18.1 D3: Search is closed by default; Ctrl+F is its launcher.
     fireEvent.keyDown(window, { key: "f", ctrlKey: true });

@@ -103,7 +103,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens a document through the row a user actually clicks. */
 async function openDocument(title: string) {
   fireEvent.click(await within(library()).findByText(title));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /**

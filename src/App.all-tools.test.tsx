@@ -188,7 +188,7 @@ describe("P3.6 S4.1: the All tools catalogue", () => {
     backend = shellWithDocument();
     render(<Root />);
     fireEvent.click(await within(library()).findByText("Maastricht"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
     openCatalogue();
 
     const list = grid();
@@ -204,7 +204,7 @@ describe("P3.6 S4.1: the All tools catalogue", () => {
     backend = shellWithDocument();
     render(<Root />);
     fireEvent.click(await within(library()).findByText("Maastricht"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
     openCatalogue();
     expect(screen.getByRole("complementary", { name: "All tools panel" })).toBeInTheDocument();
 

@@ -100,7 +100,7 @@ function shellWithDocument(runs: PageTextRun[] = [run]): FakeBackend {
 
 async function openTextEdit() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
   fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
   fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));
@@ -329,7 +329,7 @@ describe("P3.13.1 — in-refusal alternatives", () => {
 
     render(<Root />);
     fireEvent.click(await within(library()).findByText("Maastricht"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
     fireEvent.click(within(grid()).getByRole("button", { name: "Edit text" }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit text on this page" }));

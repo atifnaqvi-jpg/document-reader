@@ -99,7 +99,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens the document through the row a user actually clicks. */
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 describe("P3.6 S3.1: an open pane sits beside the page, in one row (design §2)", () => {
@@ -135,7 +135,7 @@ describe("P3.6 S3.1: an open pane sits beside the page, in one row (design §2)"
     // The pane resizes the page; it does not replace it. Both are on screen at once.
     expect(comments()).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
     expect(document.querySelector(".page-stage")).not.toBeNull();
   });
 

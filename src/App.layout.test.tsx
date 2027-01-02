@@ -154,7 +154,13 @@ function shellWithDocument(
 
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
+}
+
+/** P3.18.5 D9: the merged pager shows the page in the input and the total after it. */
+function pagerShows(page: number, label: string) {
+  expect(screen.getByLabelText("Page number")).toHaveValue(page);
+  expect(screen.getByText(label)).toBeInTheDocument();
 }
 
 function openMenu() {
@@ -176,7 +182,7 @@ describe("P3.10.1: the viewer's layout model", () => {
 
     // Turn to page 2 before changing the layout.
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+    await waitFor(() => pagerShows(2, "/ 3"));
 
     openMenu();
     expect(screen.getByText("Page layout")).toBeInTheDocument();
@@ -185,7 +191,7 @@ describe("P3.10.1: the viewer's layout model", () => {
     await waitFor(() => expect(viewerRoot()).toHaveAttribute("data-layout", "continuous"));
     // Same document, same current page.
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    pagerShows(2, "/ 3");
 
     // The menu reads the choice back as pressed.
     openMenu();
@@ -266,7 +272,7 @@ describe("P3.10.2: the virtualised strip", () => {
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: /last page/i }));
 
-    await waitFor(() => expect(screen.getByText("10 / 10")).toBeInTheDocument());
+    await waitFor(() => pagerShows(10, "/ 10"));
     await waitFor(() => expect(screen.getByAltText("Page 10")).toBeInTheDocument());
     expect(screen.getByAltText("Page 9")).toBeInTheDocument();
     await waitFor(() => expect(document.querySelectorAll(".page-stage")).toHaveLength(2));
@@ -456,7 +462,7 @@ describe("P3.10.4: facing spreads", () => {
     await waitFor(() => expect(screen.getByAltText("Page 1")).toBeInTheDocument());
     expect(screen.queryByAltText("Page 2")).toBeNull();
     expect(unitOf("Page 1")).toHaveAttribute("data-align", "right");
-    expect(screen.getByText("1 / 5")).toBeInTheDocument();
+    pagerShows(1, "/ 5");
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
     // Next moves by the spread to (2,3), not by a single page.
@@ -465,19 +471,19 @@ describe("P3.10.4: facing spreads", () => {
     await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
     expect(screen.queryByAltText("Page 1")).toBeNull();
     expect(screen.queryByAltText("Page 4")).toBeNull();
-    expect(screen.getByText("2–3 / 5")).toBeInTheDocument();
+    pagerShows(2, "2–3 / 5");
     expect(unitOf("Page 2")).toBe(unitOf("Page 3"));
 
     // Then (4,5), with Next disabled on the final spread.
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await waitFor(() => expect(screen.getByAltText("Page 4")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByAltText("Page 5")).toBeInTheDocument());
-    expect(screen.getByText("4–5 / 5")).toBeInTheDocument();
+    pagerShows(4, "4–5 / 5");
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
 
     // Previous steps back by the spread, not to a single page inside (2,3).
     fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
-    await waitFor(() => expect(screen.getByText("2–3 / 5")).toBeInTheDocument());
+    await waitFor(() => pagerShows(2, "2–3 / 5"));
     await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
   });
 
@@ -500,7 +506,7 @@ describe("P3.10.4: facing spreads", () => {
 
     openMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Page 3" }));
-    await waitFor(() => expect(screen.getByText("2–3 / 5")).toBeInTheDocument());
+    await waitFor(() => pagerShows(3, "2–3 / 5"));
     await waitFor(() => expect(screen.getByAltText("Page 2")).toBeInTheDocument());
     expect(screen.getByAltText("Page 3")).toBeInTheDocument();
     expect(screen.queryByAltText("Page 1")).toBeNull();
@@ -516,7 +522,7 @@ describe("P3.10.4: facing spreads", () => {
 
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: /last page/i }));
-    await waitFor(() => expect(screen.getByText("6 / 6")).toBeInTheDocument());
+    await waitFor(() => pagerShows(6, "/ 6"));
     await waitFor(() => expect(screen.getByAltText("Page 6")).toBeInTheDocument());
     expect(screen.queryByAltText("Page 5")).toBeNull();
     expect(unitOf("Page 6")).toHaveAttribute("data-align", "left");
@@ -630,7 +636,7 @@ describe("P3.10.5: the thumbnails pane", () => {
     const pane = thumbnails() as HTMLElement;
     fireEvent.click(within(pane).getByRole("button", { name: "Go to page 3" }));
 
-    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    await waitFor(() => pagerShows(3, "/ 3"));
     await waitFor(() => expect(screen.getByAltText("Page 3")).toBeInTheDocument());
   });
 });

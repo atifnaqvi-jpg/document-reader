@@ -38,6 +38,8 @@ record. Release tags keep their names.
 
 - No new document capability and no change to saved file formats.
 
+The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
+
 **Awaiting the installer hand test (Q9).**
 
 ---

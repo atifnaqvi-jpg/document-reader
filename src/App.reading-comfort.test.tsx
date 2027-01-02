@@ -67,7 +67,7 @@ const library = () => screen.getByRole("complementary", { name: "Library" });
 
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 function openMenu() {
@@ -281,8 +281,9 @@ describe("P3.11.3: reading reflow", () => {
 
     fireEvent.click(screen.getByLabelText("Next page"));
     await waitFor(() =>
-      expect(screen.getByText("2 / 3")).toBeInTheDocument(),
+      expect(screen.getByLabelText("Page number")).toHaveValue(2),
     );
+    expect(screen.getByText("/ 3")).toBeInTheDocument();
     await waitFor(() =>
       expect(column).toHaveTextContent("The second page carries the plot."),
     );

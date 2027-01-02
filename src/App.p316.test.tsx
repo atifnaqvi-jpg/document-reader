@@ -175,7 +175,7 @@ describe("P3.16.1 — the PDF/A and standards check", () => {
         "Maastricht",
       ),
     );
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(
@@ -254,7 +254,7 @@ describe("P3.16.2 — comment summaries and the OS print verb", () => {
         "Maastricht",
       ),
     );
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(
@@ -295,7 +295,7 @@ describe("P3.16.3 — Compare files", () => {
         "Maastricht",
       ),
     );
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
     fireEvent.click(
@@ -325,7 +325,7 @@ describe("P3.16.3 — Compare files", () => {
     fireEvent.click(
       within(list).getByRole("button", { name: /Page 2 — Changed/ }),
     );
-    await waitFor(() => expect(screen.getByLabelText("Page")).toHaveValue(2));
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toHaveValue(2));
     await waitFor(() =>
       expect(backend!.callsTo("get_page_text_runs")).toContainEqual({
         documentId: "maastricht",

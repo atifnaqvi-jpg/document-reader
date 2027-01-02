@@ -192,6 +192,51 @@ describe("P3.18.3 — one SVG icon family", () => {
   });
 });
 
+describe("P3.18.5 — the document header", () => {
+  it("tucks Author, Format and Path behind a closed Details disclosure and keeps the title", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+
+    expect(screen.getByRole("heading", { name: "Plain" })).toBeInTheDocument();
+    const details = screen.getByText("Details").closest("details") as HTMLDetailsElement | null;
+    expect(details, "Author/Format/Path sit behind a Details disclosure").not.toBeNull();
+    expect(details!.open).toBe(false);
+    expect(within(details!).getByText("Author")).toBeInTheDocument();
+    expect(within(details!).getByText("Format")).toBeInTheDocument();
+    expect(within(details!).getByText("Path")).toBeInTheDocument();
+    expect(within(details!).getByText("/books/plain.pdf")).toBeInTheDocument();
+  });
+
+  it("merges the page indicator into one editable page number between prev and next", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+
+    const input = screen.getByLabelText("Page number") as HTMLInputElement;
+    expect(input).toHaveValue(1);
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("max", "3");
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "9" } });
+    expect(input).toHaveValue(3);
+    fireEvent.change(input, { target: { value: "2" } });
+    expect(input).toHaveValue(2);
+  });
+
+  it("has exactly one Zoom combobox and no Page field in the editor action row", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+
+    expect(screen.getAllByRole("combobox", { name: "Zoom" })).toHaveLength(1);
+    const actions = screen.getByRole("group", { name: "Document actions" });
+    expect(within(actions).queryByLabelText(/Page/)).toBeNull();
+  });
+});
+
 describe("P3.18.1 — the Library is collapsible and returns from the View menu", () => {
   it("closes from its own control and reopens from View > Show library pane", async () => {
     backend = shell();

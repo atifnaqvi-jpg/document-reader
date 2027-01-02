@@ -966,14 +966,16 @@ export const ViewerPane = forwardRef<ViewerHandle, {
   const atLast = facing
     ? facingIndex === -1 || facingIndex >= stripLayoutUnits.length - 1
     : lastPage !== null && page >= lastPage;
-  const pageIndicator = (() => {
-    if (pageCount === null) return `${page + 1}`;
+  // P3.18.5 D9: the page number is editable in the merged pager, so the trailing label carries
+  // only the total (or the spread range when a facing spread is shown).
+  const pageLabel = (() => {
+    if (pageCount === null) return null;
     if (activeUnit && activeUnit.pages.length > 1) {
       const first = activeUnit.pages[0] + 1;
       const last = activeUnit.pages[activeUnit.pages.length - 1] + 1;
       return `${first}–${last} / ${pageCount}`;
     }
-    return `${page + 1} / ${pageCount}`;
+    return `/ ${pageCount}`;
   })();
 
   return (
@@ -997,7 +999,25 @@ export const ViewerPane = forwardRef<ViewerHandle, {
           >
             <IconChevronLeft size={15} />
           </button>
-          <span className="page-indicator">{pageIndicator}</span>
+          <input
+            type="number"
+            className="page-number"
+            min={1}
+            max={pageCount ?? undefined}
+            aria-label="Page number"
+            value={page + 1}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const next = Number(raw);
+              if (raw === "" || !Number.isFinite(next) || next < 1) return;
+              if (pageCount === 0) return;
+              const upper = pageCount ?? Number.MAX_SAFE_INTEGER;
+              const clamped = Math.min(Math.max(1, Math.trunc(next)), upper);
+              scrollOriginRef.current = "command";
+              setPage(clamped - 1);
+            }}
+          />
+          {pageLabel ? <span className="page-indicator">{pageLabel}</span> : null}
           <button
             type="button"
             onClick={() => step(1)}
@@ -1039,20 +1059,25 @@ export const ViewerPane = forwardRef<ViewerHandle, {
             </button>
           ) : null}
         </div>
-        <dl className="metadata">
-          <div>
-            <dt>Author</dt>
-            <dd>{entry.author ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>Format</dt>
-            <dd>{entry.format.toUpperCase()}</dd>
-          </div>
-          <div>
-            <dt>Path</dt>
-            <dd className="path">{entry.path}</dd>
-          </div>
-        </dl>
+        {/* P3.18.5 D9: Author/Format/Path are reference material, not reading material; the
+            title stays visible and the rest is one disclosure. */}
+        <details className="doc-details">
+          <summary>Details</summary>
+          <dl className="metadata">
+            <div>
+              <dt>Author</dt>
+              <dd>{entry.author ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Format</dt>
+              <dd>{entry.format.toUpperCase()}</dd>
+            </div>
+            <div>
+              <dt>Path</dt>
+              <dd className="path">{entry.path}</dd>
+            </div>
+          </dl>
+        </details>
       </header>
 
       {/* P2.4 T7: a protected document opened and reads normally; only in-place editing is

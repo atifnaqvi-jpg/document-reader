@@ -11,10 +11,10 @@
  *
  * ## Why the page box is not here
  *
- * The `Page` number input is the *page indicator* P3.7.5 keeps in the persistent row: it says
- * which page the tools target, the same way Undo/Redo/Save are always available. Only the
- * operations moved, and `EditorPane` passes the selected page down, so the two halves still agree
- * about what "this page" means without a second copy of the state.
+ * The editable page number is the viewer's merged pager (P3.18.5 D9): it says which page the
+ * tools target, the same way Undo/Redo/Save are always available. Only the operations moved, and
+ * `EditorPane` passes the visible page down, so the two halves still agree about what "this page"
+ * means without a second copy of the state.
  *
  * ## Every operation writes a sibling copy
  *
@@ -43,7 +43,7 @@ export function PagesPanel({
   documentId: string;
   /** The file path, so the decrypt confirmation names a specific document (P2.4 T8). */
   documentPath: string;
-  /** The one-based page the tools act on, from the persistent page indicator. */
+  /** The one-based page the tools act on: the viewer's visible page. */
   page: number;
 }) {
   const { decryptCopyToFile } = useEditor();

@@ -87,7 +87,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens the library document through the row a user clicks. */
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /** Turns focus mode on through the Menu, the way the View menu exposes it. */

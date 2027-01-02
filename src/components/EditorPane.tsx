@@ -197,12 +197,6 @@ export function EditorPane({
   // reachable from "Save edits". The prompt names the file so the user confirms a specific
   // document rather than an abstract "overwrite?".
   const [pendingOverwrite, setPendingOverwrite] = useState(false);
-  // P3.7.3: the page tools and export moved into the `pages` panel; only the page indicator they
-  // act on stays here (P3.7.5). It follows the visible page by default -- the page the user is
-  // looking at is almost always the one they mean -- and typing in the box overrides it until the
-  // viewer moves again.
-  const [pageOverride, setPageOverride] = useState<number | null>(null);
-  const pageOneBased = pageOverride ?? currentPage + 1;
 
   // D11: the status banner is a claim about *one file*. It stops being true when the user
   // switches document, and `EditorPane` is not keyed on the entry, so this state used to
@@ -329,7 +323,7 @@ export function EditorPane({
           <PagesPanel
             documentId={entry.id}
             documentPath={entry.path}
-            page={pageOneBased}
+            page={currentPage + 1}
           />
         ) : panelTool === "redact" ? (
           <RedactPanel documentId={entry.id} />
@@ -453,23 +447,8 @@ export function EditorPane({
         >
           Overwrite original…
         </button>
-        {/* The page tools and export moved into the `pages` panel (P3.7.3); only the indicator
-            that names which page they act on stays, with the actions above. It is the same
-            `pageOneBased` the panel is handed, so "this page" has one definition whether the
-            panel is open or not. */}
-        <label className="editor-page-indicator">
-          Page
-          <input
-            type="number"
-            min={1}
-            value={pageOneBased}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              // Clearing the box must not snap it back to the viewer's page mid-edit.
-              if (Number.isFinite(next) && next >= 1) setPageOverride(next);
-            }}
-          />
-        </label>
+        {/* P3.18.5 D9: the page number moved into the viewer's merged pager; the actions row
+            holds only the actions taken while working. */}
       </div>
 
       {pendingPath ? (

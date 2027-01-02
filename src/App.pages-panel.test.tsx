@@ -122,10 +122,10 @@ describe("P3.7.3: the page and export tools own a panel", () => {
     for (const name of ["Rotate 90°", "Delete page", "Extract page", "Split here", "Export flattened"]) {
       expect(screen.queryByRole("button", { name }), name).toBeNull();
     }
-    // The page number box is *not* one of the operations: it is the page indicator P3.7.5 keeps
-    // persistent, so it stays on screen with no tool chosen. What may not persist is a way to
+    // The page number box is *not* one of the operations: it is the viewer's merged pager
+    // (P3.18.5 D9), so it stays on screen with no tool chosen. What may not persist is a way to
     // act on the document -- those are the controls above.
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
     expect(within(settings()).getByText("Select")).toBeInTheDocument();
   });
 
@@ -162,8 +162,8 @@ describe("P3.7.3: the page and export tools own a panel", () => {
     ]) {
       expect(within(panel).getByRole("button", { name }), name).toBeInTheDocument();
     }
-    // The page indicator stays persistent (P3.7.5), and the panel acts on the page it names.
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    // The merged pager stays in the viewer header (P3.18.5 D9), and the panel acts on its page.
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
     // Watermark is an input *and* two buttons; the input shares the label.
     expect(within(panel).getByLabelText("Watermark")).toBeInTheDocument();
     // Compress moved with the group, and its trigger still lives here.

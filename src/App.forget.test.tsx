@@ -82,14 +82,14 @@ describe("App: removing a document from the library (D14)", () => {
 
     // Open the document the way a user does, so the viewer and its panes are really mounted.
     fireEvent.click(await within(library()).findByText("LEA"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     // Remove that same document.
     fireEvent.click(screen.getByRole("button", { name: "Remove LEA from the library" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove from library" }));
 
     // The document's controls are gone, because there is no document...
-    await waitFor(() => expect(screen.queryByLabelText("Page")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Page number")).toBeNull());
     // ...the library row is gone...
     expect(within(library()).queryByText("LEA")).toBeNull();
     // ...the other document is untouched...
@@ -106,7 +106,7 @@ describe("App: removing a document from the library (D14)", () => {
     render(<Root />);
 
     fireEvent.click(await within(library()).findByText("LEA"));
-    await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 
     // Remove the *other* document. This is the case a naive `setSelected(null)` would break:
     // clearing unconditionally would close the document the user is reading to no purpose.
@@ -119,7 +119,7 @@ describe("App: removing a document from the library (D14)", () => {
     // Still open, still the same document. The page tools only exist for an open document,
     // and its row is still selected -- checked on the button's class rather than by title
     // text, which appears both in the row and in the viewer.
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^LEA/ })).toHaveClass("selected");
     expect(screen.queryByTestId("render-error-panel")).toBeNull();
   });

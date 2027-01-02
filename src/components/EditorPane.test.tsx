@@ -52,9 +52,6 @@ function renderPane(currentPage: number, overrides: Partial<LibraryEntry> = {}) 
   return { backend, view };
 }
 
-/** The page number input, found by its label so a layout change cannot silently retarget it. */
-const pageField = () => screen.getByLabelText("Page");
-
 let open: { teardown(): void } | null = null;
 
 afterEach(() => {
@@ -62,62 +59,27 @@ afterEach(() => {
   open = null;
 });
 
-describe("EditorPane: page tools start on the visible page", () => {
-  it("shows the current page, one-based", () => {
-    // currentPage is zero-based (the viewer's index); the field is human-facing.
-    const { backend } = renderPane(0);
+describe("EditorPane: the page field has left the action row (P3.18.5 D9)", () => {
+  it("renders no Page input and the page tools act on the viewer's visible page", async () => {
+    const backend = installFakeBackend();
+    backend.on("list_annotations", () => []);
+    backend.on("get_app_state", () => null);
+    backend.on("set_app_state", () => null);
+    backend.on("extract_pages", () => "/books/a (pages 7).pdf");
     open = backend;
-    expect(pageField()).toHaveValue(1);
-  });
 
-  it("follows the viewer when it is not on page 1", () => {
-    // The defect: this read 1 on every page.
-    const { backend } = renderPane(6);
-    open = backend;
-    expect(pageField()).toHaveValue(7);
-  });
-
-  it("updates when the viewer moves", () => {
-    const { backend, view } = renderPane(3);
-    open = backend;
-    expect(pageField()).toHaveValue(4);
-
-    view.rerender(
-      <EditorProvider documentId="doc-1" page={9}>
-        <ToolRail />
-        <EditorPane entry={entry} currentPage={9} />
+    render(
+      <EditorProvider documentId="doc-1" page={6}>
+        <EditorPane entry={entry} currentPage={6} panelTool="pages" />
       </EditorProvider>,
     );
-    expect(pageField()).toHaveValue(10);
-  });
-});
 
-describe("EditorPane: typing overrides the viewer page", () => {
-  it("keeps a typed page even after the viewer moves", async () => {
-    // The user is aiming at a different page than the one on screen; snapping back on the
-    // next page turn would undo their input.
-    const { backend, view } = renderPane(2);
-    open = backend;
+    expect(screen.queryByLabelText(/^Page/)).toBeNull();
 
-    const field = pageField();
-    await userEvent.clear(field);
-    await userEvent.type(field, "42");
-    // NOTE: `clear` does not work here, and the field ends up as "342" rather than "42".
-    // The input is controlled and clamps to `>= 1`, so the cleared value is rejected by the
-    // change handler and the previous number is restored; the typed digits then append to
-    // it. This is a real papercut -- a user cannot select-all and retype either -- but
-    // pinning the current value documents it rather than hiding it. See the note in the
-    // summary: fixing it changes what `pageOneBased` means and is a product decision.
-    expect(pageField()).toHaveValue(342);
-
-    view.rerender(
-      <EditorProvider documentId="doc-1" page={3}>
-        <ToolRail />
-        <EditorPane entry={entry} currentPage={3} />
-      </EditorProvider>,
-    );
-    // What the fix is really about: a typed value outranks the viewer's page.
-    expect(pageField()).toHaveValue(342);
+    await userEvent.click(screen.getByRole("button", { name: "Extract page" }));
+    expect(backend.callsTo("extract_pages")).toEqual([
+      { documentId: "doc-1", pages: [7] },
+    ]);
   });
 });
 
@@ -394,7 +356,7 @@ describe("EditorPane: opening a document keeps the hook order stable (D13)", () 
     expect(() => view.rerender(tree(true))).not.toThrow();
 
     // And the open state really rendered, so a throw is not being masked by an empty tree.
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Tool settings" })).toBeInTheDocument();
 
     view.unmount();
     backend.teardown();
@@ -470,7 +432,7 @@ describe("EditorPane: opening a document keeps the hook order stable (D13)", () 
     const view = render(tree(false));
     expect(() => view.rerender(tree(true))).not.toThrow();
     // The pane rendered its open state, so the assertion above is not vacuous.
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Tool settings" })).toBeInTheDocument();
 
     view.unmount();
     backend.teardown();

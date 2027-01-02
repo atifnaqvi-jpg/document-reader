@@ -89,7 +89,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens the library document through the row a user actually clicks. */
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /** The panel region, by the accessible name S2.3 gave it. */

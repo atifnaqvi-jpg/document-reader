@@ -84,7 +84,7 @@ function shellWithTwoDocuments(stored: string | null = null): FakeBackend {
 async function openBothDocuments() {
   fireEvent.click(await within(library()).findByText("LEA"));
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /** The favourite control inside one document's tab, found the way a screen reader names it. */

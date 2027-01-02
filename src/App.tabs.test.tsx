@@ -78,7 +78,7 @@ function shellWithTwoDocuments(): FakeBackend {
 async function openBothDocuments() {
   fireEvent.click(await within(library()).findByText("LEA"));
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 describe("App: the tab strip (P3.6 S1.1)", () => {
@@ -155,6 +155,6 @@ describe("App: the tab strip (P3.6 S1.1)", () => {
     expect(within(library()).getByText("LEA")).toBeInTheDocument();
     // ...and the document the user was reading is still on screen.
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
   });
 });

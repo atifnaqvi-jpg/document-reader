@@ -77,7 +77,7 @@ function shellWithDocument(): FakeBackend {
 /** Opens the library document through the row a user actually clicks. */
 async function openDocument() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
 }
 
 /** The panel, found by the accessible name S1.2 distinguishes from the tab and the surface. */
@@ -97,7 +97,7 @@ describe("App: the All tools panel has its own lifetime (P3.6 S1.2)", () => {
     // ...and it is *beside* the document, not instead of it: the page the user was reading is
     // still on screen. A surface that replaced the document would not be a panel.
     expect(screen.getByRole("heading", { name: "Maastricht" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Page")).toBeInTheDocument();
+    expect(screen.getByLabelText("Page number")).toBeInTheDocument();
   });
 
   it("keeps the panel when the All tools tab is closed (Q2a)", async () => {

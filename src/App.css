@@ -26,7 +26,6 @@
 .toolbar button,
 .tool-rail-icon,
 .tab-close,
-.tab-favourite,
 .search-sidebar-close,
 .comment-pane-close,
 .tools-panel-close,
@@ -314,9 +313,29 @@ button:disabled {
 }
 
 .page-indicator {
-  min-width: 68px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.page-number {
+  width: 4.5em;
+  padding: 4px 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-details {
+  margin-top: 6px;
+}
+
+.doc-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.doc-details .metadata {
+  margin-top: 6px;
 }
 
 .zoom-control {
@@ -527,9 +546,9 @@ button:disabled {
   display: none;
 }
 
-/* The document metadata is reference material, not reading material; the page controls
-   above it stay, because a page indicator is part of reading. */
-.workspace.chrome-hidden .metadata {
+/* The document Details disclosure (Author/Format/Path) is reference material, not reading
+   material; the page controls above it stay, because the pager is part of reading. */
+.workspace.chrome-hidden .doc-details {
   display: none;
 }
 
@@ -832,15 +851,6 @@ button:disabled {
 
 .annotation-note-prompt-actions {
   display: flex;
-  gap: 0.35rem;
-}
-
-/* P3.7.3: the page indicator that stays in the persistent row. The page tools it drives moved
-   into the `pages` panel, but the number itself is a statement of *where the tools act*, so it
-   stays beside Undo/Redo/Save (P3.7.5) rather than only inside the panel. */
-.editor-page-indicator {
-  display: flex;
-  align-items: center;
   gap: 0.35rem;
 }
 
@@ -2168,6 +2178,10 @@ button:disabled {
    starred so an unstarred tab does not draw the eye; gold when on, which is the one accent the
    rest of the chrome does not use. */
 .tab-favourite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 0 2px;
   line-height: 1;
   font-size: 13px;

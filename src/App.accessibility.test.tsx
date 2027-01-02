@@ -140,7 +140,7 @@ const grid = () => screen.getByRole("list", { name: "Tool catalogue" });
 
 async function openAccessibilityPanel() {
   fireEvent.click(await within(library()).findByText("Maastricht"));
-  await waitFor(() => expect(screen.getByLabelText("Page")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByLabelText("Page number")).toBeInTheDocument());
   fireEvent.click(screen.getByRole("tab", { name: /all tools/i }));
   fireEvent.click(
     within(grid()).getByRole("button", { name: "Accessibility check and tags" }),
