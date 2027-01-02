@@ -427,6 +427,13 @@ uppercase + letter-spacing for group labels. Light/dark are switched by
 fallback aliases (`--panel`, `--muted`, `--danger` with local defaults, `--accent-soft`).
 Unifying them under `tokens.css` is a mechanical cleanup, not a behaviour change.
 
+**Motion (P3.18.8, D12):** only two motions ship — buttons transition `background-color`
+and `color` over 120 ms and press to `scale(0.97)`, and the custom menus (`.menu-panel`,
+`.tool-rail-menu`) enter over 150 ms (`menu-in`: opacity 0 → 1, scale 0.97 → 1) from the
+trigger's corner (`top left` / `left top`). Panel widths, page turns, tabs and toasts are
+instant. `@media (prefers-reduced-motion: reduce)` removes the button transition and press
+transform and the menu entrance animations.
+
 ---
 
 ## 11. Requirement index (pipeline feed)

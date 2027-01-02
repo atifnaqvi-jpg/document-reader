@@ -55,7 +55,7 @@ re-verified since.
   **P3.17 (branding: the icon set, installer wizard art, toolbar mark + brand-blue accent +
   Settings → About, and the docs + close-out) has rows P3.17.1–P3.17.4 all `[x]` at 1.15.0 and
   is built awaiting the installer hand test (Q9).**
-- **Test posture:** **1443** plain / **131** ignored, and **1574** with `--include-ignored` (the
+- **Test posture:** **1444** plain / **131** ignored, and **1575** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **61**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI
   itself, the docs citations, the fixture tree, and the release-version carriers.

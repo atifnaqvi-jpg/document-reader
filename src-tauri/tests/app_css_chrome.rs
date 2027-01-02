@@ -1264,3 +1264,108 @@ fn the_focus_and_disabled_tokens_are_defined() {
          narrow width (P3.18.1)"
     );
 }
+
+/// The body of the first brace-delimited block whose header contains `header`, with comments
+/// already stripped. Brace counting is required here because `@media` and `@keyframes` wrap
+/// nested rules; `declarations_of_rule`'s flat `split('}')` cannot delimit them.
+fn brace_block<'a>(css: &'a str, header: &str) -> Option<&'a str> {
+    let start = css.find(header)?;
+    let open = css[start..].find('{')? + start;
+    let mut depth = 0usize;
+    for (i, ch) in css[open..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&css[open + 1..open + i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// P3.18.8 D12: motion is limited to button hover/press feedback and custom menu entrances,
+/// both instant when the system asks for reduced motion. Panel widths, page turns, tabs and
+/// toasts must not animate.
+///
+/// Mutation pair (in `src/App.css`, the file this reads): delete the reduced-motion block or
+/// its `animation: none` rule -> fails the reduced-motion assertions; remove the `.menu-panel`
+/// `animation` declaration -> fails the menu assertion; add a second `@keyframes` -> fails the
+/// single-keyframes assertion. Restored green after each.
+#[test]
+fn motion_is_limited_to_button_feedback_and_menu_entrances_and_honours_reduced_motion() {
+    let css = strip_comments(&frontend_file("src/App.css"));
+
+    let button = declarations_of_rule(&css, "button");
+    let transition = declaration(&button, "transition")
+        .unwrap_or_else(|| panic!("`button` has no transition: {button:?}"));
+    assert!(
+        transition.contains("background-color 120ms ease")
+            && transition.contains("color 120ms ease"),
+        "`button` transition is `{transition}`, not the 120ms background-color/color feedback"
+    );
+
+    let active = declarations_of_rule(&css, "button:active:not(:disabled)");
+    let transform = declaration(&active, "transform")
+        .unwrap_or_else(|| panic!("`button:active:not(:disabled)` has no transform: {active:?}"));
+    assert!(
+        transform.contains("scale(0.97)"),
+        "`button:active:not(:disabled)` transform is `{transform}`, not the 0.97 press scale"
+    );
+
+    for (selector, origin) in [(".menu-panel", "top left"), (".tool-rail-menu", "left top")] {
+        let rule = declarations_of_rule(&css, selector);
+        let animation = declaration(&rule, "animation")
+            .unwrap_or_else(|| panic!("`{selector}` has no entrance animation: {rule:?}"));
+        assert!(
+            animation.contains("menu-in 150ms cubic-bezier(0.23, 1, 0.32, 1)"),
+            "`{selector}` animation is `{animation}`, not the 150ms menu entrance"
+        );
+        let origin_value = declaration(&rule, "transform-origin")
+            .unwrap_or_else(|| panic!("`{selector}` has no transform-origin: {rule:?}"));
+        assert_eq!(
+            origin_value, origin,
+            "`{selector}` scales from `{origin_value}`; it must grow from the trigger (`{origin}`)"
+        );
+    }
+
+    let keyframes = brace_block(&css, "@keyframes menu-in")
+        .unwrap_or_else(|| panic!("App.css has no `@keyframes menu-in`"));
+    assert!(
+        keyframes.contains("opacity: 0") && keyframes.contains("transform: scale(0.97)"),
+        "`@keyframes menu-in` must start transparent and slightly small: {keyframes}"
+    );
+    assert_eq!(
+        css.matches("@keyframes").count(),
+        1,
+        "only `menu-in` may be animated; panel widths, page turns, tabs and toasts are instant"
+    );
+
+    let reduced =
+        brace_block(&css, "@media (prefers-reduced-motion: reduce)").unwrap_or_else(|| {
+            panic!("App.css has no `@media (prefers-reduced-motion: reduce)` block")
+        });
+    let r_button = declarations_of_rule(reduced, "button");
+    assert_eq!(
+        declaration(&r_button, "transition"),
+        Some("none"),
+        "reduced motion must remove the button transition: {r_button:?}"
+    );
+    let r_active = declarations_of_rule(reduced, "button:active:not(:disabled)");
+    assert_eq!(
+        declaration(&r_active, "transform"),
+        Some("none"),
+        "reduced motion must remove the button press transform: {r_active:?}"
+    );
+    for selector in [".menu-panel", ".tool-rail-menu"] {
+        let rule = declarations_of_rule(reduced, selector);
+        assert_eq!(
+            declaration(&rule, "animation"),
+            Some("none"),
+            "reduced motion must remove the `{selector}` entrance animation: {rule:?}"
+        );
+    }
+}
