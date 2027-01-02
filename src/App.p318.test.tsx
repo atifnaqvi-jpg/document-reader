@@ -150,6 +150,26 @@ describe("P3.18.1 — Comments opens only for a document that has annotations", 
   });
 });
 
+describe("P3.18.2 — action hierarchy", () => {
+  it("styles Save as primary, Overwrite as danger-outline after a divider, and hides idle form-save", async () => {
+    backend = shell();
+    render(<Root />);
+    await openDocument("Plain");
+
+    const save = screen.getByRole("button", { name: "Save edits…" });
+    const overwrite = screen.getByRole("button", { name: "Overwrite original…" });
+    expect(save.className).toContain("primary");
+    expect(overwrite.className).toContain("danger-outline");
+    const divider = document.querySelector(".editor-actions-divider");
+    expect(divider).not.toBeNull();
+    expect(save.compareDocumentPosition(divider!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(divider!.compareDocumentPosition(overwrite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // P3.18.2 D6: with no pending form fills there is no permanently disabled save button.
+    expect(screen.queryByRole("button", { name: "Save form edits" })).toBeNull();
+  });
+});
+
 describe("P3.18.1 — the Library is collapsible and returns from the View menu", () => {
   it("closes from its own control and reopens from View > Show library pane", async () => {
     backend = shell();

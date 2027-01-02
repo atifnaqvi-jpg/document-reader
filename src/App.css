@@ -879,6 +879,37 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+/* P3.18.2 D6: the document row has one accent-primary action (Save) and one danger outline
+   (Overwrite), separated by a divider. The accent uses --on-accent so the label keeps its
+   contrast in both themes. */
+.editor-actions .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.editor-actions .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, black);
+}
+
+.editor-actions .danger-outline {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: transparent;
+}
+
+.editor-actions .danger-outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.editor-actions-divider {
+  width: 1px;
+  align-self: stretch;
+  min-height: 1.4rem;
+  margin: 0 0.15rem;
+  background: var(--border);
+}
+
 /* P3.6 S2.3: the panel configures the rail's mode, so it names that mode rather than listing
    tools. Muted, because it is a statement of what the rail already shows, not a control. */
 .editor-style-mode {

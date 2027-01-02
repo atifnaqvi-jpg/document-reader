@@ -434,11 +434,16 @@ export function EditorPane({
         <button type="button" onClick={redo} disabled={!canRedo}>
           Redo
         </button>
-        <button type="button" onClick={beginSave} disabled={saving}>
+        <button type="button" className="primary" onClick={beginSave} disabled={saving}>
           Save edits…
         </button>
+        {/* P3.18.2 D6: the destructive flow stays visible (hiding it behind overflow would make
+            the only way to overwrite the original harder to find) but is styled as danger and
+            separated from Save by a divider, so the two cannot be confused. */}
+        <span className="editor-actions-divider" aria-hidden="true" />
         <button
           type="button"
+          className="danger-outline"
           onClick={() => {
             setSaveError(null);
             setSavedPath(null);

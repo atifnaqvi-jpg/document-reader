@@ -7,6 +7,7 @@
   --border: #dfe1e6;
   --accent: #005DFD;
   --accent-soft: #E5EEFF;
+  --on-accent: #ffffff;
   --danger: #c0392b;
 }
 
@@ -19,6 +20,7 @@
   --border: #333842;
   --accent: #5C9DFF;
   --accent-soft: #17304F;
+  --on-accent: #0b1220;
   --danger: #e06c5f;
 }
 

@@ -1023,21 +1023,20 @@ export const ViewerPane = forwardRef<ViewerHandle, {
               ))}
             </select>
           </label>
-          {/* The only control that writes form data (P3.3 D8). Disabled with nothing pending,
-              because a save that writes an unchanged copy is a file the user did not ask for. */}
-          <button
-            type="button"
-            className="viewer-save-forms"
-            onClick={() => void saveFormEdits()}
-            disabled={pendingFills.length === 0 || savingForm}
-            title={
-              pendingFills.length === 0
-                ? "No unsaved form changes"
-                : `Save ${pendingFills.length} changed field${pendingFills.length === 1 ? "" : "s"} to a new copy`
-            }
-          >
-            {savingForm ? "Saving…" : "Save form edits"}
-          </button>
+          {/* The only control that writes form data (P3.3 D8). P3.18.2 D6: it renders only
+              while there is a form change to save (or that save is in flight), so the document
+              header does not carry a permanently disabled button. */}
+          {pendingFills.length > 0 || savingForm ? (
+            <button
+              type="button"
+              className="viewer-save-forms"
+              onClick={() => void saveFormEdits()}
+              disabled={savingForm}
+              title={`Save ${pendingFills.length} changed field${pendingFills.length === 1 ? "" : "s"} to a new copy`}
+            >
+              {savingForm ? "Saving…" : "Save form edits"}
+            </button>
+          ) : null}
         </div>
         <dl className="metadata">
           <div>
