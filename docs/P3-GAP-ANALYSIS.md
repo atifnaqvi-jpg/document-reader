@@ -55,6 +55,10 @@ re-verified since.
   **P3.17 (branding: the icon set, installer wizard art, toolbar mark + brand-blue accent +
   Settings → About, and the docs + close-out) has rows P3.17.1–P3.17.4 all `[x]` at 1.15.0 and
   is built awaiting the installer hand test (Q9).**
+  **P3.18 (interface review fixes: panes and launchers, action hierarchy, inline SVG icons,
+  focus/contrast tokens, document header, Comments empty state, Home Open PDF, and motion) has
+  rows P3.18.1–P3.18.9 all `[x]` at 1.16.0 on branch `ui/ux-review-fixes`, and is built awaiting
+  the installer hand test (Q9).**
 - **Test posture:** **1444** plain / **131** ignored, and **1575** with `--include-ignored` (the
   Linux job pins 131 ignored, the Windows job asserts 0 after `--include-ignored`). Plus **61**
   vitest test files (`vite.config.ts` collects `src/**/*.test.{ts,tsx}`). Guards cover the CI

@@ -67,7 +67,7 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.17` is CLOSED** at v1.15.0 (2027-01-02) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.17-branding-DESIGN.md`. Do not reopen a P3.17 row.
 
-**`P3.18` — interface review fixes — is the OPEN phase (branch `ui/ux-review-fixes`, target 1.16.0).** Design: `docs/P3.18-UX-REVIEW-FIXES-DESIGN.md` (governed; decisions frozen). The remaining rows are **P3.18.9** in `scripts/ralph/IMPLEMENTATION_PLAN.md` § P3.18; **do not redo P3.18.1–P3.18.8** (already `[x]` on the branch). Work only on branch `ui/ux-review-fixes` (checked out, upstream `origin/ui/ux-review-fixes`); push every green commit; **never merge into `p2-windows-test` and never tag** — the operator hand-tests the installer first (Q9). When no P3.18 row is startable, the phase is `[~]` awaiting the installer hand test: stop and report it.
+**`P3.18` — interface review fixes — is the OPEN phase (branch `ui/ux-review-fixes`, target 1.16.0).** Design: `docs/P3.18-UX-REVIEW-FIXES-DESIGN.md` (governed; decisions frozen). **Rows P3.18.1–P3.18.9 are all `[x]` at 1.16.0 on the branch; no P3.18 row is startable. Do not redo any of them.** Work only on branch `ui/ux-review-fixes` (checked out, upstream `origin/ui/ux-review-fixes`); push every green commit; **never merge into `p2-windows-test` and never tag** — the operator hand-tests the installer first (Q9). The phase is `[~]` awaiting the installer hand test: when no P3.18 row is startable, stop and report it.
 
 - **P3.17 is CLOSED** (hand-confirmed). Do not reopen P3.17.1–P3.17.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 

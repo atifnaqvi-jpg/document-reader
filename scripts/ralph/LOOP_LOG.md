@@ -5847,3 +5847,13 @@ the library or not -- and then both pins consulted.
   - The reduced-motion block's combined selector `.menu-panel,\n .tool-rail-menu` is matched by `declarations_of_rule` for either selector because it splits selector lines on commas.
   - `src/App.css` already had one pre-existing `transition: opacity 120ms ease` on `.library-remove`; it was left alone. Noticed in passing (not chased): `release-windows.yml`'s comment above the Windows floor still calls the floor 1443 (the actual value is the pinned 1553 derivation).
   - Next startable row: **P3.18.9** (close-out bookkeeping).
+
+## Iteration 135 — P3.18.9 (close-out bookkeeping) — green
+- Task: re-measure both suite shapes and vitest with the gate, confirm every count carrier agrees, record P3.18 built awaiting the installer hand test (Q9) in the gap analysis, plan and design note, and keep the phase `[~]` (no merge, no tag).
+- Test: no new test — the row names only carriers and docs, and the prompt's rule is that a guard is work only when a row names it. The existing docs/carrier guards (`test_count_pins`, `ci_workflow`, `docs_citations`, `the_phase_plan_states_…`, `the_gap_analysis_programme_state_matches_the_tree`) are the acceptance, and the gate ran them green. Red-before: n/a (bookkeeping; no assertion was added or moved).
+- Files: `scripts/ralph/IMPLEMENTATION_PLAN.md`, `scripts/ralph/PROMPT.md`, `docs/P3.18-UX-REVIEW-FIXES-DESIGN.md`, `docs/P3-PLAN.md`, `docs/P3-GAP-ANALYSIS.md`, `.github/workflows/release-windows.yml`, `scripts/ralph/LOOP_LOG.md`.
+- Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1444 passed / 131 ignored**; cargo test -- --include-ignored **1575 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **560 passed (61 files)**. All carriers agreed with the measured counts, so **no pin moved** (gate.sh, test_count_pins.rs, ci.yml, release-windows.yml, ci_workflow.rs, README.md, P3-GAP-ANALYSIS.md, PROMPT.md all already 1444/131/1575/1553/61). Also corrected the stale leading sentence of `release-windows.yml`'s floor comment (said 1443; the value is 1553).
+- Commit: this commit (P3.18.9 on `ui/ux-review-fixes`).
+- Learned:
+  - P3.18 has no remaining startable row: rows P3.18.1–P3.18.9 are all `[x]` at 1.16.0 on `ui/ux-review-fixes`; the phase is `[~]` awaiting the user's installer hand test (Q9). Next iteration reports `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` unless a new plan row lands.
+  - Noticed in passing (not chased): `docs/P3-GAP-ANALYSIS.md` §1 still calls P3.17 "built awaiting the installer hand test (Q9)" though P3.17 closed at v1.15.0.
