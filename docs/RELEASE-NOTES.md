@@ -19,6 +19,29 @@ record. Release tags keep their names.
 
 ---
 
+## 1.16.0 — Interface review fixes
+
+**DocuPro 1.16.0 — interface review fixes.** The P3.18 phase (`docs/P3.18-UX-REVIEW-FIXES-DESIGN.md`) applies the UI/UX review of the shell: calmer default panes, a clear action hierarchy, one icon family, keyboard focus and contrast fixes, a decluttered document header, and two restrained motion touches. Still Windows-only, offline, local-first.
+
+### What the reader gains
+
+- **Panes and launchers** (P3.18.1): Search is closed by default and opens from **Ctrl+F** or **View → Find text**, both focusing its input and restoring hidden side panels; Comments opens on a document only when it already has annotations, and a manual close sticks; the Library is collapsible (View menu brings it back); the document action row wraps instead of overlapping.
+- **Action hierarchy** (P3.18.2): Save edits is the accent-primary action; Overwrite original stays visible as a danger-outline button separated by a divider; Save form edits appears only when form fills are pending; Undo and Redo are icon buttons.
+- **Icons** (P3.18.3): one in-repo SVG icon family replaces the Unicode glyphs in the toolbar, tabs, tool rail and close controls.
+- **Accessibility** (P3.18.4): a global focus-visible ring; light-theme muted text darkened to `#5b6472` (at least 4.5:1 on the hover/selected background); disabled controls use a token instead of opacity.
+- **Document header** (P3.18.5): Author, Format and Path move behind a Details disclosure; one merged pager `‹ [n] / N ›`; one zoom control.
+- **Comments empty state** (P3.18.6): empty message and composer first; filters after the first comment; XFDF export/import in a disclosure.
+- **Home** (P3.18.7): an Open PDF button in the empty state and at the top of Home; document icons on recent rows.
+- **Motion** (P3.18.8): button hover/press feedback and menu entrances only, with `prefers-reduced-motion` honoured; no panel-width or page-turn animation.
+
+### What this release does not claim
+
+- No new document capability and no change to saved file formats.
+
+**Awaiting the installer hand test (Q9).**
+
+---
+
 ## 1.15.0 — Branding
 
 **DocuPro 1.15.0 — branding.** The P3.17 phase (`docs/P3.17-branding-DESIGN.md`) replaces the

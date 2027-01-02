@@ -1227,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "document-reader"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "barcodes",
  "base64 0.22.1",
