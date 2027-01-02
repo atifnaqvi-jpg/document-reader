@@ -5834,3 +5834,16 @@ the library or not -- and then both pins consulted.
   - The `@tauri-apps/plugin-dialog` open call is the IPC command `plugin:dialog|open`; faking it with `backend.on("plugin:dialog|open", () => null)` lets a mounted test prove the Home buttons invoke the real picker path.
   - `HomeSurface` is only rendered by `App.tsx`, so no direct-render test needed the new required `onOpen` prop.
   - Next startable row: **P3.18.8** (motion).
+
+## Iteration 134 — P3.18.8 (motion) — green
+- Task: add button hover/press feedback (`transition: background-color 120ms ease, color 120ms ease`, `:active:not(:disabled)` `scale(0.97)`), custom menu entrances (`.menu-panel` / `.tool-rail-menu` `animation: menu-in 150ms cubic-bezier(0.23, 1, 0.32, 1)` with trigger-corner `transform-origin` and `@keyframes menu-in`), and a `@media (prefers-reduced-motion: reduce)` block removing all of it; nothing else animates; document it in `docs/UX-DESIGN.md` §10.
+- Test: `src-tauri/tests/app_css_chrome.rs::motion_is_limited_to_button_feedback_and_menu_entrances_and_honours_reduced_motion` (red before: **yes** — `button` had no transition).
+- Files: `src/App.css`, `src-tauri/tests/app_css_chrome.rs`, `src-tauri/tests/{test_count_pins,ci_workflow}.rs`, `scripts/ralph/{gate.sh,IMPLEMENTATION_PLAN,PROMPT}.md`, `.github/workflows/{ci,release-windows}.yml`, `docs/{UX-DESIGN,P3-GAP-ANALYSIS}.md`, `README.md`, `scripts/ralph/LOOP_LOG.md`.
+- Mutation: (1) `src/App.css` reduced-motion `animation: none` -> `menu-in 150ms` -> guard FAILED; (2) `.menu-panel` `animation` declaration removed -> guard FAILED; (3) an extra `@keyframes tab-fade` appended -> guard FAILED. Each mutation changed the guarded file (`git diff` named `src/App.css`) and was restored green after each.
+- Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1444 passed / 131 ignored**; cargo test -- --include-ignored **1575 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **560 passed (61 files)**. Counts moved +1 plain / +1 included / +1 Windows floor: plain 1443 -> 1444, included 1574 -> 1575, Linux floor 1443 -> 1444, Windows floor 1552 -> 1553 (`1575 - 3 - 20 + 3 - 1 - 1 = 1553`); ignored stays 131; frontend unchanged.
+- Commit: `9414f2a` (App.css, guard, pins, docs, plan/prompt; this log entry in the follow-up commit).
+- Learned:
+  - `declarations_of_rule` splits on `}`, so it cannot delimit `@media`/`@keyframes` blocks; `brace_block` (brace counting after `strip_comments`) is the helper to pass to it for those.
+  - The reduced-motion block's combined selector `.menu-panel,\n .tool-rail-menu` is matched by `declarations_of_rule` for either selector because it splits selector lines on commas.
+  - `src/App.css` already had one pre-existing `transition: opacity 120ms ease` on `.library-remove`; it was left alone. Noticed in passing (not chased): `release-windows.yml`'s comment above the Windows floor still calls the floor 1443 (the actual value is the pinned 1553 derivation).
+  - Next startable row: **P3.18.9** (close-out bookkeeping).
