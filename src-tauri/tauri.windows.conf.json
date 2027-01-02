@@ -15,7 +15,8 @@
       "resources/ocr/tessdata/*.traineddata": "ocr/tessdata/",
       "resources/ocr/tessdata/configs/tsv": "ocr/tessdata/configs/tsv",
       "resources/shell/docupro_shell.dll": "shell/docupro_shell.dll",
-      "icons/pdf-file.ico": "icons/pdf-file.ico"
+      "icons/pdf-file.ico": "icons/pdf-file.ico",
+      "icons/icon.ico": "icons/icon.ico"
     },
     "externalBin": [
       "resources/qpdf/qpdf"
@@ -27,7 +28,8 @@
         "uninstallerIcon": "icons/icon.ico",
         "headerImage": "icons/installer-header.bmp",
         "uninstallerHeaderImage": "icons/installer-header.bmp",
-        "sidebarImage": "icons/installer-sidebar.bmp"
+        "sidebarImage": "icons/installer-sidebar.bmp",
+        "template": "./nsis/installer-template.nsi"
       }
     }
   }

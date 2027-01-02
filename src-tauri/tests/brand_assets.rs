@@ -468,6 +468,31 @@ fn the_installer_hook_sets_the_brand_icon_and_the_lockup() {
         nsis["installerHooks"], "./shell/installer-hooks.nsh",
         "the existing handler hook must stay wired"
     );
+    // P3.17: the uninstaller confirm page's icon control (IDC_ULICON 1031) is a static ICON the
+    // dialog manager loads at the small system icon size and SS_ICON stretches, so at high DPI
+    // it was a blurred 32 px tile. The custom template replaces it with the shipped icon.ico
+    // loaded at the control's own pixel size.
+    assert_eq!(
+        nsis["template"], "./nsis/installer-template.nsi",
+        "the NSIS build must use the template that fixes the uninstaller confirm-page icon"
+    );
+    let template = read("src-tauri/nsis/installer-template.nsi");
+    for needle in [
+        "GetDlgItem $0 $1 1031",
+        "user32::GetClientRect(p r0, p r8)",
+        "$INSTDIR\\icons\\icon.ico",
+        "SendMessage $0 0x0170 $2 0",
+        "Function un.ConfirmShow",
+    ] {
+        assert!(
+            template.contains(needle),
+            "the NSIS template must replace the confirm-page icon and contain {needle}"
+        );
+    }
+    assert_eq!(
+        overlay["bundle"]["resources"]["icons/icon.ico"], "icons/icon.ico",
+        "the Windows bundle must ship icons/icon.ico for the uninstaller confirm-page icon"
+    );
 
     let base: Value = serde_json::from_str(&read("src-tauri/tauri.conf.json")).expect("valid JSON");
     let base_nsis = &base["bundle"]["windows"]["nsis"];
