@@ -65,9 +65,9 @@ Design: `docs/P3.13-text-editing-polish-DESIGN.md`. Do not reopen a P3.13 row.
 
 **`P3.16` is CLOSED** at v1.14.0 (2026-12-31) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.16-document-production-DESIGN.md`. Do not reopen a P3.16 row.
 
-**`P3.17` — branding — is complete in its rows** (P3.17.1–P3.17.4 all `[x]` at 1.15.0; design `docs/P3.17-branding-DESIGN.md`, decisions frozen). The phase is `[~]` awaiting the installer hand test (Q9). Do not reopen a P3.17 row; read `docs/P3.17-branding-DESIGN.md` for what landed.
+**`P3.17` is CLOSED** at v1.15.0 (2027-01-02) — all four rows `[x]`, installer hand-confirmed. Design: `docs/P3.17-branding-DESIGN.md`. Do not reopen a P3.17 row.
 
-- **P3.17 has no startable row**; all four rows landed 2027-01-01. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
+- **P3.17 is CLOSED** (hand-confirmed). Do not reopen P3.17.1–P3.17.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 
 - **P3.16 is CLOSED** (hand-confirmed). Do not reopen P3.16.1–P3.16.4. When no row is startable, report `ITERATION <N> | TASK none | GATE none | COMMIT none | NEXT BLOCKED` and end the iteration.
 

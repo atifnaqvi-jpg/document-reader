@@ -163,9 +163,9 @@ fn p3_17_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
          what a reader trusts for where the phase stands"
     );
     assert!(
-        flat.contains("awaiting the installer hand test"),
-        "docs/P3.17-branding-DESIGN.md must say the phase awaits the installer hand test (Q9); a \
-         green gate does not close a phase"
+        flat.contains("CLOSED at v1.15.0"),
+        "docs/P3.17-branding-DESIGN.md must say the phase CLOSED at v1.15.0 on the user hand \
+         test (Q9)"
     );
     assert!(
         !flat.contains("P3.17.4 not started"),
@@ -245,7 +245,7 @@ fn p3_17_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
     // docs/P3-PLAN.md — the P3.17 row records the delivered rows and the pending hand test.
     let plan = read(&root.join("docs/P3-PLAN.md"));
     let row = plan_row(&plan, "P3.17").expect("docs/P3-PLAN.md §1 carries a P3.17 row");
-    for needle in ["1.15.0", "P3.17.4", "awaiting", "Q9"] {
+    for needle in ["1.15.0", "P3.17.4", "CLOSED", "Q9"] {
         assert!(
             row.contains(needle),
             "docs/P3-PLAN.md's P3.17 row must state `{needle}` after the close-out"
@@ -280,13 +280,12 @@ fn p3_17_close_out_is_recorded_in_the_design_note_plan_and_release_notes() {
         );
     }
     assert!(
-        lower.contains("awaiting the installer hand test"),
-        "docs/RELEASE-NOTES.md §1.15.0 must say the installer hand test is still pending (Q9)"
+        lower.contains("hand-tested and closed"),
+        "docs/RELEASE-NOTES.md §1.15.0 must say the installer was hand-tested and the phase closed (Q9)"
     );
     assert!(
-        !lower.contains("hand-tested"),
-        "docs/RELEASE-NOTES.md §1.15.0 must not claim the installer was hand-tested; no build \
-         under this number has been confirmed yet"
+        !lower.contains("awaiting the installer hand test"),
+        "docs/RELEASE-NOTES.md §1.15.0 must not still say the hand test is pending after the user confirmed it"
     );
 
     // README/docs carry the brand assets (the lockup) and the brand accent.

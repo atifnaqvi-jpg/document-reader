@@ -48,9 +48,8 @@ offline, local-first.
 
 - No product feature, splash screen, marketing art or custom wordmark font is added by the
   branding phase.
-- **Awaiting the installer hand test (Q9).** The gate is green and the rows have landed; the
-  phase closes only when the user confirms the installer. No build under this number has been
-  confirmed by the user.
+
+**Hand-tested and closed (Q9).** The user hand-tested `DocuPro_1.15.0_x64-setup.exe` (run 53224431237 at 5886a7b) and confirmed it works (2027-01-02).
 
 The minimum supported version is **rust 1.90**. Verified on **rust 1.91.0**, the pinned toolchain.
 
