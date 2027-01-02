@@ -138,6 +138,51 @@ describe("App: the Home surface (P3.6 S1.4)", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers Open PDF at the top of Home and in the empty state, both opening the file picker", async () => {
+    backend = shellWith([]);
+    backend.on("plugin:dialog|open", () => null);
+
+    render(<Root />);
+    await within(home()).findByText("No documents yet. Open a PDF to begin.");
+
+    const buttons = within(home()).getAllByRole("button", { name: "Open PDF…" });
+    expect(buttons).toHaveLength(2);
+    // The top one lives in the action row, not in the empty state.
+    expect(buttons[0].closest(".home-actions")).not.toBeNull();
+    expect(buttons[1].closest(".home-empty-block")).not.toBeNull();
+
+    fireEvent.click(buttons[0]);
+    await waitFor(() => expect(backend?.callsTo("plugin:dialog|open")).toHaveLength(1));
+    fireEvent.click(buttons[1]);
+    await waitFor(() => expect(backend?.callsTo("plugin:dialog|open")).toHaveLength(2));
+  });
+
+  it("keeps Open PDF at the top of Home when recent documents are listed", async () => {
+    backend = shellWith([pdf("lea", "LEA", { lastOpenedAt: 4 })]);
+
+    render(<Root />);
+    await within(home()).findByRole("list", { name: "Recent documents" });
+
+    const buttons = within(home()).getAllByRole("button", { name: "Open PDF…" });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest(".home-actions")).not.toBeNull();
+  });
+
+  it("puts a decorative document icon beside each recent title", async () => {
+    backend = shellWith([pdf("lea", "LEA", { lastOpenedAt: 4 })]);
+
+    render(<Root />);
+    const recent = await within(home()).findByRole("list", { name: "Recent documents" });
+    const row = within(recent).getByRole("button", { name: /LEA/ });
+    const icon = row.querySelector("svg");
+
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveAttribute("width", "16");
+    expect(icon).toHaveAttribute("height", "16");
+    expect(row).toHaveTextContent("LEA");
+  });
+
   it("offers no promotion, cloud, or sign-in affordance", async () => {
     backend = shellWith([]);
 

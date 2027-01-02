@@ -5822,3 +5822,15 @@ the library or not -- and then both pins consulted.
   - jsdom 28 (vitest 4.1) toggles `details.open` on a real `userEvent.click(summary)`, so the disclosure tests the user path rather than poking the property. `openXfdf()` opens it before the XFDF buttons are used.
   - The XFDF details sits outside `.comment-controls`, so hiding the filter block on zero comments leaves XFDF reachable; DOM order on the empty state is composer -> empty message -> XFDF disclosure -> notice.
   - Next startable row: **P3.18.7** (Home).
+
+## Iteration 133 — P3.18.7 (Home) — green
+- Task: add an `Open PDF…` button to Home's top action row and inside the empty-state block (both run `handleOpen`), put a decorative 16 px `IconFileText` beside each recent row's title with flex CSS, and record the Home surface in `docs/UX-DESIGN.md`.
+- Test: `src/App.home.test.tsx` (+3: `offers Open PDF at the top of Home and in the empty state, both opening the file picker`, `keeps Open PDF at the top of Home when recent documents are listed`, `puts a decorative document icon beside each recent title`; red before: **yes** — no button named `Open PDF…` existed and the row had no `svg`). The two picker clicks assert `plugin:dialog|open` call counts.
+- Files: `src/components/HomeSurface.tsx`, `src/App.tsx`, `src/App.home.test.tsx`, `src/App.css`, `docs/UX-DESIGN.md`, `scripts/ralph/{IMPLEMENTATION_PLAN,LOOP_LOG}.md`.
+- Mutation: (none of the changed guards read config text; the mounted tests were observed failing before implementation — the red run above is the guard's evidence.)
+- Gate: `scripts/ralph/gate.sh` reported `[ralph] gate green`: cargo fmt --check clean; cargo test **1443 passed / 131 ignored**; cargo test -- --include-ignored **1574 passed / 0 ignored**; clippy `--all-targets -- -D warnings` clean; tsc --noEmit clean; vitest **560 passed (61 files)**. Counts: Rust pins unchanged; vitest +3.
+- Commit: this commit (P3.18.7 on `ui/ux-review-fixes`).
+- Learned:
+  - The `@tauri-apps/plugin-dialog` open call is the IPC command `plugin:dialog|open`; faking it with `backend.on("plugin:dialog|open", () => null)` lets a mounted test prove the Home buttons invoke the real picker path.
+  - `HomeSurface` is only rendered by `App.tsx`, so no direct-render test needed the new required `onOpen` prop.
+  - Next startable row: **P3.18.8** (motion).

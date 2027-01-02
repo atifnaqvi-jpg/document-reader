@@ -2284,9 +2284,12 @@ button:disabled {
 /* The Home surface (P3.6 S1.4): a tool entry point, then the recent documents. Styled to read as
    a quiet landing page rather than a second library -- the full list stays in the sidebar. */
 .home-actions {
+  display: flex;
+  gap: 8px;
   margin-bottom: 20px;
 }
 
+.home-open,
 .home-tools {
   padding: 6px 12px;
   border: 1px solid var(--border);
@@ -2296,11 +2299,20 @@ button:disabled {
   cursor: pointer;
 }
 
+.home-open:hover,
 .home-tools:hover {
   background: var(--bg-hover);
 }
 
+.home-empty-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .home-empty {
+  margin: 0;
   color: var(--text-muted);
 }
 
@@ -2320,7 +2332,9 @@ button:disabled {
 }
 
 .home-recent-row {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -2329,6 +2343,11 @@ button:disabled {
   color: var(--text);
   font-weight: 500;
   cursor: pointer;
+}
+
+.home-recent-row svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .home-recent-row:hover {

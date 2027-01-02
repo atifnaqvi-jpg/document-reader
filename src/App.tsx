@@ -798,6 +798,7 @@ function Workspace() {
           ) : (
             <HomeSurface
               entries={entries}
+              onOpen={handleOpen}
               onOpenDocument={handleSelect}
               onOpenTools={openToolsPanel}
             />

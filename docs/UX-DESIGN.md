@@ -123,6 +123,10 @@ stay (`P1.9-D8`): a mouse user must never be stranded.
 - `Open…` (toolbar and File menu) opens the **native** file dialog filtered to
   `pdf, txt, md`; single selection. While opening, the button reads `Opening…` and is
   disabled (**UX-201**).
+- The Home surface (no document open) exposes the same action as an `Open PDF…` button in
+  its top action row and, when the library is empty, a second `Open PDF…` button inside the
+  empty-state block beside *"No documents yet. Open a PDF to begin."*; recent rows carry a
+  decorative 16 px document icon beside the title (**P3.18.7 D11**).
 - Open inserts/selects in the library, selects it, and **starts on page 1** — a pending
   jump is dropped so the previous document's position never bleeds in (**UX-202**).
 - Failure surfaces as a banner; `PDFIUM_UNAVAILABLE` carries the remediation hint
