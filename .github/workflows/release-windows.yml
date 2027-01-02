@@ -486,8 +486,9 @@ jobs:
             master, plus a separate .pdf file-type icon registered per-user only where the
             user has not chosen another icon. Still offline and local-first.
 
-            **Awaiting the installer hand test (Q9).** The gate is green and the rows have
-            landed; the phase closes only when the user confirms the installer.
+            **Hand-tested and closed (Q9).** The user tested the installer
+            `DocuPro_1.15.0_x64-setup.exe` (54,806,284 bytes, sha-256 `5ac7d0b3…`, run
+            `53227500471` at `3bbdb65`) on 2027-01-02 and confirmed it works.
 
             **DocuPro 1.14.0** — Document production.
 
