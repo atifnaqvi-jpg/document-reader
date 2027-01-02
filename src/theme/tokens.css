@@ -3,7 +3,8 @@
   --bg-panel: #f6f7f9;
   --bg-hover: #eceef2;
   --text: #1c1e21;
-  --text-muted: #6b7280;
+  --text-muted: #5b6472;
+  --text-disabled: #7d8592;
   --border: #dfe1e6;
   --accent: #005DFD;
   --accent-soft: #E5EEFF;
@@ -17,6 +18,7 @@
   --bg-hover: #2a2e37;
   --text: #e6e8eb;
   --text-muted: #9aa1ac;
+  --text-disabled: #7a8089;
   --border: #333842;
   --accent: #5C9DFF;
   --accent-soft: #17304F;

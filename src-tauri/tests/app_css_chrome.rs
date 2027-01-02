@@ -1218,3 +1218,49 @@ fn the_protect_dialog_paints_an_opaque_background() {
         );
     }
 }
+
+/// P3.18.4 D8: one visible focus ring for every control, a darkened light-theme muted token
+/// (at least 4.5:1 on the hover/selected background `#eceef2`), and a disabled token in place
+/// of the old `opacity` wash-out.
+///
+/// Mutation pair (in `App.css` / `tokens.css`, the files this reads): remove the `:focus-visible`
+/// outline -> fails on the outline assertion; restore `--text-muted: #6b7280` -> fails on the
+/// token assertion; re-add `opacity: 0.6` to `button:disabled` -> fails on the opacity assertion.
+#[test]
+fn the_focus_and_disabled_tokens_are_defined() {
+    let css = frontend_file("src/App.css");
+    let tokens = frontend_file("src/theme/tokens.css");
+
+    let ring = declarations_of_rule(&css, ":focus-visible");
+    let outline = ring
+        .iter()
+        .find(|(prop, _)| prop == "outline")
+        .map(|(_, value)| value.as_str())
+        .unwrap_or_else(|| panic!("no global `:focus-visible` rule in App.css: {ring:?}"));
+    assert!(
+        outline.contains("var(--accent)"),
+        "the focus ring outline is `{outline}`, not the accent token; a ring in a fixed colour \
+         would disappear in one theme"
+    );
+
+    assert!(
+        tokens.contains("--text-muted: #5b6472"),
+        "the light-theme --text-muted token is not #5b6472; #6b7280 is 4.16:1 on --bg-hover"
+    );
+    assert!(
+        tokens.contains("--text-disabled: #7d8592"),
+        "the light-theme --text-disabled token is missing"
+    );
+
+    let disabled = declarations_of_rule(&css, "button:disabled");
+    assert!(
+        !disabled.iter().any(|(prop, _)| prop == "opacity"),
+        "button:disabled still carries an opacity; disabled labels should use --text-disabled: \
+         {disabled:?}"
+    );
+    assert!(
+        css.contains(".editor-actions {\n  flex-wrap: wrap;"),
+        "`.editor-actions` no longer wraps; the action row would overlap the page header at a \
+         narrow width (P3.18.1)"
+    );
+}

@@ -87,9 +87,17 @@ button:hover:not(:disabled) {
   background: var(--bg-hover);
 }
 
+/* P3.18.4 D8: disabled controls use a dedicated token instead of opacity, so the label stays
+   legible (~3.5:1 light, ~4:1 dark) rather than washing out to ~2.5:1. */
 button:disabled {
-  opacity: 0.6;
+  color: var(--text-disabled);
   cursor: default;
+}
+
+/* P3.18.4 D8: one visible focus ring for every interactive control. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .workspace {
@@ -301,7 +309,7 @@ button:disabled {
 }
 
 .viewer-controls button:disabled {
-  opacity: 0.4;
+  color: var(--text-disabled);
   cursor: default;
 }
 

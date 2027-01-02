@@ -406,7 +406,8 @@ Source of truth: `src/theme/tokens.css`. Components must use tokens, not literal
 | `--bg-panel` | `#f6f7f9` | `#1e2128` | Toolbar, sidebars, canvas |
 | `--bg-hover` | `#eceef2` | `#2a2e37` | Hover, selected row |
 | `--text` | `#1c1e21` | `#e6e8eb` | Primary text |
-| `--text-muted` | `#6b7280` | `#9aa1ac` | Meta, captions, hints |
+| `--text-muted` | `#5b6472` (P3.18.4: ≥4.5:1 on `--bg-hover`) | `#9aa1ac` | Meta, captions, hints |
+| `--text-disabled` | `#7d8592` | `#7a8089` | Disabled control labels (replaces `opacity`; P3.18.4) |
 | `--border` | `#dfe1e6` | `#333842` | Dividers, control borders |
 | `--accent` | `#005DFD` | `#5C9DFF` | Active tool, selection outline (brand blue) |
 | `--accent-soft` | `#E5EEFF` | `#17304F` | Soft brand-blue highlight |
